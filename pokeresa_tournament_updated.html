@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090a0b">
+<title>POKEREZA TOURNAMENT</title>
+<script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=gC7GBdRpjpwxEYHBOMgsHWi9SyNAubFqPTInhH1tY9-ayM0ILwTbxv08C8ndYwYlPiMwesdYnb8DRlETiri_Qm5xBXCs2c-caKzMLY2eCpNxjntKoI3LleKV5bQo7Botd3lu-8NsWojrb0RiDiyEOnC70r2-YmaeY4SEsbVZNfCezf-75y0Z9cnsohLZxt_lE5LU8niXvFAtH5Zr3f1Aoi8fd8G1_IiucXPrEaxowgsMTz3dTn00RXb0wSN29-slACrz5ujMclYScbz9qyeuUIwb4SFmhZ8vEaZUk0JqM5hkhvQIJ8QWwi5va6Jm7qlvIFcUxyejOaKnkp3RFok1Zw" charset="UTF-8"></script><style>
+:root{--bg:#090a0b;--panel:#111315;--panel2:#17191b;--gold:#d9ad58;--gold2:#f5d58b;--muted:#8d9094;--line:rgba(217,173,88,.19);--green:#1d6b4c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#3b2b14 0%,#17130d 22%,#090a0b 58%);color:#f5f1e8;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+button{font:inherit;color:inherit}.app{max-width:480px;margin:auto;min-height:100vh;padding:20px 17px 100px;position:relative;overflow:hidden}
+header{display:flex;align-items:center;justify-content:space-between;margin:2px 0 25px}.brand{display:flex;align-items:center;gap:10px}.brandmark{width:37px;height:37px;border:1px solid #b98c42;border-radius:11px;display:grid;place-items:center;color:var(--gold2);font-size:19px;box-shadow:0 0 18px #d9ad5825,inset 0 0 12px #d9ad5814}.brandname{font-weight:900;letter-spacing:2.5px;font-size:16px}.brandname span{display:block;color:var(--gold);font-size:8px;letter-spacing:3.1px;margin-top:2px}.status{border:1px solid var(--line);border-radius:20px;padding:7px 10px;color:var(--gold2);font-size:10px;letter-spacing:1px;background:#d9ad580b}
+.eyebrow{font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:var(--gold);font-weight:700}.welcome{font-size:26px;font-weight:800;line-height:1.12;margin:8px 0 5px}.sub{color:var(--muted);font-size:12px;line-height:1.5}
+.hero{margin-top:19px;padding:19px;border:1px solid #bd91484d;border-radius:20px;background:linear-gradient(135deg,#252016 0%,#151514 52%,#101312 100%);box-shadow:0 10px 40px #0008,inset 0 1px #ffffff0b;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;right:-75px;top:-95px;background:#d9ad5818;filter:blur(20px);pointer-events:none}
+.hero-top{display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:1}.guest{font-size:11px;color:#c9c1b2;margin-top:6px}.avatar{width:58px;height:58px;border-radius:17px;border:1px solid #d9ad5870;background:linear-gradient(145deg,#322718,#111);display:grid;place-items:center;box-shadow:0 0 22px #d9ad5820}
+.robot{position:relative;width:30px;height:25px;border:2px solid var(--gold);border-radius:8px;background:#17130d}.robot:before{content:"";position:absolute;left:6px;top:7px;width:4px;height:4px;border-radius:50%;background:var(--gold2);box-shadow:12px 0 var(--gold2),0 0 7px var(--gold2),12px 0 7px var(--gold2)}.robot:after{content:"";position:absolute;left:12px;top:-7px;height:6px;border-left:2px solid var(--gold)}.points-label{margin-top:22px;color:#b8ad99;font-size:11px;letter-spacing:1.4px;text-transform:uppercase}.points{font-size:39px;font-weight:850;letter-spacing:-1.5px;margin:2px 0 0;color:var(--gold2);text-shadow:0 0 24px #d9ad5835}.points small{font-size:12px;letter-spacing:1px;color:#c5a96f;font-weight:600}.hero-foot{display:flex;justify-content:space-between;align-items:center;margin-top:17px;padding-top:13px;border-top:1px solid #ffffff12;color:#aaa08e;font-size:10px}.pill{border:1px solid #d9ad5850;color:var(--gold2);border-radius:20px;padding:6px 9px;font-size:9px;letter-spacing:1px}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:25px 1px 12px}.section-head h2{font-size:14px;letter-spacing:.3px;margin:0}.section-head span{font-size:10px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.stat{background:linear-gradient(150deg,#17191a,#101112);border:1px solid #ffffff12;border-radius:14px;padding:13px 10px}.stat strong{display:block;font-size:21px;color:#f0d39a;margin-bottom:4px}.stat span{font-size:9px;color:var(--muted);letter-spacing:.6px;text-transform:uppercase}
+.panel{background:linear-gradient(145deg,#161819,#101213);border:1px solid #ffffff12;border-radius:16px;padding:14px}.empty{display:flex;align-items:center;gap:12px}.empty-icon{width:39px;height:39px;border-radius:12px;background:#d9ad5812;border:1px solid #d9ad5833;display:grid;place-items:center;color:var(--gold);font-size:17px}.empty strong{font-size:12px;display:block;margin-bottom:4px}.empty p{font-size:10px;color:var(--muted);margin:0;line-height:1.4}
+.leader{display:flex;align-items:center;gap:11px;padding:12px 2px;border-bottom:1px solid #ffffff0d}.leader:last-child{border:0;padding-bottom:2px}.rank{width:23px;text-align:center;color:#b8a47c;font-weight:800;font-size:12px}.leader-avatar{width:32px;height:32px;border-radius:10px;background:#24211a;border:1px solid #6f572e;display:grid;place-items:center;color:#d9b873;font-size:11px}.leader-name{font-size:11px;font-weight:650;flex:1}.leader-name small{display:block;color:var(--muted);font-size:9px;margin-top:3px;font-weight:400}.leader-score{font-size:11px;color:var(--gold2);font-weight:750}
+.bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b0d0ef2;backdrop-filter:blur(18px);border-top:1px solid #d9ad5825;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#777b7e;display:grid;justify-items:center;gap:5px;font-size:9px;padding:5px;cursor:pointer}.nav i{font-style:normal;font-size:18px}.nav.active{color:var(--gold2);text-shadow:0 0 14px #d9ad5866}
+.view{display:none;animation:fade .25s ease}.view.active{display:block}@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.action{width:100%;margin-top:14px;border:1px solid #d8ad5a88;border-radius:12px;background:linear-gradient(100deg,#a9792f,#e2bf75,#a9792f);color:#17120a;font-weight:850;font-size:11px;letter-spacing:1px;padding:14px;box-shadow:0 5px 22px #d9ad5820;cursor:pointer}.muted-note{font-size:9px;color:#777;margin-top:10px;text-align:center;line-height:1.5}
+.event-card{border:1px solid #d9ad5830;background:linear-gradient(145deg,#1c1a15,#111415);border-radius:15px;padding:14px;margin-bottom:10px;position:relative;overflow:hidden}
+.event-card:before{content:"";position:absolute;right:-28px;top:-35px;width:100px;height:100px;border-radius:50%;background:#d9ad5810;filter:blur(14px);pointer-events:none}
+.event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
+.event-meta{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 12px}
+.event-meta span{font-size:9px;color:#c5b99f;border:1px solid #ffffff16;border-radius:20px;padding:5px 8px}
+.event-card .action{margin-top:0;padding:11px}
+.result-line{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #ffffff10;font-size:11px}
+.result-line:last-child{border:0}
+
+
+.admin-tournament{cursor:pointer;transition:border-color .2s,transform .2s}
+.admin-tournament:active{transform:scale(.99);border-color:#e4bd70}
+.back-admin{border:1px solid #d9ad5855;border-radius:10px;background:#d9ad580d;color:var(--gold2);padding:9px 12px;font-size:10px;margin:12px 0 2px;cursor:pointer}
+.coefficient-table{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:9px 0 15px}
+.coefficient-table div{display:flex;justify-content:space-between;gap:5px;padding:8px 9px;border:1px solid #ffffff12;border-radius:9px;background:#0c0e0f;color:#b9b0a1;font-size:10px}
+.coefficient-table b{color:var(--gold2);white-space:nowrap}
+
+
+.live-event{border-color:#3b986f88;background:linear-gradient(145deg,#10251d,#111615);box-shadow:0 0 24px #1d6b4c22}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#48d18a;box-shadow:0 0 10px #48d18a;margin-right:5px;vertical-align:middle}
+.live-duration{display:flex;justify-content:space-between;align-items:center;margin:14px 0;padding:11px 12px;border:1px solid #48d18a35;border-radius:11px;background:#48d18a0b;font-size:11px;color:#b8c8bd}
+.live-duration strong{font-size:17px;color:#8ce0ae;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.finish-action:disabled{opacity:.38;filter:grayscale(.7);cursor:not-allowed}
+
+.adm-input{display:block;width:100%;margin:6px 0 12px;padding:11px 12px;border:1px solid #ffffff20;border-radius:10px;background:#0b0d0e;color:#f5f1e8;font:inherit;font-size:12px;min-width:0}
+textarea.adm-input{resize:vertical;line-height:1.45}
+.admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.achievement{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid #ffffff10;font-size:11px;cursor:pointer}
+.achievement:last-of-type{border-bottom:0}
+.achievement input{accent-color:#d9ad58;width:17px;height:17px;flex:none}
+.achievement span{flex:1;display:flex;justify-content:space-between;gap:8px}
+.achievement b{color:var(--gold2);white-space:nowrap}
+@media(max-width:350px){.admin-grid{grid-template-columns:1fr}}
+
+@media(max-width:360px){.app{padding-left:12px;padding-right:12px}.welcome{font-size:23px}.points{font-size:34px}.stats{gap:6px}.stat{padding:11px 8px}.stat strong{font-size:19px}}
+
+@media(min-width:600px){body{padding:24px 0}.app{border:1px solid #ffffff12;border-radius:25px;min-height:850px;background:#0b0d0e;box-shadow:0 20px 90px #000}}
+
+.home-tagline{margin:2px 1px 12px}
+.home-account{margin:0 0 16px;padding:12px 14px;border-radius:15px}
+.home-account .avatar{width:44px;height:44px;border-radius:13px}
+.home-account .robot{transform:scale(.82)}
+.home-account .guest{margin-top:3px;font-size:10px}
+.home-account .points-label{margin-top:10px;font-size:10px}
+.home-account .points{font-size:30px;margin-top:0}
+.home-account .hero-foot{margin-top:9px;padding-top:8px;font-size:10px}
+.home-account:after{width:130px;height:130px;right:-55px;top:-65px}
+
+
+.home-account{margin:0 0 12px;padding:9px 12px;border-radius:13px}
+.home-account .home-nickname{font-size:19px;font-weight:900;letter-spacing:.3px;color:var(--gold2);align-self:center}
+.home-account .avatar{width:66px;height:66px;border-radius:16px;flex:none}
+.home-account .robot{transform:scale(1.45)}
+.account-values{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:3px}
+.home-account .points-label{margin-top:4px;font-size:9px}
+.home-account .points{font-size:27px;line-height:1.05}
+.token-balance{display:flex;flex-direction:column;align-items:flex-end;gap:5px;padding-bottom:2px}
+.token-balance span{font-size:9px;color:#b8ad99;text-transform:uppercase;letter-spacing:.7px}
+.token-balance strong{font-size:16px;color:var(--gold2)}
+.admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0 14px}
+.admin-tab{padding:9px 4px;border:1px solid #ffffff18;border-radius:9px;background:#111415;color:#aaa08e;font-size:9px;line-height:1.25;cursor:pointer}
+.admin-tab.active{border-color:#d9ad5880;background:#d9ad5817;color:var(--gold2)}
+.publish-action{background:linear-gradient(100deg,#284d3c,#4e9a70,#284d3c);color:#effff4;border-color:#64b887}
+.admin-tournament .action{margin-top:8px}
+#homePublishedEvents .event-card{margin-top:10px}
+#publicAchievements .achievement{cursor:default}
+.achievement-manage{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff12;font-size:10px}
+.achievement-manage button{border:1px solid #9a5c4d;background:#291714;color:#e9a18f;border-radius:8px;padding:6px 9px;font-size:9px}
+.bottom{grid-template-columns:repeat(5,1fr)}
+@media(max-width:360px){.admin-tabs{gap:3px}.admin-tab{font-size:8px;padding:8px 2px}.home-account .home-nickname{font-size:17px}}
+
+
+.home-account{margin:0 0 10px;padding:8px 10px;border-radius:12px}
+.home-profile-row{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:12px}
+.home-account .avatar{width:88px;height:88px;border-radius:19px;flex:none}
+.home-account .robot{transform:scale(1.9)}
+.home-profile-info{min-width:0;display:flex;flex-direction:column;gap:8px}
+.home-account .home-nickname{font-size:20px;font-weight:900;letter-spacing:.3px;color:var(--gold2);line-height:1.05;text-align:left;align-self:flex-start;width:100%}
+.home-account .account-values{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin:0}
+.home-account .points-label{margin-top:0;font-size:8px}
+.home-account .points{font-size:25px;line-height:1.05}
+.home-account .token-balance{gap:3px;padding-bottom:1px}
+.home-account .token-balance span{font-size:8px}
+.home-account .token-balance strong{font-size:14px}
+@media(max-width:360px){.home-profile-row{grid-template-columns:76px minmax(0,1fr);gap:9px}.home-account .avatar{width:76px;height:76px}.home-account .robot{transform:scale(1.65)}.home-account .home-nickname{font-size:17px}.home-account .points{font-size:22px}.home-account .token-balance strong{font-size:13px}}
+
+</style>
+</head>
+<body>
+<div class="app">
+<header><div class="brand"><div class="brandmark">♠</div><div class="brandname">POKEREZA<span>TOURNAMENT</span></div></div><div class="status">● ТУРНИРНЫЙ КЛУБ</div></header>
+<main>
+<section class="view active" id="home">
+<div class="sub home-tagline">Единая система результатов живых турниров POKEREZA.</div>
+<div class="hero home-account"><div class="home-profile-row"><div class="avatar"><div class="robot"></div></div><div class="home-profile-info"><div class="home-nickname">AceRunner</div><div class="account-values"><div><div class="points-label">Текущий рейтинг</div><div class="points">120 <small>PTS</small></div></div><div class="token-balance"><span>Баланс жетонов</span><strong>300 TJ</strong></div></div></div></div></div>
+<div id="homeCurrentTournament" class="event-card live-event" style="display:none">
+<div class="eyebrow"><span class="live-dot"></span> Текущий турнир</div>
+<div class="event-title" id="homeLiveName">POKEREZA FRIDAY #01</div>
+<div class="sub" id="homeLiveStart">Начало: —</div>
+<div class="live-duration"><span>Турнир идёт</span><strong id="homeLiveElapsed">00:00:00</strong></div>
+<div class="event-meta" id="homeLiveMeta"></div>
+<div class="sub" id="homeLiveDesc">Турнир проходит прямо сейчас.</div>
+</div>
+<div id="homeNoCurrentTournament" class="panel empty" style="margin-top:18px">
+<div class="empty-icon">◷</div><div><strong>Сейчас активных турниров нет</strong><p>Когда начнётся турнир, он появится здесь.</p></div>
+</div>
+<div id="homePublishedEvents"></div>
+
+<div class="section-head"><h2>Твоя статистика</h2><span>ДЕМО-ДАННЫЕ</span></div>
+<div class="stats"><div class="stat"><strong>1</strong><span>Турниры</span></div><div class="stat"><strong>0</strong><span>Победы</span></div><div class="stat"><strong>1</strong><span>Топ-3</span></div></div>
+<div class="section-head"><h2>Последний результат</h2><span>ИСТОРИЯ</span></div>
+<div class="panel"><div class="eyebrow">POKEREZA FRIDAY #01</div><div class="result-line"><span>Занятое место</span><strong>3-е</strong></div><div class="result-line"><span>Участников</span><strong>8 игроков</strong></div><div class="result-line"><span>Начислено</span><strong>+120 PTS</strong></div><div class="result-line"><span>Формат</span><strong>Freezeout · без реэнтри</strong></div></div>
+<div class="section-head"><h2>Общий рейтинг POKEREZA</h2><span>ТОП ИГРОКОВ</span></div>
+<div class="panel"><div class="leader"><div class="rank">1</div><div class="leader-avatar">MK</div><div class="leader-name">M.King<small>6 турниров · 3 победы</small></div><div class="leader-score">680 PTS</div></div><div class="leader"><div class="rank">2</div><div class="leader-avatar">ACE</div><div class="leader-name">AceRunner<small>5 турниров · 2 победы</small></div><div class="leader-score">510 PTS</div></div><div class="leader"><div class="rank">3</div><div class="leader-avatar">YOU</div><div class="leader-name">AceRunner (ты)<small>1 турнир · 0 побед</small></div><div class="leader-score">120 PTS</div></div><div class="leader"><div class="rank">4</div><div class="leader-avatar">JJ</div><div class="leader-name">JackpotJay<small>2 турнира · 0 побед</small></div><div class="leader-score">95 PTS</div></div></div>
+</section>
+<section class="view" id="rating"><div class="eyebrow">Общий рейтинг игроков</div><div class="welcome">Общий <span style="color:var(--gold2)">рейтинг</span></div><div class="sub">Демонстрационная таблица участников клуба.</div><div class="panel" style="margin-top:20px"><div class="leader"><div class="rank">1</div><div class="leader-avatar">MK</div><div class="leader-name">M.King<small>6 турниров · 3 победы</small></div><div class="leader-score">680 PTS</div></div><div class="leader"><div class="rank">2</div><div class="leader-avatar">ACE</div><div class="leader-name">AceRunner<small>5 турниров · 2 победы</small></div><div class="leader-score">510 PTS</div></div><div class="leader"><div class="rank">3</div><div class="leader-avatar">YOU</div><div class="leader-name">Гость (ты)<small>1 турнир · 0 побед</small></div><div class="leader-score">120 PTS</div></div><div class="leader"><div class="rank">4</div><div class="leader-avatar">JJ</div><div class="leader-name">JackpotJay<small>2 турнира · 0 побед</small></div><div class="leader-score">95 PTS</div></div></div><p class="muted-note">Имена и результаты вымышлены и приведены только для демонстрации.</p></section>
+<section class="view" id="events"><div class="eyebrow">Турниры POKEREZA</div><div class="welcome">Турниры <span style="color:var(--gold2)">POKEREZA</span></div>
+
+<div id="finishedTournamentHistory"></div>
+<div class="section-head"><h2>Мои результаты</h2><span>1 ТУРНИР</span></div><div class="panel"><div class="eyebrow">POKEREZA FRIDAY #01</div><div class="result-line"><span>Место · участников</span><strong>3-е из 8</strong></div><div class="result-line"><span>Начислено очков</span><strong>+120 PTS</strong></div><div class="result-line"><span>Победы</span><strong>0</strong></div></div><p class="muted-note">Даты, названия, бай-ины и результаты — демонстрационные данные.</p></section>
+<section class="view" id="profile"><div class="eyebrow">Профиль игрока</div><div class="welcome">Профиль <span style="color:var(--gold2)">игрока</span></div><div class="hero"><div class="hero-top"><div><div class="eyebrow">Профиль POKEREZA</div><div class="guest">Войди через Telegram, чтобы открыть личную статистику и историю турниров</div></div><div class="avatar"><div class="robot"></div></div></div><button class="action" onclick="alert('Демонстрация входа через Telegram. Для реальной авторизации подключим Telegram Login и серверную проверку.')">ВОЙТИ ЧЕРЕЗ TELEGRAM</button></div><div class="section-head"><h2>Статистика профиля</h2></div><div class="stats"><div class="stat"><strong>120</strong><span>Очки</span></div><div class="stat"><strong>3</strong><span>Место</span></div><div class="stat"><strong>1</strong><span>Турнир</span></div></div><div class="section-head"><h2>Возможности аккаунта</h2></div><div class="panel" style="margin-top:12px"><div class="sub">Служебный доступ для организатора</div><button class="action" style="margin-top:10px" onclick="openAdmin()">ОТКРЫТЬ ПАНЕЛЬ ОРГАНИЗАТОРА · ДЕМО</button><p class="muted-note">В рабочей версии доступ будет проверяться по Telegram ID на сервере.</p></div><div class="panel"><div class="leader"><div class="empty-icon">◎</div><div class="leader-name">Личная статистика<small>Турниры, победы, места и очки</small></div></div><div class="leader"><div class="empty-icon">♛</div><div class="leader-name">Позиция в рейтинге<small>Сравнение с другими игроками</small></div></div><div class="leader"><div class="empty-icon">◈</div><div class="leader-name">История результатов<small>Все сыгранные турниры</small></div></div></div></section>
+<section class="view" id="achievementsView"><div class="eyebrow">Прогресс игрока</div><div class="welcome">Мои <span style="color:var(--gold2)">достижения</span></div><div class="sub">Выполняй условия турниров и получай жетоны TJ.</div><div id="publicAchievements" class="panel" style="margin-top:18px"></div></section>
+
+<section class="view" id="admin">
+<div class="eyebrow">Закрытый раздел · демонстрация</div>
+<div class="welcome">Панель <span style="color:var(--gold2)">организатора</span></div>
+<div class="sub">Сначала выбери турнир. После выбора откроются его настройки, результаты и достижения.</div>
+
+<div id="adminTournamentList">
+<div class="section-head"><h2>Твои турниры</h2><span>СПИСОК СОБЫТИЙ</span></div>
+<div id="adminTournamentCards"></div>
+<button class="action" onclick="createTournament()">＋ СОЗДАТЬ НОВЫЙ ТУРНИР</button>
+<p class="muted-note">Здесь будут отображаться созданные турниры. Сохранение не публикует турнир — игроки увидят его только после публикации.</p>
+</div>
+<div id="adminEditor" style="display:none">
+<button class="back-admin" onclick="backToTournamentList()">← К СПИСКУ ТУРНИРОВ</button>
+<div class="section-head"><h2 id="editorHeading">Настройки турнира</h2><span id="editorState">ЧЕРНОВИК</span></div>
+<div class="admin-tabs"><button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button><button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Реэнтри</button><button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button><button class="admin-tab" onclick="showAdminTab('resultsTab',this)">Ввод результатов</button></div>
+<div class="admin-tab-panel" id="cardTab"><div class="panel">
+<label class="sub">Название турнира</label><input id="admName" value="POKEREZA FRIDAY #01" class="adm-input">
+<div class="admin-grid">
+<div><label class="sub">Дата и время</label><input id="admDate" value="12 декабря · 18:00" class="adm-input"></div>
+<div><label class="sub">Время начала турнира</label><input id="admStartTime" type="datetime-local" class="adm-input"></div>
+<div><label class="sub">Коэффициент турнира</label><input id="admTourK" type="number" step="0.05" value="1.00" class="adm-input"></div>
+<div><label class="sub">Стоимость реэнтри (TJ)</label><input id="admReCost" type="number" value="150" class="adm-input"></div>
+<div><label class="sub">Максимум реэнтри</label><input id="admReMax" type="number" value="2" class="adm-input"></div>
+<div><label class="sub">Аддон доступен?</label><select id="admAddonEnabled" class="adm-input"><option value="no">Нет</option><option value="yes">Да</option></select></div>
+<div><label class="sub">Стоимость аддона (TJ)</label><input id="admAddonCost" type="number" min="0" value="100" class="adm-input"></div>
+<div><label class="sub">Дополнительные фишки</label><input id="admAddonChips" type="number" min="0" value="2500" class="adm-input"></div>
+<div><label class="sub">После какого уровня блайндов</label><input id="admAddonLevel" type="number" min="1" value="4" class="adm-input"></div>
+<div><label class="sub">Окно покупки (минуты)</label><input id="admAddonWindow" type="number" min="1" value="5" class="adm-input"></div><p class="muted-note" style="grid-column:1/-1">Аддон — одна дополнительная закупка фишек в установленное окно, без вылета из турнира. Условия задаются отдельно для каждого турнира.</p>
+<div><label class="sub">Уникальных участников</label><input id="admPlayers" type="number" min="4" max="10" value="6" class="adm-input" oninput="syncFieldCoefficient()"></div>
+<div><label class="sub">Коэффициент поля</label><input id="admFieldK" type="number" step="0.01" value="1.20" class="adm-input" readonly></div>
+</div>
+<div class="sub">Шкала коэффициента поля</div>
+<div class="coefficient-table">
+<div>4–5 игроков <b>×1,00</b></div><div>6 игроков <b>×1,20</b></div>
+<div>7 игроков <b>×1,35</b></div><div>8 игроков <b>×1,50</b></div>
+<div>9 игроков <b>×1,75</b></div><div>10 игроков <b>×2,00</b></div>
+</div>
+<label class="sub">Описание и условия</label><textarea id="admDesc" class="adm-input" rows="3">Турнирный формат. Вход бесплатный. Реэнтри оплачивается жетонами TJ.</textarea>
+<button class="action" onclick="applyTournament()">СОХРАНИТЬ ИЗМЕНЕНИЯ</button>
+<p class="muted-note" id="admSaveMsg">Изменения отобразятся в предпросмотре.</p>
+<div class="event-card" style="margin-top:12px"><div class="eyebrow">Предпросмотр карточки турнира</div><div class="event-title" id="previewName">POKEREZA FRIDAY #01</div><div class="sub" id="previewDate">12 декабря · 18:00</div><div class="event-meta"><span id="previewRe">Реэнтри: 150 TJ</span><span id="previewMax">До 2 повторных входов</span><span id="previewAddon">Аддон: не предусмотрен</span><span id="previewK">Коэффициент турнира: ×1,00</span><span id="previewFieldK">Коэффициент поля: ×1,20</span></div><div class="sub" id="previewDesc">Турнирный формат. Вход бесплатный. Реэнтри оплачивается жетонами TJ.</div></div>
+</div>
+
+</div>
+<div class="admin-tab-panel" id="reentryTab" style="display:none"><div class="section-head"><h2>Изменение реэнтри во время турнира</h2><span>АКТИВНЫЙ ТУРНИР</span></div>
+<div class="panel">
+<div class="sub">Можно изменить лимит или стоимость даже после начала турнира. Уже совершённые реэнтри сохраняются.</div>
+<div class="admin-grid">
+<div><label class="sub">Новый лимит</label><input id="liveReMax" class="adm-input" type="number" min="0" value="3"></div>
+<div><label class="sub">Новая цена (TJ)</label><input id="liveReCost" class="adm-input" type="number" min="0" value="150"></div>
+</div>
+<button class="action" onclick="changeLiveReentry()">ПРИМЕНИТЬ НОВЫЕ УСЛОВИЯ</button>
+<div class="sub" id="liveReMsg" style="margin-top:9px">Текущие условия: максимум 2 реэнтри · 150 TJ</div>
+</div>
+
+</div>
+<div class="admin-tab-panel" id="statusTab" style="display:none"><div class="section-head"><h2>Статус турнира</h2><span>АВТОМАТИЧЕСКИ ПО ВРЕМЕНИ</span></div>
+<div class="panel">
+<div class="result-line"><span>Текущий статус</span><strong id="adminTournamentStatus">Ожидание времени начала</strong></div>
+<div class="result-line"><span>Время начала</span><strong id="adminTournamentStartLabel">—</strong></div>
+<div class="result-line"><span>Продолжительность</span><strong id="adminTournamentElapsed">—</strong></div>
+<button class="action finish-action" id="finishTournamentBtn" onclick="finishTournament()" disabled>ЗАВЕРШИТЬ ТУРНИР</button>
+<p class="muted-note">Турнир автоматически перейдёт в статус «Идёт» в установленное время начала.</p>
+</div>
+</div>
+<div class="admin-tab-panel" id="resultsTab" style="display:none"><div class="section-head"><h2>Ввод результатов</h2><span>НАЧИСЛЕНИЕ PTS</span></div>
+<div class="panel">
+<label class="sub">Участник выбранного турнира</label>
+<select id="resultPlayer" class="adm-input"><option value="profile_tg_demo_001" data-profile="Профиль игрока · демо ID 001">Алексей</option>
+<option value="profile_tg_demo_002" data-profile="Профиль игрока · демо ID 002">Иван</option>
+<option value="profile_tg_demo_003" data-profile="Профиль игрока · демо ID 003">Дмитрий</option>
+<option value="profile_tg_demo_004" data-profile="Профиль игрока · демо ID 004">Сергей</option>
+<option value="profile_tg_demo_005" data-profile="Профиль игрока · демо ID 005">Максим</option>
+<option value="profile_tg_demo_006" data-profile="Профиль игрока · демо ID 006">Андрей</option></select>
+<div class="sub" id="selectedPlayerProfile" style="margin-top:-5px;margin-bottom:10px">Выбранный участник будет связан с его личным профилем.</div>
+<div class="admin-grid">
+<div><label class="sub">Занятое место</label><input id="resultPlace" class="adm-input" type="number" min="1" max="10" value="1"></div>
+<div><label class="sub">Уникальных участников</label><input id="resultField" class="adm-input" type="number" min="4" max="10" value="6" oninput="syncResultCoefficient()"></div>
+<div><label class="sub">Коэффициент поля</label><input id="resultFieldK" class="adm-input" type="number" step="0.01" value="1.20" readonly></div>
+<div><label class="sub">Коэффициент турнира</label><input id="resultTourK" class="adm-input" type="number" step="0.05" value="1.00"></div>
+</div>
+<button class="action" onclick="calculateResult()">РАССЧИТАТЬ PTS</button>
+<div class="result-line"><span>Базовые очки за место</span><strong id="basePts">—</strong></div>
+<div class="result-line"><span>Итоговые очки</span><strong id="finalPts" style="color:var(--gold2)">—</strong></div>
+<button class="action" onclick="saveResultToProfile()">ПОДТВЕРДИТЬ РЕЗУЛЬТАТ И НАЧИСЛИТЬ PTS</button>
+<div class="sub" id="resultSaveMsg" style="margin-top:9px">После подтверждения результат будет привязан к профилю выбранного участника.</div>
+</div>
+
+<div class="section-head"><h2>Достижения и жетоны</h2><span>ОТМЕТЬ ГАЛОЧКАМИ</span></div>
+<div class="panel" id="achievements">
+<div class="sub" style="margin-bottom:8px">Достижения и жетоны будут начислены тому же игроку, который выбран выше для начисления PTS.</div>
+<div id="adminAchievementChoices"></div>
+<button class="action" onclick="awardTokens()">ПОДТВЕРДИТЬ ДОСТИЖЕНИЯ И НАЧИСЛИТЬ TJ</button>
+<div class="result-line"><span>Начисление за выбранные достижения</span><strong id="tokenTotal">0 TJ</strong></div>
+<div class="sub" id="tokenMsg">Награды будут добавлены выбранному игроку.</div>
+</div>
+<div class="section-head"><h2>Управление достижениями</h2><span>ДОБАВЛЕНИЕ И ИЗМЕНЕНИЕ</span></div>
+<div class="panel"><label class="sub">Название достижения</label><input id="newAchievementName" class="adm-input" placeholder="Например: 10 турниров за сезон"><label class="sub">Награда (TJ)</label><input id="newAchievementReward" class="adm-input" type="number" min="0" value="100"><button class="action" onclick="addAchievement()">＋ ДОБАВИТЬ ДОСТИЖЕНИЕ</button><div id="manageAchievementsList" style="margin-top:10px"></div><p class="muted-note">Новые достижения появятся в списке игроков и в форме начисления.</p></div>
+
+<div class="section-head"><h2>Журнал операций</h2><span>КОНТРОЛЬ</span></div>
+<div class="panel"><div class="result-line"><span>Начисления и списания TJ</span><strong>История</strong></div><div class="result-line"><span>Изменения турнира</span><strong>История</strong></div><div class="result-line"><span>Исправление результата</span><strong>С перерасчётом</strong></div><p class="muted-note">В рабочей версии здесь будут автор, дата, старое и новое значение каждой операции.</p></div>
+</div>
+<button class="action" style="background:linear-gradient(100deg,#29251c,#514126);color:var(--gold2)" onclick="backToTournamentList()">ВЕРНУТЬСЯ К ТУРНИРАМ</button>
+</div>
+</section>
+
+</main>
+<nav class="bottom"><button class="nav active" data-view="home"><i>⌂</i>Главная</button><button class="nav" data-view="rating"><i>♛</i>Рейтинг</button><button class="nav" data-view="events"><i>♠</i>Турниры</button><button class="nav" data-view="achievementsView"><i>✦</i>Достижения</button><button class="nav" data-view="profile"><i>◉</i>Профиль</button></nav>
+</div>
+<script>
+function goView(id){
+  document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===id));
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===id));
+}
+document.querySelectorAll('.nav').forEach(btn=>btn.addEventListener('click',()=>goView(btn.dataset.view)));
+function openAdmin(){goView('admin');backToTournamentList();}
+function showAdminTab(id,button){
+  document.querySelectorAll('.admin-tab-panel').forEach(p=>p.style.display=p.id===id?'block':'none');
+  document.querySelectorAll('.admin-tab').forEach(b=>b.classList.toggle('active',b===button));
+}
+const fieldCoefficients={4:1,5:1,6:1.2,7:1.35,8:1.5,9:1.75,10:2};
+function getFieldCoefficient(n){return fieldCoefficients[Math.max(4,Math.min(10,Number(n)||4))]??1;}
+function localDateTimeValue(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
+function formatLocalDate(d){return new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'long',hour:'2-digit',minute:'2-digit'}).format(d);}
+function formatDuration(ms){let n=Math.max(0,Math.floor(ms/1000));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(x=>String(x).padStart(2,'0')).join(':');}
+function dateAt(day,hour){return new Date(2026,11,day,hour,0,0,0).getTime();}
+const tournaments=[];
+let selectedTournament=null;
+let finishedHistory=[];
+let achievements=[
+{id:'a1',name:'Попадание в топ-3',reward:100},
+{id:'a2',name:'Победа в турнире',reward:200},
+{id:'a3',name:'Первое участие в сезоне',reward:100},
+{id:'a4',name:'Пять турниров за сезон',reward:150}
+];
+function renderAdminList(){
+ const host=document.getElementById('adminTournamentCards');if(!host)return;host.innerHTML='';
+ if(!tournaments.length){const empty=document.createElement('div');empty.className='panel empty';empty.innerHTML='<div class="empty-icon">♠</div><div><strong>Турниров пока нет</strong><p>Создай первый турнир — он появится в этом списке.</p></div>';host.append(empty);return;}
+ tournaments.forEach(t=>{
+  const card=document.createElement('div');card.className='event-card admin-tournament';
+  const status=document.createElement('div');status.className='eyebrow';status.textContent=t.finished?'Завершён':t.published?'Опубликован':'Черновик';
+  const title=document.createElement('div');title.className='event-title';title.textContent=t.name;
+  const date=document.createElement('div');date.className='sub';date.textContent=formatLocalDate(new Date(t.startTime));
+  const meta=document.createElement('div');meta.className='event-meta';
+  [t.reCost?t.reCost+' TJ за реэнтри':'Реэнтри запрещено',reentryLabel(t.reMax),t.players+' участников',t.addonEnabled?'Аддон: '+t.addonCost+' TJ':'Без аддона'].forEach(v=>{const x=document.createElement('span');x.textContent=v;meta.append(x);});
+  const open=document.createElement('button');open.className='action';open.textContent='ОТКРЫТЬ ТУРНИР';open.onclick=()=>openTournament(t.id);
+  const pub=document.createElement('button');pub.className='action publish-action';pub.textContent=t.published?'ОПУБЛИКОВАНО':'ОПУБЛИКОВАТЬ ТУРНИР';pub.disabled=t.published;pub.onclick=()=>publishTournament(t.id);
+  card.append(status,title,date,meta,open,pub);host.append(card);
+ });
+}
+function openTournament(id){
+ selectedTournament=tournaments.find(t=>t.id===id);if(!selectedTournament)return;
+ document.getElementById('adminTournamentList').style.display='none';document.getElementById('adminEditor').style.display='block';
+ document.getElementById('editorHeading').textContent=selectedTournament.name+' · настройки';
+ document.getElementById('admName').value=selectedTournament.name;document.getElementById('admDate').value=selectedTournament.date;
+ document.getElementById('admStartTime').value=localDateTimeValue(new Date(selectedTournament.startTime));
+ document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admAddonEnabled').value=selectedTournament.addonEnabled?'yes':'no';document.getElementById('admAddonCost').value=selectedTournament.addonCost||0;document.getElementById('admAddonChips').value=selectedTournament.addonChips||0;document.getElementById('admAddonLevel').value=selectedTournament.addonLevel||4;document.getElementById('admAddonWindow').value=selectedTournament.addonWindow||5;
+ document.getElementById('admTourK').value=selectedTournament.tourK.toFixed(2);document.getElementById('admPlayers').value=selectedTournament.players;
+ document.getElementById('admDesc').value=selectedTournament.description;document.getElementById('liveReMax').value=selectedTournament.reMax;document.getElementById('liveReCost').value=selectedTournament.reCost;
+ document.getElementById('liveReMsg').textContent='Текущие условия: '+reentryLabel(selectedTournament.reMax)+' · '+selectedTournament.reCost+' TJ';
+ document.getElementById('resultField').value=selectedTournament.players;document.getElementById('resultTourK').value=selectedTournament.tourK.toFixed(2);
+ syncFieldCoefficient();syncResultCoefficient();applyTournament();document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
+ document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';
+ showAdminTab('cardTab',document.querySelector('.admin-tab'));renderAchievementControls();refreshTournamentStatus();
+}
+function selectTournament(id){openTournament(id);}
+function backToTournamentList(){document.getElementById('adminEditor').style.display='none';document.getElementById('adminTournamentList').style.display='block';renderAdminList();}
+function createTournament(){
+ const t={id:'t'+Date.now(),name:'НОВЫЙ ТУРНИР',date:'Укажите дату и время',startTime:Date.now()+86400000,reCost:0,reMax:0,addonEnabled:false,addonCost:0,addonChips:0,addonLevel:4,addonWindow:5,tourK:1,players:6,description:'',published:false,finished:false};
+ tournaments.push(t);renderAdminList();openTournament(t.id);document.getElementById('admName').value='';document.getElementById('admDesc').value='';
+}
+function reentryLabel(max){return Number(max)===0?'Реэнтри запрещено':Number(max)<0?'Реэнтри без ограничений':'Лимит: до '+max+' повторных входов';}
+function syncFieldCoefficient(){document.getElementById('admFieldK').value=getFieldCoefficient(document.getElementById('admPlayers').value).toFixed(2);}
+function syncResultCoefficient(){document.getElementById('resultFieldK').value=getFieldCoefficient(document.getElementById('resultField').value).toFixed(2);}
+function applyTournament(){
+ if(!selectedTournament)return;
+ const name=document.getElementById('admName').value.trim()||'Новый турнир',date=document.getElementById('admDate').value;
+ const re=Math.max(0,Number(document.getElementById('admReCost').value)||0),max=Math.max(0,Number(document.getElementById('admReMax').value)||0),k=Number(document.getElementById('admTourK').value)||1;
+ syncFieldCoefficient();selectedTournament.name=name;selectedTournament.date=date;selectedTournament.reCost=re;selectedTournament.reMax=max;selectedTournament.tourK=k;
+ selectedTournament.players=Number(document.getElementById('admPlayers').value)||4;selectedTournament.description=document.getElementById('admDesc').value;selectedTournament.addonEnabled=document.getElementById('admAddonEnabled').value==='yes';selectedTournament.addonCost=Math.max(0,Number(document.getElementById('admAddonCost').value)||0);selectedTournament.addonChips=Math.max(0,Number(document.getElementById('admAddonChips').value)||0);selectedTournament.addonLevel=Math.max(1,Number(document.getElementById('admAddonLevel').value)||4);selectedTournament.addonWindow=Math.max(1,Number(document.getElementById('admAddonWindow').value)||5);
+ const st=document.getElementById('admStartTime').value;if(st)selectedTournament.startTime=new Date(st).getTime();
+ document.getElementById('previewName').textContent=name;document.getElementById('previewDate').textContent=date;
+ document.getElementById('previewRe').textContent='Реэнтри: '+(re?re+' TJ':'не предусмотрено');
+ document.getElementById('previewMax').textContent=reentryLabel(max);document.getElementById('previewAddon').textContent=selectedTournament.addonEnabled?'Аддон: '+selectedTournament.addonChips+' фишек · '+selectedTournament.addonCost+' TJ · после уровня '+selectedTournament.addonLevel:'Аддон: не предусмотрен';
+ document.getElementById('previewK').textContent='Коэффициент турнира: ×'+k.toFixed(2).replace('.',',');
+ document.getElementById('previewFieldK').textContent='Коэффициент поля: ×'+Number(document.getElementById('admFieldK').value).toFixed(2).replace('.',',');
+ document.getElementById('previewDesc').textContent=selectedTournament.description;
+ document.getElementById('admSaveMsg').textContent='Изменения сохранены в демо-списке. Турнир '+(selectedTournament.published?'уже опубликован — изменения видны игрокам.':'остаётся черновиком и не виден игрокам.');
+ document.getElementById('editorHeading').textContent=name+' · настройки';renderAdminList();refreshTournamentStatus();
+}
+function publishTournament(id){
+ const t=tournaments.find(x=>x.id===id);if(!t)return;
+ if(selectedTournament===t)applyTournament();
+ t.published=true;t.finished=false;renderAdminList();refreshTournamentStatus();
+ if(selectedTournament===t){document.getElementById('editorState').textContent='ОПУБЛИКОВАН';document.getElementById('admSaveMsg').textContent='Турнир опубликован и теперь виден игрокам на главной странице и во вкладке «Турниры».';}
+}
+function changeLiveReentry(){if(!selectedTournament)return;selectedTournament.reMax=Math.max(0,Number(document.getElementById('liveReMax').value)||0);selectedTournament.reCost=Math.max(0,Number(document.getElementById('liveReCost').value)||0);document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('liveReMsg').textContent='Условия обновлены: '+reentryLabel(selectedTournament.reMax)+' · '+selectedTournament.reCost+' TJ. Уже совершённые реэнтри не пересчитываются.';applyTournament();}
+function updateStartTime(){if(selectedTournament){const v=document.getElementById('admStartTime').value;if(v){selectedTournament.startTime=new Date(v).getTime();refreshTournamentStatus();}}}
+function makePublicEventCard(t){const card=document.createElement('div');card.className='event-card';const label=document.createElement('div');label.className='eyebrow';label.textContent='Предстоящий турнир';const title=document.createElement('div');title.className='event-title';title.textContent=t.name;const date=document.createElement('div');date.className='sub';date.textContent=formatLocalDate(new Date(t.startTime));const meta=document.createElement('div');meta.className='event-meta';[t.reCost?'Реэнтри: '+t.reCost+' TJ':'Реэнтри запрещено',reentryLabel(t.reMax),t.addonEnabled?'Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ':'Без аддона',t.players+' участников','Коэффициент турнира: ×'+t.tourK.toFixed(2)].forEach(s=>{const x=document.createElement('span');x.textContent=s;meta.append(x);});const desc=document.createElement('div');desc.className='sub';desc.textContent=t.description;const btn=document.createElement('button');btn.className='action';btn.textContent='ЗАПИСАТЬСЯ';btn.onclick=()=>alert('Демо: запись на турнир «'+t.name+'». В рабочей версии здесь будет регистрация участника.');card.append(label,title,date,meta,desc,btn);return card;}
+function refreshTournamentStatus(){
+ const now=Date.now(),published=tournaments.filter(t=>t.published&&!t.finished).sort((a,b)=>a.startTime-b.startTime);
+ const live=published.find(t=>now>=t.startTime)||null;const upcoming=published.filter(t=>now<t.startTime);
+ const homeCard=document.getElementById('homeCurrentTournament'),noCurrent=document.getElementById('homeNoCurrentTournament'),upHost=document.getElementById('homePublishedEvents');
+ homeCard.style.display=live?'block':'none';noCurrent.style.display=live||upcoming.length?'none':'flex';upHost.innerHTML='';
+ if(live){document.getElementById('homeLiveName').textContent=live.name;document.getElementById('homeLiveStart').textContent='Начало: '+formatLocalDate(new Date(live.startTime));document.getElementById('homeLiveElapsed').textContent=formatDuration(now-live.startTime);document.getElementById('homeLiveMeta').innerHTML='<span>Реэнтри: '+(live.reCost?live.reCost+' TJ':'не предусмотрено')+'</span><span>'+reentryLabel(live.reMax)+'</span><span>Участников: '+live.players+'</span>';document.getElementById('homeLiveDesc').textContent=live.description;}
+ upcoming.forEach(t=>upHost.append(makePublicEventCard(t)));
+ const eventHost=document.querySelector('#events');let publicHost=document.getElementById('publishedEventsList');if(!publicHost){publicHost=document.createElement('div');publicHost.id='publishedEventsList';eventHost.insertBefore(publicHost,document.getElementById('finishedTournamentHistory'));}
+ publicHost.innerHTML='';if(!published.length){const empty=document.createElement('div');empty.className='panel empty';empty.style.marginTop='18px';empty.innerHTML='<div class="empty-icon">♠</div><div><strong>Опубликованных турниров пока нет</strong><p>Организатор покажет турнир здесь после публикации.</p></div>';publicHost.append(empty);}else published.forEach(t=>publicHost.append(makePublicEventCard(t)));
+ const t=selectedTournament,status=document.getElementById('adminTournamentStatus');if(status){const active=!!t&&t.published&&!t.finished&&now>=t.startTime;status.textContent=!t?'—':t.finished?'Завершён':!t.published?'Черновик · не опубликован':active?'Идёт':'Опубликован · ожидает начала';status.style.color=active?'#8ce0ae':'var(--gold2)';document.getElementById('adminTournamentStartLabel').textContent=t?formatLocalDate(new Date(t.startTime)):'—';document.getElementById('adminTournamentElapsed').textContent=active?formatDuration(now-t.startTime):'—';document.getElementById('finishTournamentBtn').disabled=!active;}
+ renderPublicAchievements();
+}
+function finishTournament(){if(!selectedTournament||!selectedTournament.published||Date.now()<selectedTournament.startTime)return;selectedTournament.finished=true;selectedTournament.finishedAt=Date.now();const host=document.getElementById('finishedTournamentHistory');const card=document.createElement('div');card.className='panel';card.style.marginTop='14px';card.innerHTML='<div class="eyebrow">История турниров</div><div class="result-line"><span></span><strong>Завершён</strong></div>';card.querySelector('.result-line span').textContent=selectedTournament.name;card.querySelector('.sub')?.remove();const d=document.createElement('div');d.className='sub';d.textContent='Начало: '+formatLocalDate(new Date(selectedTournament.startTime));card.append(d);host.prepend(card);refreshTournamentStatus();}
+const baseByPlace={1:280,2:240,3:205,4:175,5:150,6:130,7:115,8:100,9:90,10:80};
+function calculateResult(){const place=Number(document.getElementById('resultPlace').value),field=Number(document.getElementById('resultField').value),base=(place<=10&&place<=field)?(baseByPlace[place]||0):0,fk=getFieldCoefficient(field),tk=Number(document.getElementById('resultTourK').value)||1;document.getElementById('resultFieldK').value=fk.toFixed(2);document.getElementById('basePts').textContent=base+' PTS';document.getElementById('finalPts').textContent=Math.round(base*fk*tk)+' PTS';}
+function saveResultToProfile(){const player=document.getElementById('resultPlayer'),pts=document.getElementById('finalPts').textContent;if(pts==='—'){document.getElementById('resultSaveMsg').textContent='Сначала рассчитай PTS.';return;}document.getElementById('resultSaveMsg').textContent='Демо: '+pts+' начислены игроку '+player.selectedOptions[0].textContent+'. Профиль: '+player.value+'.';}
+function updateSelectedPlayerProfile(){const s=document.getElementById('resultPlayer'),o=s.options[s.selectedIndex];document.getElementById('selectedPlayerProfile').textContent=o?'Выбран профиль: '+o.dataset.profile+' · PTS и TJ будут начислены этому участнику.':'Выбери участника турнира.';}
+function renderAchievementControls(){const host=document.getElementById('adminAchievementChoices');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const label=document.createElement('label');label.className='achievement';const input=document.createElement('input');input.type='checkbox';input.value=a.reward;input.dataset.title=a.name;input.dataset.id=a.id;const span=document.createElement('span');span.textContent=a.name;const b=document.createElement('b');b.textContent='+'+a.reward+' TJ';span.append(b);label.append(input,span);host.append(label);});renderAchievementManager();renderPublicAchievements();}
+function renderAchievementManager(){const host=document.getElementById('manageAchievementsList');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const row=document.createElement('div');row.className='achievement-manage';row.style.flexWrap='wrap';const name=document.createElement('input');name.className='adm-input';name.style.flex='1 1 145px';name.style.margin='3px 0';name.value=a.name;name.setAttribute('aria-label','Название достижения');const reward=document.createElement('input');reward.className='adm-input';reward.style.width='82px';reward.style.margin='3px 0';reward.type='number';reward.min='0';reward.value=a.reward;reward.setAttribute('aria-label','Награда TJ');const save=document.createElement('button');save.textContent='СОХРАНИТЬ';save.onclick=()=>{const v=name.value.trim();if(!v){alert('Название достижения не может быть пустым.');return;}a.name=v;a.reward=Math.max(0,Number(reward.value)||0);renderAchievementControls();};const del=document.createElement('button');del.textContent='УДАЛИТЬ';del.onclick=()=>{achievements=achievements.filter(x=>x.id!==a.id);renderAchievementControls();};row.append(name,reward,save,del);host.append(row);});}
+function addAchievement(){const name=document.getElementById('newAchievementName').value.trim(),reward=Math.max(0,Number(document.getElementById('newAchievementReward').value)||0);if(!name){alert('Укажи название достижения.');return;}achievements.push({id:'a'+Date.now(),name,reward});document.getElementById('newAchievementName').value='';renderAchievementControls();}
+function renderPublicAchievements(){const host=document.getElementById('publicAchievements');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const row=document.createElement('div');row.className='result-line';const name=document.createElement('span');name.textContent=a.name;const reward=document.createElement('strong');reward.textContent='+'+a.reward+' TJ';row.append(name,reward);host.append(row);});}
+function awardTokens(){const player=document.getElementById('resultPlayer'),boxes=[...document.querySelectorAll('#adminAchievementChoices input:checked')],total=boxes.reduce((s,x)=>s+Number(x.value),0);document.getElementById('tokenTotal').textContent=total+' TJ';document.getElementById('tokenMsg').textContent=boxes.length?'Демо: '+total+' TJ начислены игроку '+player.selectedOptions[0].textContent+' ('+player.value+'): '+boxes.map(x=>x.dataset.title).join(', ')+'.':'Выбери хотя бы одно достижение.';}
+document.getElementById('admStartTime').addEventListener('change',updateStartTime);document.getElementById('resultPlayer').addEventListener('change',updateSelectedPlayerProfile);
+updateSelectedPlayerProfile();renderAchievementControls();renderAdminList();refreshTournamentStatus();setInterval(refreshTournamentStatus,1000);
+</script>
+</body></html>
