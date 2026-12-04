@@ -20,7 +20,6 @@ function showTelegramProfile(user){
  const avatar=document.getElementById('profileAvatar');if(user.photo_url){const img=document.createElement('img');img.src=user.photo_url;img.alt='Аватар Telegram';avatar.replaceChildren(img);}else avatar.innerHTML='<div class="robot"></div>';
  const organizer = user.role === 'admin';
  document.getElementById('adminAccessPanel').style.display = organizer ? 'block' : 'none';
- document.getElementById('admin').classList.remove('active');
  setAuthStatus('Профиль загружен из PostgreSQL.','ok');document.getElementById('telegramLoginBtn').textContent='ОБНОВИТЬ ПРОФИЛЬ';
 }
 async function authenticateTelegram(){const tg=window.Telegram?.WebApp;if(!tg){document.getElementById('profileAuthText').textContent='Открой приложение внутри Telegram';setAuthStatus('Обычный просмотр сайта не выполняет вход.','error');return;}tg.ready();
