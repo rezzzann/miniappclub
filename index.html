@@ -51,16 +51,18 @@ window.addEventListener('load',()=>{if(window.Telegram?.WebApp?.initData)authent
 <style>.keyboard-done {
   display: none;
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
+  top: auto;
+  bottom: 12px;
   right: 14px;
-  z-index: 9999;
-  padding: 10px 18px;
+  z-index: 99999;
+  padding: 10px 22px;
   border: 1px solid #d9ad58;
   border-radius: 12px;
   background: #d9ad58;
   color: #090a0b;
   font-weight: 700;
   font-size: 13px;
+  box-shadow: 0 3px 15px #0008;
 }
 
 .keyboard-done.visible {
