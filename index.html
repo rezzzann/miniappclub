@@ -340,6 +340,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <nav class="bottom"><button class="nav active" data-view="home"><i>⌂</i>Главная</button><button class="nav" data-view="rating"><i>♛</i>Рейтинг</button><button class="nav" data-view="events"><i>♠</i>Турниры</button><button class="nav" data-view="achievementsView"><i>✦</i>Достижения</button><button class="nav" data-view="profile"><i>◉</i>Профиль</button></nav>
 </div>
 <script>
+ alert('NAV SCRIPT LOADED');
 function isOrganizer(){return currentPokerezaUser?.role === 'admin';}
 function goView(id){
   // Панель организатора недоступна до успешной серверной авторизации с ролью admin.
