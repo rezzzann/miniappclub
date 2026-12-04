@@ -462,6 +462,115 @@ function awardTokens(){const player=document.getElementById('resultPlayer'),boxe
 document.getElementById('admStartTime').addEventListener('change',updateStartTime);document.getElementById('resultPlayer').addEventListener('change',updateSelectedPlayerProfile);
 
 
+function renderLeaderboard(players) {
+  const host = document.getElementById('leaderboardList');
+  if (!host) return;
+
+  host.innerHTML = '';
+
+  if (!players.length) {
+    host.textContent = 'Пока нет участников с рейтингом.';
+    return;
+  }
+
+  players.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'leader';
+
+    const rank = document.createElement('div');
+    rank.className = 'rank';
+    rank.textContent = i + 1;
+
+    const av = document.createElement('div');
+    av.className = 'leader-avatar';
+    av.textContent = (p.username || p.first_name || 'P')
+      .slice(0, 3).toUpperCase();
+
+    const name = document.createElement('div');
+    name.className = 'leader-name';
+    name.textContent = p.username
+      ? '@' + p.username
+      : ([p.first_name, p.last_name].filter(Boolean).join(' ') || 'Игрок');
+
+    const small = document.createElement('small');
+    small.textContent = `${p.tournaments} турниров · ${p.wins} побед`;
+    name.append(small);
+
+    const score = document.createElement('div');
+    score.className = 'leader-score';
+    score.textContent = Number(p.rating_pts) + ' PTS';
+
+    row.append(rank, av, name, score);
+    host.append(row);
+  });
+}
+
+function renderMyResults(results) {
+  const host = document.getElementById('myResultsList');
+  if (!host) return;
+
+  host.innerHTML = '';
+
+  const wins = results.filter(r => Number(r.place) === 1).length;
+  const top3 = results.filter(r => Number(r.place) <= 3).length;
+
+  document.getElementById('homeTournamentCount').textContent = results.length;
+  document.getElementById('homeWinCount').textContent = wins;
+  document.getElementById('homeTop3Count').textContent = top3;
+
+  const last = document.getElementById('homeLastResult');
+
+  if (last) {
+    last.innerHTML = '';
+
+    if (results.length) {
+      const r = results[0];
+
+      const title = document.createElement('div');
+      title.className = 'eyebrow';
+      title.textContent = r.tournament_name;
+
+      const place = document.createElement('div');
+      place.className = 'result-line';
+      place.innerHTML = `<span>Занятое место</span><strong>${r.place}-е из ${r.field_size}</strong>`;
+
+      const pts = document.createElement('div');
+      pts.className = 'result-line';
+      pts.innerHTML = `<span>Начислено</span><strong>+${r.points_awarded} PTS</strong>`;
+
+      last.append(title, place, pts);
+    } else {
+      last.innerHTML = '<div class="sub">Здесь появится твой первый результат.</div>';
+    }
+  }
+
+  if (!results.length) {
+    host.innerHTML = '<div class="panel empty"><div class="empty-icon">♠</div><div><strong>Результатов пока нет</strong><p>Здесь появятся твои завершённые турниры.</p></div></div>';
+    return;
+  }
+
+  results.forEach(r => {
+    const card = document.createElement('div');
+    card.className = 'panel';
+    card.style.marginTop = '12px';
+
+    const title = document.createElement('div');
+    title.className = 'eyebrow';
+    title.textContent = r.tournament_name;
+
+    const place = document.createElement('div');
+    place.className = 'result-line';
+    place.innerHTML = `<span>Занятое место</span><strong>${r.place}-е из ${r.field_size}</strong>`;
+
+    const pts = document.createElement('div');
+    pts.className = 'result-line';
+    pts.innerHTML = `<span>Начислено</span><strong>+${r.points_awarded} PTS</strong>`;
+
+    card.append(title, place, pts);
+    host.append(card);
+  });
+}
+
 async function loadSharedData() {
   try {
     const [tData, aData, lData, rData, meData] = await Promise.all([
