@@ -46,13 +46,13 @@ document.getElementById('telegramLoginBtn')?.addEventListener('click',authentica
 window.addEventListener('load',()=>{if(window.Telegram?.WebApp?.initData)authenticateTelegram();else{document.getElementById('profileAuthText').textContent='Открой приложение через Telegram';setAuthStatus('Авторизация доступна внутри Telegram Mini App.');}});
 </script>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#090a0b">
 <title>POKEREZA TOURNAMENT</title>
 <style>
 :root{--bg:#090a0b;--panel:#111315;--panel2:#17191b;--gold:#d9ad58;--gold2:#f5d58b;--muted:#8d9094;--line:rgba(217,173,88,.19);--green:#1d6b4c}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#3b2b14 0%,#17130d 22%,#090a0b 58%);color:#f5f1e8;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
-button{font:inherit;color:inherit}.app{max-width:480px;margin:auto;min-height:100vh;padding:20px 17px 100px;position:relative;overflow:hidden}
+button{font:inherit;color:inherit}..app{max-width:480px;margin:auto;min-height:100vh;padding:calc(20px + env(safe-area-inset-top, 0px)) 17px 100px;position:relative;overflow:hidden}
 header{display:flex;align-items:center;justify-content:space-between;margin:2px 0 25px}.brand{display:flex;align-items:center;gap:10px}.brandmark{width:37px;height:37px;border:1px solid #b98c42;border-radius:11px;display:grid;place-items:center;color:var(--gold2);font-size:19px;box-shadow:0 0 18px #d9ad5825,inset 0 0 12px #d9ad5814}.brandname{font-weight:900;letter-spacing:2.5px;font-size:16px}.brandname span{display:block;color:var(--gold);font-size:8px;letter-spacing:3.1px;margin-top:2px}.status{border:1px solid var(--line);border-radius:20px;padding:7px 10px;color:var(--gold2);font-size:10px;letter-spacing:1px;background:#d9ad580b}
 .eyebrow{font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:var(--gold);font-weight:700}.welcome{font-size:26px;font-weight:800;line-height:1.12;margin:8px 0 5px}.sub{color:var(--muted);font-size:12px;line-height:1.5}
 .hero{margin-top:19px;padding:19px;border:1px solid #bd91484d;border-radius:20px;background:linear-gradient(135deg,#252016 0%,#151514 52%,#101312 100%);box-shadow:0 10px 40px #0008,inset 0 1px #ffffff0b;position:relative;overflow:hidden}
