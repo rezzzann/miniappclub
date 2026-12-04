@@ -512,9 +512,6 @@ async function loadSharedData() {
     renderLeaderboard(lData.players || []);
     renderMyResults(rData.results || []);
 
-    // Обновляем список игроков организатора
-    await loadAdminPlayers();
-
   } catch (e) {
     console.error('Загрузка данных:', e);
     setAuthStatus(
