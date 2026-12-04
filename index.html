@@ -23,7 +23,25 @@ function showTelegramProfile(user){
  document.getElementById('admin').classList.remove('active');
  setAuthStatus('Профиль загружен из PostgreSQL.','ok');document.getElementById('telegramLoginBtn').textContent='ОБНОВИТЬ ПРОФИЛЬ';
 }
-async function authenticateTelegram(){const tg=window.Telegram?.WebApp;if(!tg){document.getElementById('profileAuthText').textContent='Открой приложение внутри Telegram';setAuthStatus('Обычный просмотр сайта не выполняет вход.','error');return;}tg.ready();tg.expand();if(!tg.initData){setAuthStatus('Открой Mini App через кнопку в Telegram-боте.','error');return;}const btn=document.getElementById('telegramLoginBtn');btn.disabled=true;btn.textContent='ПОДКЛЮЧЕНИЕ…';setAuthStatus('Проверяем Telegram и загружаем профиль…');try{const data=await apiRequest('/api/auth/telegram',{method:'POST',body:JSON.stringify({initData:tg.initData})});showTelegramProfile(data.user);await loadSharedData();}catch(e){console.error(e);setAuthStatus(e.message,'error');document.getElementById('profileAuthText').textContent='Не удалось загрузить аккаунт';}finally{btn.disabled=false;if(!currentPokerezaUser)btn.textContent='ПОВТОРИТЬ ВХОД';}}
+async function authenticateTelegram(){const tg=window.Telegram?.WebApp;if(!tg){document.getElementById('profileAuthText').textContent='Открой приложение внутри Telegram';setAuthStatus('Обычный просмотр сайта не выполняет вход.','error');return;}tg.ready();
+
+try {
+  tg.setHeaderColor('#090a0b');
+
+  if (
+    tg.isVersionAtLeast('8.0') &&
+    typeof tg.requestFullscreen === 'function'
+  ) {
+    tg.requestFullscreen();
+  } else {
+    tg.expand();
+  }
+} catch (error) {
+  console.warn('Fullscreen недоступен:', error);
+  tg.expand();
+}
+
+if(!tg.initData){setAuthStatus('Открой Mini App через кнопку в Telegram-боте.','error');return;}const btn=document.getElementById('telegramLoginBtn');btn.disabled=true;btn.textContent='ПОДКЛЮЧЕНИЕ…';setAuthStatus('Проверяем Telegram и загружаем профиль…');try{const data=await apiRequest('/api/auth/telegram',{method:'POST',body:JSON.stringify({initData:tg.initData})});showTelegramProfile(data.user);await loadSharedData();}catch(e){console.error(e);setAuthStatus(e.message,'error');document.getElementById('profileAuthText').textContent='Не удалось загрузить аккаунт';}finally{btn.disabled=false;if(!currentPokerezaUser)btn.textContent='ПОВТОРИТЬ ВХОД';}}
 document.getElementById('telegramLoginBtn')?.addEventListener('click',authenticateTelegram);
 window.addEventListener('load',()=>{if(window.Telegram?.WebApp?.initData)authenticateTelegram();else{document.getElementById('profileAuthText').textContent='Открой приложение через Telegram';setAuthStatus('Авторизация доступна внутри Telegram Mini App.');}});
 </script>
