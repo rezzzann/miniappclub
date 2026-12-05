@@ -217,8 +217,6 @@ async function authenticateTelegram(){
     }
   }
 }
-
-if(!tg.initData){setAuthStatus('Открой Mini App через кнопку в Telegram-боте.','error');setPokerezaLoading('Открой Mini App через кнопку в Telegram-боте.',true);return;}const btn=document.getElementById('telegramLoginBtn');btn.disabled=true;btn.textContent='ПОДКЛЮЧЕНИЕ…';setAuthStatus('Проверяем Telegram и загружаем профиль…');try{const data=await apiRequest('/api/auth/telegram',{method:'POST',body:JSON.stringify({initData:tg.initData})});showTelegramProfile(data.user);await loadSharedData();}catch(e){console.error(e);setAuthStatus(e.message,'error');document.getElementById('profileAuthText').textContent='Не удалось загрузить аккаунт';setPokerezaLoading('Не удалось получить данные: '+e.message,true);}finally{btn.disabled=false;if(!currentPokerezaUser)btn.textContent='ПОВТОРИТЬ ВХОД';}}
 function initializePokerezaStartupHandlers(){
   const loginButton=document.getElementById('telegramLoginBtn');
   const welcomeButton=document.getElementById('welcomeLoginBtn');
