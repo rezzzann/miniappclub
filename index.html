@@ -86,35 +86,156 @@ function showTelegramProfile(user){
  setAuthStatus('Профиль загружен из PostgreSQL.','ok');
  document.getElementById('telegramLoginBtn').textContent='ОБНОВИТЬ ПРОФИЛЬ';
 }
-async function authenticateTelegram(){const tg=window.Telegram?.WebApp;if(!tg){document.getElementById('profileAuthText').textContent='Открой приложение внутри Telegram';setAuthStatus('Обычный просмотр сайта не выполняет вход.','error');setPokerezaLoading('Открой Mini App через Telegram, чтобы загрузить данные.',true);return;}setPokerezaLoading('Проверяем Telegram и загружаем данные…');tg.ready();
+function showWelcomeScreen(){
+  const screen=document.getElementById('welcomeScreen');
+  if(screen) screen.hidden=false;
+  finishPokerezaLoading();
+}
 
-try {
-  tg.setHeaderColor('#090a0b');
+async function checkTelegramAccountAndStart(){
+  const tg=window.Telegram?.WebApp;
 
-  if (
-    tg.isVersionAtLeast('8.0') &&
-    typeof tg.requestFullscreen === 'function'
-  ) {
-    tg.requestFullscreen();
-  } else {
+  if(!tg || !tg.initData){
+    setAuthStatus('Авторизация доступна внутри Telegram Mini App.','error');
+    setPokerezaLoading(
+      'Открой Mini App через Telegram, чтобы продолжить.',
+      true
+    );
+    return;
+  }
+
+  tg.ready();
+
+  setPokerezaLoading('Проверяем наличие аккаунта…');
+
+  try{
+    const result=await apiRequest(
+      '/api/auth/telegram/check',
+      {
+        method:'POST',
+        body:JSON.stringify({initData:tg.initData})
+      }
+    );
+
+    if(result.exists){
+      await authenticateTelegram();
+    }else{
+      showWelcomeScreen();
+    }
+  }catch(error){
+    console.error('Проверка аккаунта:',error);
+    setPokerezaLoading(
+      'Не удалось проверить аккаунт: '+error.message,
+      true
+    );
+  }
+}
+
+async function authenticateTelegram(){
+  const tg=window.Telegram?.WebApp;
+
+  if(!tg){
+    setAuthStatus('Открой приложение внутри Telegram.','error');
+    return;
+  }
+
+  tg.ready();
+  setPokerezaLoading('Подключаем Telegram и загружаем профиль…');
+
+  try{
+    tg.setHeaderColor('#090a0b');
+
+    if(
+      tg.isVersionAtLeast('8.0') &&
+      typeof tg.requestFullscreen==='function'
+    ){
+      tg.requestFullscreen();
+    }else{
+      tg.expand();
+    }
+  }catch(error){
+    console.warn('Fullscreen недоступен:',error);
     tg.expand();
   }
-} catch (error) {
-  console.warn('Fullscreen недоступен:', error);
-  tg.expand();
+
+  if(!tg.initData){
+    setAuthStatus('Открой Mini App через Telegram.','error');
+    setPokerezaLoading(
+      'Открой Mini App через кнопку в Telegram-боте.',
+      true
+    );
+    return;
+  }
+
+  const btn=document.getElementById('telegramLoginBtn');
+  const welcomeBtn=document.getElementById('welcomeLoginBtn');
+
+  if(btn){
+    btn.disabled=true;
+    btn.textContent='ПОДКЛЮЧЕНИЕ…';
+  }
+  if(welcomeBtn){
+    welcomeBtn.disabled=true;
+    welcomeBtn.textContent='ПОДКЛЮЧЕНИЕ…';
+  }
+
+  setAuthStatus('Проверяем Telegram и загружаем профиль…');
+
+  try{
+    const data=await apiRequest(
+      '/api/auth/telegram',
+      {
+        method:'POST',
+        body:JSON.stringify({initData:tg.initData})
+      }
+    );
+
+    showTelegramProfile(data.user);
+    await loadSharedData();
+
+    const welcome=document.getElementById('welcomeScreen');
+    if(welcome) welcome.hidden=true;
+
+  }catch(error){
+    console.error(error);
+    setAuthStatus(error.message,'error');
+    document.getElementById('profileAuthText').textContent=
+      'Не удалось загрузить аккаунт';
+
+    setPokerezaLoading(
+      'Не удалось получить данные: '+error.message,
+      true
+    );
+  }finally{
+    if(btn){
+      btn.disabled=false;
+      if(!currentPokerezaUser) btn.textContent='ПОВТОРИТЬ ВХОД';
+    }
+    if(welcomeBtn){
+      welcomeBtn.disabled=false;
+      welcomeBtn.textContent='ВОЙТИ ЧЕРЕЗ TELEGRAM';
+    }
+  }
 }
 
 if(!tg.initData){setAuthStatus('Открой Mini App через кнопку в Telegram-боте.','error');setPokerezaLoading('Открой Mini App через кнопку в Telegram-боте.',true);return;}const btn=document.getElementById('telegramLoginBtn');btn.disabled=true;btn.textContent='ПОДКЛЮЧЕНИЕ…';setAuthStatus('Проверяем Telegram и загружаем профиль…');try{const data=await apiRequest('/api/auth/telegram',{method:'POST',body:JSON.stringify({initData:tg.initData})});showTelegramProfile(data.user);await loadSharedData();}catch(e){console.error(e);setAuthStatus(e.message,'error');document.getElementById('profileAuthText').textContent='Не удалось загрузить аккаунт';setPokerezaLoading('Не удалось получить данные: '+e.message,true);}finally{btn.disabled=false;if(!currentPokerezaUser)btn.textContent='ПОВТОРИТЬ ВХОД';}}
 function initializePokerezaStartupHandlers(){
- const loginButton=document.getElementById('telegramLoginBtn');
- const retryButton=document.getElementById('pokerezaLoadingRetry');
- if(loginButton) loginButton.addEventListener('click',authenticateTelegram);
- if(retryButton) retryButton.addEventListener('click',()=>{
-  setPokerezaLoading('Повторно загружаем данные…');
-  authenticateTelegram();
- });
-}
+  const loginButton=document.getElementById('telegramLoginBtn');
+  const welcomeButton=document.getElementById('welcomeLoginBtn');
+  const retryButton=document.getElementById('pokerezaLoadingRetry');
 
+  if(loginButton){
+    loginButton.addEventListener('click',authenticateTelegram);
+  }
+
+  if(welcomeButton){
+    welcomeButton.addEventListener('click',authenticateTelegram);
+  }
+
+  if(retryButton){
+    retryButton.addEventListener('click',checkTelegramAccountAndStart);
+  }
+}
 // Этот скрипт расположен в head: ждём создания элементов body перед поиском кнопок.
 if(document.readyState==='loading'){
  document.addEventListener('DOMContentLoaded',initializePokerezaStartupHandlers,{once:true});
@@ -123,15 +244,7 @@ if(document.readyState==='loading'){
 }
 
 window.addEventListener('load',()=>{
- const tg=window.Telegram&&window.Telegram.WebApp;
- if(tg&&tg.initData){
-  authenticateTelegram();
- }else{
-  const profileText=document.getElementById('profileAuthText');
-  if(profileText) profileText.textContent='Открой приложение через Telegram';
-  setAuthStatus('Авторизация доступна внутри Telegram Mini App.');
-  setPokerezaLoading('Открой Mini App через Telegram, чтобы загрузить данные.',true);
- }
+  checkTelegramAccountAndStart();
 },{once:true});
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -319,6 +432,86 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 .registration-message{font-size:10px;line-height:1.4;color:#8ce0ae;margin-top:8px;overflow-wrap:anywhere}
 .action.cancel-registration{background:linear-gradient(100deg,#38231d,#65372d);border-color:#b86e5b;color:#ffe4dc}
 .action:disabled{opacity:.55;cursor:wait}
+ /* Welcome screen — POKEREZA */
+#welcomeScreen{
+  position:fixed;
+  inset:0;
+  z-index:100001;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+  background:
+    radial-gradient(ellipse at 50% 20%,#3b2b14 0%,#17130d 35%,#090a0b 75%);
+}
+#welcomeScreen[hidden]{display:none}
+.welcome-card{
+  width:100%;
+  max-width:420px;
+  padding:30px 22px 24px;
+  border:1px solid #bd914866;
+  border-radius:22px;
+  background:linear-gradient(145deg,#211d15,#111415 65%,#0d0f10);
+  box-shadow:0 15px 55px #000b,inset 0 1px #ffffff12;
+  text-align:center;
+}
+.welcome-mark{
+  width:58px;
+  height:58px;
+  margin:0 auto 18px;
+  display:grid;
+  place-items:center;
+  border:1px solid #d9ad58;
+  border-radius:17px;
+  color:#f5d58b;
+  font-size:29px;
+  box-shadow:0 0 25px #d9ad5825,inset 0 0 15px #d9ad5818;
+}
+.welcome-brand{
+  color:#f5d58b;
+  font-size:27px;
+  font-weight:900;
+  letter-spacing:4px;
+}
+.welcome-subtitle{
+  margin-top:7px;
+  color:#d9ad58;
+  font-size:11px;
+  letter-spacing:2.5px;
+  text-transform:uppercase;
+}
+.welcome-description{
+  margin:25px 0 20px;
+  color:#c4bdaf;
+  font-size:13px;
+  line-height:1.6;
+}
+.welcome-features{
+  display:grid;
+  gap:12px;
+  margin:0 0 24px;
+  text-align:left;
+}
+.welcome-feature{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  color:#e7dfd0;
+  font-size:12px;
+  line-height:1.4;
+}
+.welcome-feature span{
+  color:#d9ad58;
+  font-size:17px;
+  flex:none;
+}
+.welcome-login-note{
+  margin-top:12px;
+  color:#89857d;
+  font-size:10px;
+  line-height:1.5;
+}
+#welcomeLoginBtn:disabled{opacity:.6;cursor:wait}
 </style>
 </head>
 <body>
@@ -326,7 +519,46 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div class="pokereza-loading-card"><div class="pokereza-loading-mark">♠</div><div class="pokereza-loading-title">POKEREZA</div>
 <div class="pokereza-loading-message" id="pokerezaLoadingMessage">Получаем данные с сервера…</div>
 <div class="pokereza-loading-spinner"></div><button id="pokerezaLoadingRetry" type="button">ПОВТОРИТЬ ЗАГРУЗКУ</button></div></div>
+<div id="welcomeScreen" hidden>
+  <div class="welcome-card">
+    <div class="welcome-mark">♠</div>
 
+    <div class="welcome-brand">POKEREZA</div>
+    <div class="welcome-subtitle">Pokereza Tournament</div>
+
+    <div class="welcome-description">
+      Добро пожаловать в турнирную систему POKEREZA.
+      Войди через Telegram, чтобы пользоваться всеми возможностями приложения.
+    </div>
+
+    <div class="welcome-features">
+      <div class="welcome-feature">
+        <span>♠</span>
+        <div>Участие в покерных турнирах</div>
+      </div>
+      <div class="welcome-feature">
+        <span>◈</span>
+        <div>Отслеживание результатов и рейтинга</div>
+      </div>
+      <div class="welcome-feature">
+        <span>★</span>
+        <div>Накопление рейтинговых очков PTS</div>
+      </div>
+      <div class="welcome-feature">
+        <span>◆</span>
+        <div>История выступлений и достижений</div>
+      </div>
+    </div>
+
+    <button class="action" id="welcomeLoginBtn" type="button">
+      ВОЙТИ ЧЕРЕЗ TELEGRAM
+    </button>
+
+    <div class="welcome-login-note">
+      Войти через Telegram, чтобы начать пользоваться приложением.
+    </div>
+  </div>
+</div>
 <div class="app">
 <header><div class="brand"><div class="brandmark">♠</div><div class="brandname">POKEREZA<span>TOURNAMENT</span></div></div><div class="status">● ТУРНИРНЫЙ КЛУБ</div></header>
 <main>
