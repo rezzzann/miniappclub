@@ -313,7 +313,12 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 .audit-rollback:disabled{opacity:.55;cursor:wait}
 .audit-entry.is-rolled-back{opacity:.68}
 .audit-rollback-status{display:inline-block;margin-top:7px;color:#8ce0ae;font-size:10px;font-weight:700}
-
+.registration-status{font-size:11px;line-height:1.45;color:#c9bd9f;margin:0 0 10px;padding:9px 10px;border:1px solid #ffffff14;border-radius:10px;background:#ffffff06}
+.registration-status.registered{color:#8ce0ae;border-color:#48d18a44;background:#48d18a0b}
+.registration-status.waitlisted{color:#f0d39a;border-color:#d9ad5855;background:#d9ad580b}
+.registration-message{font-size:10px;line-height:1.4;color:#8ce0ae;margin-top:8px;overflow-wrap:anywhere}
+.action.cancel-registration{background:linear-gradient(100deg,#38231d,#65372d);border-color:#b86e5b;color:#ffe4dc}
+.action:disabled{opacity:.55;cursor:wait}
 </style>
 </head>
 <body>
@@ -722,7 +727,77 @@ async function deleteTournament(id){
 }
 async function changeLiveReentry(){if(!selectedTournament)return;selectedTournament.reMax=Math.max(0,Number(document.getElementById('liveReMax').value)||0);selectedTournament.reCost=Math.max(0,Number(document.getElementById('liveReCost').value)||0);document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admReCost').value=selectedTournament.reCost;applyTournament();await saveTournament();document.getElementById('liveReMsg').textContent='Условия сохранены на сервере. Уже совершённые реэнтри не пересчитываются.';}
 function updateStartTime(){if(selectedTournament){const v=document.getElementById('admStartTime').value;if(v){selectedTournament.startTime=new Date(v).getTime();refreshTournamentStatus();}}}
-function makePublicEventCard(t){const card=document.createElement('div');card.className='event-card';const label=document.createElement('div');label.className='eyebrow';label.textContent='Предстоящий турнир';const title=document.createElement('div');title.className='event-title';title.textContent=t.name;const date=document.createElement('div');date.className='sub';date.textContent=formatLocalDate(new Date(t.startTime));const meta=document.createElement('div');meta.className='event-meta';const metaItems=[];if(Number(t.reMax)!==0)metaItems.push('Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax));if(t.addonEnabled)metaItems.push('Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ');metaItems.push(t.players+' участников','Коэффициент турнира: ×'+t.tourK.toFixed(2),'Коэффициент поля: ×'+getFieldCoefficient(t.players).toFixed(2));metaItems.forEach(s=>{const x=document.createElement('span');x.textContent=s;meta.append(x);});const desc=document.createElement('div');desc.className='sub';desc.style.margin='16px 0 22px';desc.textContent=t.description;const btn=document.createElement('button');btn.className='action';btn.textContent='ЗАПИСАТЬСЯ';btn.onclick=()=>alert('Демо: запись на турнир «'+t.name+'». В рабочей версии здесь будет регистрация участника.');card.append(label,title,date,meta,desc,btn);return card;}
+function makePublicEventCard(t){
+ const card=document.createElement('div');card.className='event-card';card.dataset.tournamentId=String(t.id);
+ const label=document.createElement('div');label.className='eyebrow';label.textContent='Предстоящий турнир';
+ const title=document.createElement('div');title.className='event-title';title.textContent=t.name;
+ const date=document.createElement('div');date.className='sub';date.textContent=formatLocalDate(new Date(t.startTime));
+ const meta=document.createElement('div');meta.className='event-meta';
+ const metaItems=[];
+ if(Number(t.reMax)!==0)metaItems.push('Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax));
+ if(t.addonEnabled)metaItems.push('Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ');
+ metaItems.push('Участники: '+Number(t.registeredCount||0)+'/'+Number(t.players||0));
+ if(Number(t.waitlistCount||0)>0)metaItems.push('Очередь: '+Number(t.waitlistCount));
+ metaItems.push('Коэффициент турнира: ×'+t.tourK.toFixed(2),'Коэффициент поля: ×'+getFieldCoefficient(t.players).toFixed(2));
+ metaItems.forEach(s=>{const x=document.createElement('span');x.textContent=s;meta.append(x);});
+ const desc=document.createElement('div');desc.className='sub';desc.style.margin='16px 0 22px';desc.textContent=t.description;
+ const status=document.createElement('div');status.className='registration-status';
+ const btn=document.createElement('button');btn.className='action';
+ const currentStatus=t.myRegistrationStatus||null;
+ if(currentStatus==='registered'){
+  status.textContent='Ты записан на турнир. Основное место подтверждено.';
+  status.classList.add('registered');
+  btn.textContent='ОТМЕНИТЬ ЗАПИСЬ';
+  btn.classList.add('cancel-registration');
+  btn.onclick=()=>cancelTournamentRegistration(t.id,btn);
+ }else if(currentStatus==='waitlist'){
+  status.textContent='Ты в очереди. Твоё место: №'+Number(t.myQueuePosition||0)+'. При освобождении места оно будет назначено автоматически.';
+  status.classList.add('waitlisted');
+  btn.textContent='ВЫЙТИ ИЗ ОЧЕРЕДИ';
+  btn.classList.add('cancel-registration');
+  btn.onclick=()=>cancelTournamentRegistration(t.id,btn);
+ }else{
+  status.textContent=Number(t.registeredCount||0)>=Number(t.players||0)
+   ?'Основные места заняты. При записи ты попадёшь в очередь.'
+   :'Регистрация открыта до начала турнира.';
+  btn.textContent='ЗАПИСАТЬСЯ';
+  btn.onclick=()=>registerForTournament(t.id,btn);
+ }
+ const message=document.createElement('div');message.className='registration-message';
+ card.append(label,title,date,meta,desc,status,btn,message);return card;
+}
+ function setTournamentRegistrationMessage(id,text){
+ document.querySelectorAll('.event-card[data-tournament-id="'+String(id)+'"] .registration-message').forEach(el=>{el.textContent=text;});
+}
+
+async function registerForTournament(id,button){
+ const t=tournaments.find(x=>String(x.id)===String(id));if(!t)return;
+ const buttons=[...document.querySelectorAll('.event-card[data-tournament-id="'+String(id)+'"] button')];
+ buttons.forEach(b=>b.disabled=true);
+ setTournamentRegistrationMessage(id,'Отправляем запись на сервер…');
+ try{
+  const data=await apiRequest('/api/tournaments/'+encodeURIComponent(id)+'/register',{method:'POST'});
+  await loadSharedData();
+  const message=data.status==='waitlist'
+   ?'Ты добавлен в очередь. Текущая позиция: №'+Number(data.queue_position||0)+'.'
+   :'Ты успешно записан на турнир. Основное место подтверждено.';
+  setTournamentRegistrationMessage(id,message);
+ }catch(e){setTournamentRegistrationMessage(id,e.message);}
+ finally{document.querySelectorAll('.event-card[data-tournament-id="'+String(id)+'"] button').forEach(b=>b.disabled=false);}
+}
+
+async function cancelTournamentRegistration(id,button){
+ const t=tournaments.find(x=>String(x.id)===String(id));if(!t)return;
+ setTournamentRegistrationMessage(id,'Отменяем запись…');
+ try{
+  const data=await apiRequest('/api/tournaments/'+encodeURIComponent(id)+'/registration',{method:'DELETE'});
+  await loadSharedData();
+  const message=data.promoted_name
+   ?'Запись отменена. Освободившееся место передано следующему участнику очереди: '+data.promoted_name+'.'
+   :'Запись отменена.';
+  setTournamentRegistrationMessage(id,message);
+ }catch(e){setTournamentRegistrationMessage(id,e.message);}
+}
 function refreshTournamentStatus(){
  const now=Date.now(),published=tournaments.filter(t=>t.published&&!t.finished).sort((a,b)=>a.startTime-b.startTime);
  const live=published.find(t=>now>=t.startTime)||null;const upcoming=published.filter(t=>now<t.startTime);
@@ -1154,6 +1229,10 @@ async function loadSharedData() {
     addonWindow: Number(t.addon_window),
     tourK: Number(t.tour_k),
     players: Number(t.players),
+   registeredCount: Number(t.registered_count || 0),
+waitlistCount: Number(t.waitlist_count || 0),
+myRegistrationStatus: t.my_registration_status || null,
+myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position),
     description: t.description || '',
     published: t.published,
     finished: t.finished,
