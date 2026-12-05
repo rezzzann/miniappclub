@@ -820,21 +820,101 @@ function populateResultTournamentOptions(){
  if(previous&&tournaments.some(t=>String(t.id)===previous))select.value=previous;
  applyResultTournamentSelection();
 }
-function applyResultTournamentSelection(){
- const select=document.getElementById('resultTournament');if(!select)return;
- const t=tournaments.find(x=>String(x.id)===select.value)||null;
- const info=document.getElementById('resultTournamentInfo');
- const player=document.getElementById('resultPlayer');
- if(!t){document.getElementById('resultField').value='';document.getElementById('resultFieldK').value='';document.getElementById('resultTourK').value='';info.textContent='Выбери турнир — коэффициенты и количество участников загрузятся автоматически.';player.innerHTML='<option value="">Сначала выбери турнир</option>';player.disabled=true;document.getElementById('calculateResultButton').disabled=true;document.getElementById('saveResultButton').disabled=true;document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';return;}
- const field=Number(t.players)||0, fieldK=getFieldCoefficient(field);
- document.getElementById('resultField').value=field;
- document.getElementById('resultFieldK').value=fieldK.toFixed(2);
- document.getElementById('resultTourK').value=(Number(t.tourK)||1).toFixed(2);
- info.textContent='Участников: '+field+' · Коэффициент поля: ×'+fieldK.toFixed(2)+' · Коэффициент турнира: ×'+(Number(t.tourK)||1).toFixed(2);
- if(player.options.length<=1||!player.value)populateResultPlayers(window.cachedLeaderboardPlayers||[]);
- player.disabled=false;document.getElementById('calculateResultButton').disabled=false;document.getElementById('saveResultButton').disabled=false;
- document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
+
+let resultParticipantsRequest = 0;
+
+async function applyResultTournamentSelection() {
+  const select = document.getElementById('resultTournament');
+  if (!select) return;
+
+  const requestId = ++resultParticipantsRequest;
+  const t = tournaments.find(x => String(x.id) === select.value) || null;
+
+  const info = document.getElementById('resultTournamentInfo');
+  const player = document.getElementById('resultPlayer');
+  const calculateButton = document.getElementById('calculateResultButton');
+  const saveButton = document.getElementById('saveResultButton');
+
+  if (!t) {
+    document.getElementById('resultField').value = '';
+    document.getElementById('resultFieldK').value = '';
+    document.getElementById('resultTourK').value = '';
+
+    info.textContent = 'Выбери турнир.';
+    player.innerHTML = '<option value="">Сначала выбери турнир</option>';
+    player.disabled = true;
+
+    calculateButton.disabled = true;
+    saveButton.disabled = true;
+
+    document.getElementById('basePts').textContent = '—';
+    document.getElementById('finalPts').textContent = '—';
+    document.getElementById('selectedPlayerProfile').textContent =
+      'Выбери участника турнира.';
+
+    return;
+  }
+
+  const field = Number(t.players) || 0;
+  const fieldK = getFieldCoefficient(field);
+
+  document.getElementById('resultField').value = field;
+  document.getElementById('resultFieldK').value = fieldK.toFixed(2);
+  document.getElementById('resultTourK').value =
+    (Number(t.tourK) || 1).toFixed(2);
+
+  info.textContent =
+    'Участников: ' + field +
+    ' · Коэффициент поля: ×' + fieldK.toFixed(2) +
+    ' · Коэффициент турнира: ×' + (Number(t.tourK) || 1).toFixed(2);
+
+  player.disabled = true;
+  player.innerHTML = '<option value="">Загрузка участников…</option>';
+
+  calculateButton.disabled = true;
+  saveButton.disabled = true;
+
+  document.getElementById('basePts').textContent = '—';
+  document.getElementById('finalPts').textContent = '—';
+
+  try {
+    const data = await apiRequest(
+      '/api/admin/tournaments/' +
+      encodeURIComponent(t.id) +
+      '/participants'
+    );
+
+    if (requestId !== resultParticipantsRequest) return;
+
+    const participants = Array.isArray(data.players) ? data.players : [];
+
+    populateResultPlayers(participants);
+
+    if (!participants.length) {
+      info.textContent += ' · Нет зарегистрированных участников.';
+      calculateButton.disabled = true;
+      saveButton.disabled = true;
+      return;
+    }
+
+    calculateButton.disabled = false;
+    saveButton.disabled = false;
+
+  } catch (e) {
+    if (requestId !== resultParticipantsRequest) return;
+
+    player.innerHTML = '<option value="">Не удалось загрузить участников</option>';
+    player.disabled = true;
+
+    info.textContent = 'Ошибка загрузки участников: ' + e.message;
+
+    calculateButton.disabled = true;
+    saveButton.disabled = true;
+
+    console.error('Ошибка загрузки участников турнира:', e);
+  }
 }
+
 function calculateResult(){
  const tournamentId=document.getElementById('resultTournament').value;
  const t=tournaments.find(x=>String(x.id)===tournamentId);
@@ -926,7 +1006,7 @@ function populateResultPlayers(players) {
     select.append(option);
     select.disabled = true;
     document.getElementById('selectedPlayerProfile').textContent =
-      'Список игроков не получен из рейтинга. Проверь регистрацию участников и ответ /api/leaderboard.';
+      'В выбранном турнире пока нет зарегистрированных участников.';
     return;
   }
 
@@ -1069,7 +1149,48 @@ async function loadAdminConsole(){
   const [pData,rData,lData]=await Promise.all([apiRequest('/api/admin/players'),apiRequest('/api/admin/results'),apiRequest('/api/admin/audit-log?limit=100')]);
   populateAwardPlayerOptions(pData.players);
   const playersHost=document.getElementById('adminPlayersList');
-  if(playersHost){playersHost.innerHTML='';if(!pData.players.length)playersHost.textContent='Зарегистрированных игроков пока нет.';pData.players.forEach(p=>{const row=document.createElement('div');row.className='result-line';const name=document.createElement('span');name.textContent=(p.username?'@'+p.username:[p.first_name,p.last_name].filter(Boolean).join(' ')||'Игрок')+' · '+p.telegram_id;const stats=document.createElement('strong');stats.textContent=Number(p.rating_pts)+' PTS · '+Number(p.balance_tj)+' TJ · '+Number(p.wins||0)+' побед';const details=document.createElement('button');details.className='action';details.textContent='СТАТИСТИКА И РЕЗУЛЬТАТЫ';details.onclick=()=>showAdminPlayer(p.telegram_id);row.append(name,stats,details);playersHost.append(row);});}
+ 
+if (playersHost) {
+  playersHost.innerHTML = '';
+
+  if (!pData.players.length) {
+    playersHost.textContent = 'Зарегистрированных игроков пока нет.';
+  }
+
+  pData.players.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'result-line';
+    row.style.flexWrap = 'wrap';
+
+    const name = document.createElement('span');
+    name.textContent =
+      (p.username
+        ? '@' + p.username
+        : [p.first_name, p.last_name].filter(Boolean).join(' ') || 'Игрок'
+      ) + ' · ' + p.telegram_id;
+
+    const stats = document.createElement('strong');
+    stats.textContent =
+      Number(p.rating_pts) + ' PTS · ' +
+      Number(p.balance_tj) + ' TJ · ' +
+      Number(p.wins || 0) + ' побед';
+
+    const details = document.createElement('button');
+    details.className = 'action';
+    details.textContent = 'СТАТИСТИКА И РЕЗУЛЬТАТЫ';
+    details.onclick = () => showAdminPlayer(p.telegram_id);
+
+    const remove = document.createElement('button');
+    remove.className = 'action';
+    remove.textContent = 'УДАЛИТЬ ИГРОКА';
+    remove.style.background = '#351b1b';
+    remove.onclick = () => deleteAdminPlayer(p.telegram_id, name.textContent);
+
+    row.append(name, stats, details, remove);
+    playersHost.append(row);
+  });
+}
+
   const resultsHost=document.getElementById('adminResultsList');
   if(resultsHost){resultsHost.innerHTML='';if(!rData.results.length)resultsHost.textContent='Сохранённых результатов пока нет.';rData.results.forEach(r=>{const card=document.createElement('div');card.className='result-line';card.style.flexWrap='wrap';const label=document.createElement('span');label.textContent=(r.username?'@'+r.username:[r.first_name,r.last_name].filter(Boolean).join(' ')||r.telegram_id)+' · '+r.tournament_name+' · '+r.place+' место';const val=document.createElement('strong');val.textContent='+'+r.points_awarded+' PTS';const edit=document.createElement('button');edit.className='action';edit.textContent='ИЗМЕНИТЬ';edit.onclick=()=>editAdminResult(r);const del=document.createElement('button');del.className='action';del.textContent='УДАЛИТЬ РЕЗУЛЬТАТ';del.style.background='#351b1b';del.onclick=()=>deleteAdminResult(r);card.append(label,val,edit,del);resultsHost.append(card);});}
   const logHost=document.getElementById('adminAuditLog');
@@ -1157,6 +1278,42 @@ async function showAdminPlayer(id){
   editor.scrollIntoView({behavior:'smooth',block:'center'});
  }catch(e){const editor=document.getElementById('adminPlayerEditor');editor.hidden=false;document.getElementById('adminPlayerStatsMessage').textContent='Не удалось загрузить профиль: '+e.message;}
 }
+ 
+async function deleteAdminPlayer(telegramId, playerLabel) {
+  const confirmed = window.confirm(
+    'ПОЛНОЕ УДАЛЕНИЕ ИГРОКА\n\n' +
+    playerLabel + '\n\n' +
+    'Будут удалены профиль Mini App, PTS, TJ, ' +
+    'результаты, достижения и регистрации во всех турнирах.\n\n' +
+    'При следующем входе через Telegram игрок получит новый пустой профиль.\n\n' +
+    'Данные старого Telegram-бота рассадки не затрагиваются.\n\n' +
+    'Действие необратимо. Продолжить?'
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await apiRequest(
+      '/api/admin/players/' + encodeURIComponent(telegramId),
+      { method: 'DELETE' }
+    );
+
+    if (String(adminEditingPlayerId) === String(telegramId)) {
+      document.getElementById('adminPlayerEditor').hidden = true;
+      adminEditingPlayerId = null;
+    }
+
+    await loadSharedData();
+    await loadAdminConsole();
+
+    alert('Профиль игрока и связанные данные Mini App удалены.');
+
+  } catch (e) {
+    alert('Не удалось удалить игрока: ' + e.message);
+    console.error('Удаление игрока:', e);
+  }
+}
+
 async function saveAdminPlayerStats(){
  if(!adminEditingPlayerId)return;
  const rating_pts=Number(document.getElementById('adminPlayerPts').value);
