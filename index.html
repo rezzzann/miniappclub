@@ -89,10 +89,19 @@ function showTelegramProfile(user){
 async function authenticateTelegram(){const tg=window.Telegram?.WebApp;if(!tg){document.getElementById('profileAuthText').textContent='Открой приложение внутри Telegram';setAuthStatus('Обычный просмотр сайта не выполняет вход.','error');setPokerezaLoading('Открой Mini App через Telegram, чтобы загрузить данные.',true);return;}setPokerezaLoading('Проверяем Telegram и загружаем данные…');tg.ready();
 
 try {
-  if(typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#090a0b');
-  if(typeof tg.expand === 'function') tg.expand();
+  tg.setHeaderColor('#090a0b');
+
+  if (
+    tg.isVersionAtLeast('8.0') &&
+    typeof tg.requestFullscreen === 'function'
+  ) {
+    tg.requestFullscreen();
+  } else {
+    tg.expand();
+  }
 } catch (error) {
-  console.warn('Не удалось развернуть Mini App:', error);
+  console.warn('Fullscreen недоступен:', error);
+  tg.expand();
 }
 
 if(!tg.initData){setAuthStatus('Открой Mini App через кнопку в Telegram-боте.','error');setPokerezaLoading('Открой Mini App через кнопку в Telegram-боте.',true);return;}const btn=document.getElementById('telegramLoginBtn');btn.disabled=true;btn.textContent='ПОДКЛЮЧЕНИЕ…';setAuthStatus('Проверяем Telegram и загружаем профиль…');try{const data=await apiRequest('/api/auth/telegram',{method:'POST',body:JSON.stringify({initData:tg.initData})});showTelegramProfile(data.user);await loadSharedData();}catch(e){console.error(e);setAuthStatus(e.message,'error');document.getElementById('profileAuthText').textContent='Не удалось загрузить аккаунт';setPokerezaLoading('Не удалось получить данные: '+e.message,true);}finally{btn.disabled=false;if(!currentPokerezaUser)btn.textContent='ПОВТОРИТЬ ВХОД';}}
