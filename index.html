@@ -43,17 +43,126 @@ async function apiRequest(path,options={}){
   throw error;
  }finally{if(timeoutId)clearTimeout(timeoutId);}
 }
+let nicknameModalUser = null;
 
+function showNicknameModal(user) {
+  nicknameModalUser = user;
+
+  const modal = document.getElementById('nicknameModal');
+  const input = document.getElementById('nicknameInput');
+  const cancel = document.getElementById('nicknameCancelButton');
+  const title = document.getElementById('nicknameModalTitle');
+  const priceTitle = document.getElementById('nicknamePriceTitle');
+  const priceDescription = document.getElementById('nicknamePriceDescription');
+  const message = document.getElementById('nicknameMessage');
+  const saveButton = document.getElementById('nicknameSaveButton');
+
+  const isFirstInstall = !user.nickname;
+  const changes = Number(user.nickname_changes || 0);
+
+  title.textContent = isFirstInstall
+    ? 'УСТАНОВКА НИКНЕЙМА'
+    : 'СМЕНА НИКНЕЙМА';
+
+  priceTitle.textContent = isFirstInstall
+    ? 'Первая установка — бесплатно'
+    : 'Стоимость смены — 1000 TJ';
+
+  priceDescription.textContent = isFirstInstall
+    ? 'Каждая следующая смена никнейма будет стоить 1000 TJ.'
+    : 'После подтверждения с баланса будет списано 1000 TJ.';
+
+  input.value = user.nickname || '';
+  message.textContent = '';
+  saveButton.disabled = false;
+  saveButton.textContent = isFirstInstall
+    ? 'УСТАНОВИТЬ НИКНЕЙМ'
+    : 'СМЕНИТЬ НИКНЕЙМ';
+
+  // При первой установке закрыть окно нельзя.
+  cancel.hidden = isFirstInstall;
+
+  modal.hidden = false;
+
+  setTimeout(() => input.focus(), 100);
+}
+
+function closeNicknameModal() {
+  if (!nicknameModalUser?.nickname) return;
+  document.getElementById('nicknameModal').hidden = true;
+}
+
+async function saveNickname() {
+  const input = document.getElementById('nicknameInput');
+  const message = document.getElementById('nicknameMessage');
+  const button = document.getElementById('nicknameSaveButton');
+
+  const nickname = input.value.trim();
+
+  if (nickname.length < 3 || nickname.length > 20) {
+    message.textContent = 'Никнейм должен содержать от 3 до 20 символов.';
+    return;
+  }
+
+  if (!/^[A-Za-zА-Яа-яЁё0-9_]+$/.test(nickname)) {
+    message.textContent = 'Используй только буквы, цифры и знак _.';
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = 'СОХРАНЕНИЕ…';
+  message.textContent = 'Проверяем никнейм на сервере…';
+
+  try {
+    const data = await apiRequest('/api/profile/nickname', {
+      method: 'POST',
+      body: JSON.stringify({ nickname })
+    });
+
+    nicknameModalUser = data.user;
+    showTelegramProfile(data.user);
+
+    document.getElementById('nicknameModal').hidden = true;
+
+    await loadSharedData();
+
+    const resultMessage = data.cost === 0
+      ? 'Никнейм установлен бесплатно.'
+      : 'Никнейм изменён. Списано 1000 TJ.';
+
+    setAuthStatus(resultMessage, 'ok');
+
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = nicknameModalUser?.nickname
+      ? 'СМЕНИТЬ НИКНЕЙМ'
+      : 'УСТАНОВИТЬ НИКНЕЙМ';
+  }
+}
+
+document.getElementById('nicknameSaveButton')
+  ?.addEventListener('click', saveNickname);
+
+document.getElementById('nicknameCancelButton')
+  ?.addEventListener('click', closeNicknameModal);
+
+document.getElementById('changeNicknameButton')
+  ?.addEventListener('click', () => {
+    if (currentPokerezaUser) {
+      showNicknameModal(currentPokerezaUser);
+    }
+  });
 function showTelegramProfile(user){
  currentPokerezaUser=user;
  const tgUser=window.Telegram?.WebApp?.initDataUnsafe?.user||{};
- const fullName=[user.first_name||tgUser.first_name,user.last_name||tgUser.last_name].filter(Boolean).join(' ')||'Игрок POKEREZA';
- const username=user.username?'@'+user.username:'не указан';
+  const nickname = user.nickname || 'Никнейм не установлен';
+  const username = 'Привязан';
  const pts=Number(user.rating_pts??0),tj=Number(user.balance_tj??0);
  const photoUrl=user.photo_url||tgUser.photo_url||'';
 
- // На главной показываем имя Telegram, а не username.
- document.getElementById('homeNickname').textContent=fullName;
+  document.getElementById('homeNickname').textContent = nickname;
  document.getElementById('homeRating').innerHTML=`${pts} <small>PTS</small>`;
  document.getElementById('homeTokens').textContent=`${tj} TJ`;
 
@@ -74,7 +183,7 @@ function showTelegramProfile(user){
  }
 
  document.getElementById('profileAuthText').textContent='Аккаунт успешно подключён';
- document.getElementById('profileName').textContent=fullName;
+  document.getElementById('profileName').textContent = nickname;
  document.getElementById('profileUsername').textContent=username;
  document.getElementById('profileTelegramId').textContent=String(user.telegram_id);
  document.getElementById('profileRole').textContent=user.role==='admin'?'Организатор':'Игрок';
@@ -721,6 +830,114 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   opacity:.5;
   cursor:wait;
 }
+ .nickname-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0,0,0,.88);
+  backdrop-filter: blur(12px);
+}
+
+.nickname-overlay[hidden] {
+  display: none;
+}
+
+.nickname-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 28px 22px;
+  border: 1px solid rgba(217,173,88,.45);
+  border-radius: 22px;
+  background: linear-gradient(160deg,#171a18,#090b0a);
+  box-shadow: 0 20px 70px #000b;
+  text-align: center;
+}
+
+.nickname-mark {
+  color: var(--gold2);
+  font-size: 34px;
+  margin-bottom: 12px;
+}
+
+.nickname-title {
+  color: var(--gold2);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.nickname-description {
+  margin: 14px 0 20px;
+  color: #c4c4c4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.nickname-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 15px;
+  border: 1px solid rgba(217,173,88,.5);
+  border-radius: 12px;
+  outline: none;
+  background: #080a09;
+  color: #fff;
+  font-size: 16px;
+  text-align: center;
+}
+
+.nickname-input:focus {
+  border-color: var(--gold2);
+}
+
+.nickname-hint {
+  margin-top: 9px;
+  color: #929292;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.nickname-price {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 20px 0;
+  padding: 13px;
+  border-radius: 12px;
+  background: rgba(217,173,88,.08);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.nickname-price strong {
+  color: var(--gold2);
+}
+
+.nickname-price span {
+  color: #d0d0d0;
+}
+
+.nickname-message {
+  min-height: 18px;
+  margin: 10px 0;
+  color: #e7a0a0;
+  font-size: 12px;
+}
+
+.nickname-cancel {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: #aaa;
+  font-size: 12px;
+}
 </style>
 </head>
 <body>
@@ -766,6 +983,46 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     <div class="welcome-login-note">
       Войти через Telegram, чтобы начать пользоваться приложением.
     </div>
+  </div>
+</div>
+ <div class="nickname-overlay" id="nicknameModal" hidden>
+  <div class="nickname-card">
+    <div class="nickname-mark">♠</div>
+    <div class="nickname-title" id="nicknameModalTitle">ТВОЙ НИКНЕЙМ</div>
+
+    <div class="nickname-description">
+      Установи уникальный никнейм, который будет отображаться
+      в профиле, рейтинге и списках игроков.
+    </div>
+
+    <input
+      class="nickname-input"
+      id="nicknameInput"
+      type="text"
+      maxlength="20"
+      minlength="3"
+      autocomplete="nickname"
+      placeholder="Введи никнейм"
+    >
+
+    <div class="nickname-hint">
+      От 3 до 20 символов. Русские и латинские буквы, цифры и _.
+    </div>
+
+  <div class="nickname-price">
+  <strong id="nicknamePriceTitle">Первая установка — бесплатно</strong>
+  <span id="nicknamePriceDescription">Следующая смена никнейма будет стоить 1000 TJ.</span>
+</div>
+
+    <div class="nickname-message" id="nicknameMessage"></div>
+
+    <button class="action" id="nicknameSaveButton" type="button">
+      СОХРАНИТЬ НИКНЕЙМ
+    </button>
+
+    <button class="nickname-cancel" id="nicknameCancelButton" type="button" hidden>
+      ОТМЕНА
+    </button>
   </div>
 </div>
 <div class="app">
@@ -816,10 +1073,13 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </div>
 <div class="section-head"><h2>Данные аккаунта</h2></div>
 <div class="panel">
-  <div class="result-line"><span>Имя</span><strong id="profileName">—</strong></div>
-  <div class="result-line"><span>Telegram</span><strong id="profileUsername">—</strong></div>
+  <div class="result-line"><span>Никнейм</span><strong id="profileName">—</strong></div>
+  <div class="result-line"><span>Telegram</span><strong id="profileUsername">Привязан</strong></div>
   <div class="result-line"><span>Telegram ID</span><strong id="profileTelegramId">—</strong></div>
   <div class="result-line"><span>Роль</span><strong id="profileRole">—</strong></div>
+  <button class="action" id="changeNicknameButton" type="button" style="margin-top:12px">
+    СМЕНИТЬ НИКНЕЙМ · 1000 TJ
+  </button>
 </div>
 <div class="section-head"><h2>Баланс аккаунта</h2></div>
 <div class="stats">
@@ -1610,7 +1870,7 @@ function populateAwardPlayerOptions(players){
  const select=document.getElementById('awardPlayer');if(!select)return;
  const previous=select.value;select.innerHTML='';
  const empty=document.createElement('option');empty.value='';empty.textContent=players.length?'Выбери игрока':'Зарегистрированных игроков пока нет';select.append(empty);
- players.forEach(p=>{const o=document.createElement('option');o.value=String(p.telegram_id);o.textContent=(p.username?'@'+p.username:[p.first_name,p.last_name].filter(Boolean).join(' ')||'Игрок')+' · '+Number(p.balance_tj||0)+' TJ';select.append(o);});
+ players.forEach(p=>{const o=document.createElement('option');o.value=String(p.telegram_id);o.textContent = (p.nickname || 'Игрок') + ' · ' + Number(p.balance_tj || 0) + ' TJ';select.append(o);});
  if(previous&&players.some(p=>String(p.telegram_id)===previous))select.value=previous;
 }
 async function loadAwardPlayers(){
@@ -1675,8 +1935,7 @@ function populateResultPlayers(players) {
 
   validPlayers.forEach(p => {
     const id = p.telegram_id ?? p.user_id ?? p.id;
-    const fullName = [p.first_name, p.last_name].filter(Boolean).join(' ');
-    const label = p.username ? '@' + p.username : (fullName || p.name || 'Игрок');
+    const label = p.nickname || 'Игрок';
     const option = document.createElement('option');
     option.value = String(id);
     option.textContent = label;
@@ -1712,14 +1971,12 @@ function renderLeaderboard(players, hostId = 'leaderboardList') {
 
     const av = document.createElement('div');
     av.className = 'leader-avatar';
-    av.textContent = (p.username || p.first_name || 'P')
+       av.textContent = (p.nickname || 'P')
       .slice(0, 3).toUpperCase();
 
     const name = document.createElement('div');
     name.className = 'leader-name';
-    name.textContent = p.username
-      ? '@' + p.username
-      : ([p.first_name, p.last_name].filter(Boolean).join(' ') || 'Игрок');
+    name.textContent = p.nickname || 'Игрок';
 
     const small = document.createElement('small');
     small.textContent = `${p.tournaments} турниров · ${p.wins} побед`;
@@ -1820,11 +2077,7 @@ if (playersHost) {
     row.style.flexWrap = 'wrap';
 
     const name = document.createElement('span');
-    name.textContent =
-      (p.username
-        ? '@' + p.username
-        : [p.first_name, p.last_name].filter(Boolean).join(' ') || 'Игрок'
-      ) + ' · ' + p.telegram_id;
+       name.textContent = (p.nickname || 'Игрок') + ' · ' + p.telegram_id;
 
     const stats = document.createElement('strong');
     stats.textContent =
@@ -1849,7 +2102,7 @@ if (playersHost) {
 }
 
   const resultsHost=document.getElementById('adminResultsList');
-  if(resultsHost){resultsHost.innerHTML='';if(!rData.results.length)resultsHost.textContent='Сохранённых результатов пока нет.';rData.results.forEach(r=>{const card=document.createElement('div');card.className='result-line';card.style.flexWrap='wrap';const label=document.createElement('span');label.textContent=(r.username?'@'+r.username:[r.first_name,r.last_name].filter(Boolean).join(' ')||r.telegram_id)+' · '+r.tournament_name+' · '+r.place+' место';const val=document.createElement('strong');val.textContent='+'+r.points_awarded+' PTS';const edit=document.createElement('button');edit.className='action';edit.textContent='ИЗМЕНИТЬ';edit.onclick=()=>editAdminResult(r);const del=document.createElement('button');del.className='action';del.textContent='УДАЛИТЬ РЕЗУЛЬТАТ';del.style.background='#351b1b';del.onclick=()=>deleteAdminResult(r);card.append(label,val,edit,del);resultsHost.append(card);});}
+  if(resultsHost){resultsHost.innerHTML='';if(!rData.results.length)resultsHost.textContent='Сохранённых результатов пока нет.';rData.results.forEach(r=>{const card=document.createElement('div');card.className='result-line';card.style.flexWrap='wrap';const label=document.createElement('span');label.textContent = (r.nickname || 'Игрок') + ' · ' + r.tournament_name + ' · ' + r.place + ' место';const val=document.createElement('strong');val.textContent='+'+r.points_awarded+' PTS';const edit=document.createElement('button');edit.className='action';edit.textContent='ИЗМЕНИТЬ';edit.onclick=()=>editAdminResult(r);const del=document.createElement('button');del.className='action';del.textContent='УДАЛИТЬ РЕЗУЛЬТАТ';del.style.background='#351b1b';del.onclick=()=>deleteAdminResult(r);card.append(label,val,edit,del);resultsHost.append(card);});}
   const logHost=document.getElementById('adminAuditLog');
   if(logHost){
    logHost.innerHTML='';
@@ -1858,8 +2111,8 @@ if (playersHost) {
    lData.entries.forEach(e=>{
     const row=document.createElement('div');row.className='audit-entry';
     const dt=new Date(e.created_at),time=Number.isNaN(dt.getTime())?'Время не указано':dt.toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
-    const actor=e.actor_username?'@'+e.actor_username:(e.actor_first_name||e.actor_telegram_id||'Организатор');
-    const target=e.target_username?'@'+e.target_username:([e.target_first_name,e.target_last_name].filter(Boolean).join(' ')||e.target_telegram_id||'игрок');
+const actor=e.actor_nickname||e.actor_telegram_id||'Организатор';
+const target=e.target_nickname||e.target_telegram_id||'Игрок';
     const d=e.details||{};
     const actionNames={
      'registration.created':'Игрок записался на турнир',
@@ -1927,7 +2180,7 @@ async function showAdminPlayer(id){
   const p=d.player;adminEditingPlayerId=String(id);document.getElementById('adminResultEditor').hidden=true;
   const editor=document.getElementById('adminPlayerEditor');editor.hidden=false;
   document.getElementById('adminPlayerEditorTitle').textContent='РЕДАКТИРОВАНИЕ ПРОФИЛЯ ИГРОКА';
-  document.getElementById('adminPlayerEditorInfo').textContent=(p.username?'@'+p.username:[p.first_name,p.last_name].filter(Boolean).join(' ')||'Игрок')+' · Telegram ID '+p.telegram_id+' · Турниров '+p.tournaments+' · Топ-3 '+p.top3;
+  document.getElementById('adminPlayerEditorInfo').textContent=(p.nickname||'Игрок')+' · Telegram ID '+p.telegram_id+' · Турниров '+p.tournaments+' · Топ-3 '+p.top3;
   document.getElementById('adminPlayerPts').value=Number(p.rating_pts)||0;
   document.getElementById('adminPlayerTj').value=Number(p.balance_tj)||0;
   document.getElementById('adminPlayerWins').value=Number(p.wins)||0;
@@ -1995,7 +2248,7 @@ let adminEditingResult=null;
 function editAdminResult(r){
  adminEditingResult=r;
  const editor=document.getElementById('adminResultEditor');editor.hidden=false;
- document.getElementById('adminResultEditorInfo').textContent=(r.username?'@'+r.username:[r.first_name,r.last_name].filter(Boolean).join(' ')||r.telegram_id)+' · '+r.tournament_name+' · Сейчас начислено '+r.points_awarded+' PTS';
+ document.getElementById('adminResultEditorInfo').textContent=(r.nickname||'Игрок')+' · '+r.tournament_name+' · Сейчас начислено '+r.points_awarded+' PTS';
  document.getElementById('adminResultPlace').value=Number(r.place)||1;
  document.getElementById('adminResultFieldSize').value=Number(r.field_size)||6;
  document.getElementById('adminResultMessage').textContent='';
@@ -2016,7 +2269,7 @@ async function saveAdminResultEdit(){
 }
 document.getElementById('adminResultSave')?.addEventListener('click',saveAdminResultEdit);
 document.getElementById('adminResultCancel')?.addEventListener('click',()=>{document.getElementById('adminResultEditor').hidden=true;adminEditingResult=null;});
-async function deleteAdminResult(r){if(!confirm('Удалить результат игрока '+(r.username?'@'+r.username:r.telegram_id)+' в турнире «'+r.tournament_name+'»? Начисленные PTS будут списаны. Действие попадёт в журнал.'))return;try{await apiRequest('/api/results/'+r.id,{method:'DELETE'});await loadSharedData();await loadAdminConsole();alert('Результат удалён с сервера.');}catch(e){alert('Ошибка удаления: '+e.message);}}
+async function deleteAdminResult(r){if(!confirm('Удалить результат игрока '+(r.nickname||'Игрок')+' в турнире «'+r.tournament_name+'»? Начисленные PTS будут списаны. Действие попадёт в журнал.'))return;try{await apiRequest('/api/results/'+r.id,{method:'DELETE'});await loadSharedData();await loadAdminConsole();alert('Результат удалён с сервера.');}catch(e){alert('Ошибка удаления: '+e.message);}}
 
 async function loadSharedData() {
   const [tData, aData, lData, rData, meData] = await Promise.all([
@@ -2028,7 +2281,9 @@ async function loadSharedData() {
   ]);
 
   showTelegramProfile(meData.user);
-
+  if (!meData.user.nickname) {
+    showNicknameModal(meData.user);
+  }
   tournaments = (tData.tournaments || []).map(t => ({
     id: String(t.id),
     name: t.name,
