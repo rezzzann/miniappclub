@@ -463,9 +463,16 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 
 .tournament-details-meta{
  display:flex;
- flex-wrap:wrap;
+ flex-direction:column;
  gap:10px;
  margin:18px 0;
+}
+
+.tournament-details-row{
+ display:flex;
+ flex-wrap:wrap;
+ gap:10px;
+ width:100%;
 }
 
 .tournament-details-meta span{
@@ -1554,45 +1561,64 @@ function openTournamentDetails(id){
  const meta=document.getElementById('tournamentDetailsMeta');
  meta.innerHTML='';
 
- const items=[];
+ // Первая строка — только дата
+const dateRow=document.createElement('div');
+dateRow.className='tournament-details-row';
 
- items.push('Дата: '+formatLocalDate(new Date(t.startTime)));
- items.push(Number(t.registeredCount||0)+'/'+Number(t.players||0)+' мест');
+const dateSpan=document.createElement('span');
+dateSpan.textContent=formatLocalDate(new Date(t.startTime));
+dateSpan.classList.add('details-meta-date');
 
- if(Number(t.reMax)!==0){
-  items.push('Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax));
- }
+dateRow.append(dateSpan);
 
- if(t.addonEnabled){
-  items.push('Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ');
- }
+// Вторая строка — участники и очередь
+const participantsRow=document.createElement('div');
+participantsRow.className='tournament-details-row';
 
- if(Number(t.waitlistCount||0)>0){
-  items.push('Очередь: '+Number(t.waitlistCount));
- }
+const participantsSpan=document.createElement('span');
+participantsSpan.textContent=
+  Number(t.registeredCount||0)+'/'+Number(t.players||0)+' мест';
+participantsSpan.classList.add('details-meta-highlight');
 
- items.push(
+participantsRow.append(participantsSpan);
+
+if(Number(t.waitlistCount||0)>0){
+  const queueSpan=document.createElement('span');
+  queueSpan.textContent='Очередь: '+Number(t.waitlistCount);
+  queueSpan.classList.add('details-meta-highlight');
+  participantsRow.append(queueSpan);
+}
+
+// Третья строка и далее — дополнительные параметры
+const secondaryRow=document.createElement('div');
+secondaryRow.className='tournament-details-row';
+
+const secondaryItems=[];
+
+if(Number(t.reMax)!==0){
+  secondaryItems.push(
+    'Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax)
+  );
+}
+
+if(t.addonEnabled){
+  secondaryItems.push(
+    'Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ'
+  );
+}
+
+secondaryItems.push(
   'Коэффициент турнира: ×'+Number(t.tourK).toFixed(2),
   'Коэффициент поля: ×'+getFieldCoefficient(t.players).toFixed(2)
- );
+);
 
-items.forEach((value,index)=>{
+secondaryItems.forEach(value=>{
   const span=document.createElement('span');
   span.textContent=value;
-
-  if(index===0){
-    span.classList.add('details-meta-date');
-  }
-
-  if(
-    index===1 ||
-    value.startsWith('Очередь:')
-  ){
-    span.classList.add('details-meta-highlight');
-  }
-
-  meta.append(span);
+  secondaryRow.append(span);
 });
+
+meta.append(dateRow,participantsRow,secondaryRow);
 
  const status=document.getElementById('tournamentDetailsStatus');
 
