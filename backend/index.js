@@ -2028,13 +2028,6 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req,re
     c.release();
   }
 });
-    await c.query('COMMIT');
-    res.json({ok:true,reward_tj:total,balance_tj:Number(updated.rows[0].balance_tj),awarded_count:awarded,duplicate_count:duplicates});
-  } catch(e) {
-    await c.query('ROLLBACK');
-    res.status(400).json({ok:false,error:e.message});
-  } finally { c.release(); }
-});
 app.get('/api/my-results', telegramAuth, async (req,res) => { const q=await pgPool.query(`SELECT r.*,t.name AS tournament_name,t.start_time FROM pokereza_results r JOIN pokereza_tournaments t ON t.id=r.tournament_id WHERE r.telegram_id=$1 ORDER BY r.created_at DESC`,[req.tgUser.id]);res.json({ok:true,results:q.rows}); });
 
 // Безопасный серверный откат: только при совпадении текущего состояния с состоянием
