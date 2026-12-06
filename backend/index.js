@@ -906,16 +906,6 @@ app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, asyn
     if(!target.rowCount) throw new Error('Игрок не найден.');
     if(target.rows[0].role==='admin') throw new Error('Удаление аккаунтов администраторов запрещено.');
     const playerPenalties = await c.query(
-  'SELECT id FROM pokereza_penalties WHERE telegram_id=$1 LIMIT 1',
-  [targetId]
-);
-
-if (playerPenalties.rowCount) {
-  throw new Error(
-    'Нельзя удалить профиль игрока: в истории есть штрафы. Сначала необходимо отдельно обработать историю штрафов.'
-  );
-}
-
     // Сохраняем ID затронутых турниров, чтобы корректно освободить место и очередь.
     const registrations=await c.query(
       `SELECT r.tournament_id,r.status,t.players AS capacity
@@ -923,9 +913,39 @@ if (playerPenalties.rowCount) {
        JOIN pokereza_tournaments t ON t.id=r.tournament_id
        WHERE r.telegram_id=$1 FOR UPDATE OF r`,[targetId]);
 
-    // Удаляем личные результаты и личные начисления: баланс профиля будет удалён целиком.
-    await c.query('DELETE FROM pokereza_results WHERE telegram_id=$1',[targetId]);
-    await c.query('DELETE FROM pokereza_user_achievements WHERE telegram_id=$1',[targetId]);
+        // Сначала удаляем погашения штрафов.
+    await c.query(`
+      DELETE FROM pokereza_penalty_settlements
+      WHERE penalty_id IN (
+        SELECT id
+        FROM pokereza_penalties
+        WHERE telegram_id=$1
+      )
+    `,[targetId]);
+
+    // Удаляем уведомления игрока.
+    await c.query(
+      'DELETE FROM pokereza_notifications WHERE telegram_id=$1',
+      [targetId]
+    );
+
+    // Удаляем результаты до штрафов, поскольку результаты могут ссылаться на них.
+    await c.query(
+      'DELETE FROM pokereza_results WHERE telegram_id=$1',
+      [targetId]
+    );
+
+    // Удаляем личные достижения.
+    await c.query(
+      'DELETE FROM pokereza_user_achievements WHERE telegram_id=$1',
+      [targetId]
+    );
+
+    // Теперь можно удалить историю штрафов.
+    await c.query(
+      'DELETE FROM pokereza_penalties WHERE telegram_id=$1',
+      [targetId]
+    );
 
     // Сохраняем чужие результаты/награды, отвязывая только автора или выдавшего их.
     await c.query('UPDATE pokereza_results SET created_by=NULL WHERE created_by=$1',[targetId]);
@@ -2015,7 +2035,137 @@ if(
       const del=await c.query(`DELETE FROM pokereza_user_achievements WHERE id=ANY($1::bigint[]) AND telegram_id=$2 RETURNING id`,[awardIds,a.target_telegram_id]);
       if(del.rowCount!==awardIds.length) throw new Error('Записи о наградах изменились. Откат остановлен.');
       await c.query('UPDATE pokereza_users SET balance_tj=balance_tj-$1,updated_at=NOW() WHERE telegram_id=$2',[Number(d.reward_tj),a.target_telegram_id]); description='Отменено начисление TJ и удалены связанные выдачи достижений';
-    } else {
+    } else if(a.action==='penalty.created') {
+      const penaltyId = Number(a.entity_id);
+      const targetId = String(a.target_telegram_id || '');
+
+      if (!penaltyId || !targetId) {
+        throw new Error('В записи штрафа отсутствуют необходимые данные.');
+      }
+
+      // Блокируем профиль игрока и сам штраф.
+      const user = await c.query(`
+        SELECT rating_pts,balance_tj
+        FROM pokereza_users
+        WHERE telegram_id=$1
+        FOR UPDATE
+      `,[targetId]);
+
+      if (!user.rowCount) {
+        throw new Error('Игрок уже удалён. Откат штрафа отдельно не требуется.');
+      }
+
+      const penaltyQuery = await c.query(`
+        SELECT *
+        FROM pokereza_penalties
+        WHERE id=$1 AND telegram_id=$2
+        FOR UPDATE
+      `,[penaltyId,targetId]);
+
+      if (!penaltyQuery.rowCount) {
+        throw new Error('Штраф уже отсутствует.');
+      }
+
+      const penalty = penaltyQuery.rows[0];
+
+      if (penalty.status === 'cancelled') {
+        throw new Error('Этот штраф уже отменён.');
+      }
+
+      // Нельзя отменять штраф, если по нему уже проводилось погашение.
+      const settlements = await c.query(`
+        SELECT id
+        FROM pokereza_penalty_settlements
+        WHERE penalty_id=$1
+        LIMIT 1
+      `,[penaltyId]);
+
+      if (settlements.rowCount) {
+        throw new Error(
+          'По этому штрафу уже проводилось погашение. Сначала необходимо отменить связанные операции.'
+        );
+      }
+
+      // Проверяем, не было ли после назначения штрафа других операций,
+      // которые могли изменить баланс игрока или состояние штрафа.
+      const later = await c.query(`
+        SELECT id
+        FROM pokereza_audit_log
+        WHERE id>$1
+          AND target_telegram_id=$2
+          AND action IN (
+            'penalty.created',
+            'penalty.settled',
+            'result.created',
+            'result.updated',
+            'result.deleted',
+            'player.stats.updated',
+            'tj.awarded',
+            'audit.rollback'
+          )
+        LIMIT 1
+      `,[a.id,targetId]);
+
+      if (later.rowCount) {
+        throw new Error(
+          'После назначения штрафа были другие операции с балансом или штрафами. Сначала отмени последующие операции.'
+        );
+      }
+
+      const before = d.balance_before;
+      const after = d.balance_after;
+
+      if (!before || !after) {
+        throw new Error('В журнале отсутствует снимок баланса для безопасного отката.');
+      }
+
+      const current = user.rows[0];
+
+      // Баланс должен совпадать с состоянием сразу после назначения штрафа.
+      if (
+        Number(current.rating_pts) !== Number(after.rating_pts) ||
+        Number(current.balance_tj) !== Number(after.balance_tj)
+      ) {
+        throw new Error(
+          'Баланс игрока изменился после назначения штрафа. Автоматический откат запрещён.'
+        );
+      }
+
+      // Возвращаем только реально списанные суммы.
+      await c.query(`
+        UPDATE pokereza_users
+        SET rating_pts=$1,
+            balance_tj=$2,
+            updated_at=NOW()
+        WHERE telegram_id=$3
+      `,[
+        Number(before.rating_pts),
+        Number(before.balance_tj),
+        targetId
+      ]);
+
+      // Отменяем штраф и обнуляем непогашенные остатки.
+      await c.query(`
+        UPDATE pokereza_penalties
+        SET status='cancelled',
+            unpaid_pts=0,
+            unpaid_tj=0,
+            updated_at=NOW()
+        WHERE id=$1
+      `,[penaltyId]);
+
+      // Закрываем уведомление о назначении отменённого штрафа.
+      await c.query(`
+        UPDATE pokereza_notifications
+        SET is_read=TRUE,
+            read_at=COALESCE(read_at,NOW()),
+            payload=payload || '{"cancelled":true}'::jsonb
+        WHERE penalty_id=$1
+      `,[penaltyId]);
+
+      description =
+        'Отменено назначение штрафа. Фактически списанные PTS и TJ возвращены игроку.';    
+} else {
       throw new Error('Для этой операции пока нет безопасного обработчика отката. Запись сохранена без изменений.');
     }
     await c.query(`UPDATE pokereza_audit_log SET rollback_status='rolled_back',rolled_back_at=NOW(),rolled_back_by=$1 WHERE id=$2`,[String(req.tgUser.id),a.id]);
