@@ -286,7 +286,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.stat{background:linear-gradient(150deg,#17191a,#101112);border:1px solid #ffffff12;border-radius:14px;padding:13px 10px}.stat strong{display:block;font-size:21px;color:#f0d39a;margin-bottom:4px}.stat span{font-size:9px;color:var(--muted);letter-spacing:.6px;text-transform:uppercase}
 .panel{background:linear-gradient(145deg,#161819,#101213);border:1px solid #ffffff12;border-radius:16px;padding:14px}.empty{display:flex;align-items:center;gap:12px}.empty-icon{width:39px;height:39px;border-radius:12px;background:#d9ad5812;border:1px solid #d9ad5833;display:grid;place-items:center;color:var(--gold);font-size:17px}.empty strong{font-size:12px;display:block;margin-bottom:4px}.empty p{font-size:10px;color:var(--muted);margin:0;line-height:1.4}
 .leader{display:flex;align-items:center;gap:11px;padding:12px 2px;border-bottom:1px solid #ffffff0d}.leader:last-child{border:0;padding-bottom:2px}.rank{width:23px;text-align:center;color:#b8a47c;font-weight:800;font-size:12px}.leader-avatar{width:32px;height:32px;border-radius:10px;background:#24211a;border:1px solid #6f572e;display:grid;place-items:center;color:#d9b873;font-size:11px}.leader-name{font-size:11px;font-weight:650;flex:1}.leader-name small{display:block;color:var(--muted);font-size:9px;margin-top:3px;font-weight:400}.leader-score{font-size:11px;color:var(--gold2);font-weight:750}
-.bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b0d0ef2;backdrop-filter:blur(18px);border-top:1px solid #d9ad5825;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#777b7e;display:grid;justify-items:center;gap:5px;font-size:9px;padding:5px;cursor:pointer}.nav i{font-style:normal;font-size:18px}.nav.active{color:var(--gold2);text-shadow:0 0 14px #d9ad5866}
+.bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b0d0ef2;backdrop-filter:blur(18px);border-top:1px solid #d9ad5825;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#777b7e;display:grid;justify-items:center;gap:5px;font-size:9px;padding:5px;cursor:pointer}.nav i{   font-style:normal;   font-size:32px;   line-height:1; }.nav.active{color:var(--gold2);text-shadow:0 0 14px #d9ad5866}
 .view{display:none;animation:fade .25s ease}.view.active{display:block}@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .action{width:100%;margin-top:14px;border:1px solid #d8ad5a88;border-radius:12px;background:linear-gradient(100deg,#a9792f,#e2bf75,#a9792f);color:#17120a;font-weight:850;font-size:11px;letter-spacing:1px;padding:14px;box-shadow:0 5px 22px #d9ad5820;cursor:pointer}.muted-note{font-size:9px;color:#777;margin-top:10px;text-align:center;line-height:1.5}
 .event-card{border:1px solid #d9ad5830;background:linear-gradient(145deg,#1c1a15,#111415);border-radius:15px;padding:14px;margin-bottom:10px;position:relative;overflow:hidden}
@@ -510,6 +510,86 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   line-height:1.5;
 }
 #welcomeLoginBtn:disabled{opacity:.6;cursor:wait}
+ /* Подтверждение завершения турнира */
+.finish-modal{
+  position:fixed;
+  inset:0;
+  z-index:10000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  background:rgba(0,0,0,.78);
+  backdrop-filter:blur(7px);
+}
+
+.finish-modal[hidden]{
+  display:none;
+}
+
+.finish-modal-card{
+  width:100%;
+  max-width:360px;
+  padding:23px 20px;
+  border:1px solid #d9ad5866;
+  border-radius:19px;
+  background:linear-gradient(145deg,#211d15,#111415);
+  box-shadow:0 20px 70px #000b;
+  text-align:center;
+}
+
+.finish-modal-title{
+  color:var(--gold2);
+  font-size:17px;
+  font-weight:850;
+  margin-bottom:13px;
+}
+
+.finish-modal-name{
+  font-size:14px;
+  font-weight:700;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  margin-bottom:10px;
+}
+
+.finish-modal-description{
+  color:var(--muted);
+  font-size:11px;
+  line-height:1.5;
+  margin-bottom:20px;
+}
+
+.finish-modal-buttons{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+
+.finish-modal-buttons button{
+  border-radius:11px;
+  padding:12px 8px;
+  font-size:10px;
+  font-weight:850;
+  cursor:pointer;
+}
+
+.finish-modal-cancel{
+  border:1px solid #ffffff25;
+  background:#242729;
+  color:#e4e0d7;
+}
+
+.finish-modal-confirm{
+  border:1px solid #d9ad58;
+  background:linear-gradient(100deg,#a9792f,#e2bf75);
+  color:#17120a;
+}
+
+.finish-modal-confirm:disabled{
+  opacity:.5;
+  cursor:wait;
+}
 </style>
 </head>
 <body>
@@ -789,6 +869,32 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </section>
 
 </main>
+ <div class="finish-modal" id="finishTournamentModal" hidden>
+  <div class="finish-modal-card">
+    <div class="finish-modal-title">ЗАВЕРШЕНИЕ ТУРНИРА</div>
+
+    <div class="finish-modal-name" id="finishTournamentModalName"></div>
+
+    <div class="finish-modal-description">
+      Ты действительно хочешь завершить этот турнир?
+      После подтверждения действие будет отправлено на сервер.
+    </div>
+
+    <div class="finish-modal-buttons">
+      <button
+        type="button"
+        class="finish-modal-cancel"
+        id="cancelFinishTournament"
+      >ОТМЕНА</button>
+
+      <button
+        type="button"
+        class="finish-modal-confirm"
+        id="confirmFinishTournament"
+      >ПОДТВЕРДИТЬ ЗАВЕРШЕНИЕ</button>
+    </div>
+  </div>
+</div>
 <nav class="bottom"><button class="nav active" data-view="home"><i>⌂</i>Главная</button><button class="nav" data-view="rating"><i>♛</i>Рейтинг</button><button class="nav" data-view="events"><i>♠</i>Турниры</button><button class="nav" data-view="achievementsView"><i>✦</i>Достижения</button><button class="nav" data-view="profile"><i>◉</i>Профиль</button></nav>
 </div>
 <script>
@@ -1040,7 +1146,7 @@ function refreshTournamentStatus(){
  const t=selectedTournament,status=document.getElementById('adminTournamentStatus');if(status){const active=!!t&&t.published&&!t.finished&&now>=t.startTime;status.textContent=!t?'—':t.finished?'Завершён':!t.published?'Черновик · не опубликован':active?'Идёт':'Опубликован · ожидает начала';status.style.color=active?'#8ce0ae':'var(--gold2)';document.getElementById('adminTournamentStartLabel').textContent=t?formatLocalDate(new Date(t.startTime)):'—';document.getElementById('adminTournamentElapsed').textContent=active?formatDuration(now-t.startTime):'—';document.getElementById('finishTournamentBtn').disabled=!active;}
  renderPublicAchievements();
 }
-async function finishTournament(){if(!selectedTournament||!selectedTournament.published||Date.now()<selectedTournament.startTime)return;if(!confirm('Завершить турнир «'+selectedTournament.name+'»?'))return;try{await apiRequest('/api/tournaments/'+selectedTournament.id+'/finish',{method:'POST'});await loadSharedData();selectedTournament=tournaments.find(t=>t.id===selectedTournament.id)||selectedTournament;refreshTournamentStatus();}catch(e){alert('Не удалось завершить турнир: '+e.message);}}
+function finishTournament(){   if(     !selectedTournament ||     !selectedTournament.published ||     Date.now() < selectedTournament.startTime   ) return;    document.getElementById('finishTournamentModalName').textContent =     '«' + selectedTournament.name + '»';    document.getElementById('finishTournamentModal').hidden = false; }  function closeFinishTournamentModal(){   document.getElementById('finishTournamentModal').hidden = true; }  document.getElementById('cancelFinishTournament')   .addEventListener('click', closeFinishTournamentModal);  document.getElementById('confirmFinishTournament')   .addEventListener('click', async function(){      if(       !selectedTournament ||       !selectedTournament.published ||       Date.now() < selectedTournament.startTime     ) return;      const btn = this;     btn.disabled = true;     btn.textContent = 'ЗАВЕРШЕНИЕ…';      try{       await apiRequest(         '/api/tournaments/' + selectedTournament.id + '/finish',         {method:'POST'}       );        closeFinishTournamentModal();        await loadSharedData();        selectedTournament =         tournaments.find(t => t.id === selectedTournament.id) ||         selectedTournament;        refreshTournamentStatus();      }catch(e){       alert('Не удалось завершить турнир: ' + e.message);     }finally{       btn.disabled = false;       btn.textContent = 'ПОДТВЕРДИТЬ ЗАВЕРШЕНИЕ';     }   });
 const baseByPlace={1:280,2:240,3:205,4:175,5:150,6:130,7:115,8:100,9:90,10:80};
 function populateResultTournamentOptions(){
  const select=document.getElementById('resultTournament');if(!select)return;
