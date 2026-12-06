@@ -287,7 +287,8 @@ for (const player of missingPublicIds.rows) {
     CREATE TABLE IF NOT EXISTS pokereza_penalties (
       id BIGSERIAL PRIMARY KEY,
       telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id),
-      tournament_id BIGINT NOT NULL REFERENCES pokereza_tournaments(id),
+      tournament_id BIGINT REFERENCES pokereza_tournaments(id),
+tournament_name TEXT NOT NULL DEFAULT 'Турнир не указан',
       reason TEXT NOT NULL CHECK (reason IN (
         'Нарушение правил турнира',
         'Неспортивное поведение',
@@ -305,7 +306,27 @@ for (const player of missingPublicIds.rows) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+await pgPool.query(`
+  ALTER TABLE pokereza_penalties
+    ALTER COLUMN tournament_id DROP NOT NULL;
 
+  ALTER TABLE pokereza_penalties
+    ADD COLUMN IF NOT EXISTS tournament_name TEXT;
+
+  UPDATE pokereza_penalties p
+  SET tournament_name = t.name
+  FROM pokereza_tournaments t
+  WHERE p.tournament_id = t.id
+    AND p.tournament_name IS NULL;
+
+  UPDATE pokereza_penalties
+  SET tournament_name = 'Турнир не указан'
+  WHERE tournament_name IS NULL;
+
+  ALTER TABLE pokereza_penalties
+    ALTER COLUMN tournament_name SET DEFAULT 'Турнир не указан',
+    ALTER COLUMN tournament_name SET NOT NULL;
+`);
     CREATE INDEX IF NOT EXISTS pokereza_penalties_player_idx
       ON pokereza_penalties(telegram_id,status,created_at DESC);
 
@@ -1512,14 +1533,12 @@ app.get('/api/admin/players/:telegramId/penalties',
   telegramAuth, requireAppAdmin, async (req,res) => {
     const id = String(req.params.telegramId);
 
-    const q = await pgPool.query(`
-      SELECT p.*,t.name AS tournament_name
-      FROM pokereza_penalties p
-      JOIN pokereza_tournaments t ON t.id=p.tournament_id
-      WHERE p.telegram_id=$1
-      ORDER BY p.created_at DESC
-    `,[id]);
-
+ const q = await pgPool.query(`
+  SELECT p.*
+  FROM pokereza_penalties p
+  WHERE p.telegram_id=$1
+  ORDER BY p.created_at DESC
+`,[id]);
     res.json({
       ok:true,
       penalties:q.rows.map(p => ({
@@ -1576,13 +1595,18 @@ app.post('/api/admin/penalties',
 
       if (!player.rowCount) throw new Error('Игрок не найден.');
 
-      const tournament = await c.query(
-        'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
-        [tournamentId]
-      );
+     const tournament = linkedTournament
+  ? await c.query(
+      'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
+      [linkedTournament]
+    )
+  : { rowCount:0, rows:[] };
 
-      if (!tournament.rowCount) throw new Error('Турнир не найден.');
+if (linkedTournament && !tournament.rowCount) {
+  throw new Error('Выбранный турнир не найден.');
+}
 
+const tournamentName = tournament.rows[0]?.name || null;
       const ptsBefore = Number(player.rows[0].rating_pts);
       const tjBefore = Number(player.rows[0].balance_tj);
 
@@ -1601,28 +1625,33 @@ app.post('/api/admin/penalties',
       `,[deductedPts,deductedTj,telegramId]);
 
       const penalty = await c.query(`
-        INSERT INTO pokereza_penalties (
-          telegram_id,tournament_id,reason,
-          amount_pts,amount_tj,
-          deducted_pts,deducted_tj,
-          unpaid_pts,unpaid_tj,created_by
-        )
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-        RETURNING *
-      `,[
-        telegramId,tournamentId,reason,
-        amountPts,amountTj,
-        deductedPts,deductedTj,
-        unpaidPts,unpaidTj,
-        req.tgUser.id
-      ]);
+    const penalty = await c.query(`
+  INSERT INTO pokereza_penalties (
+    telegram_id,tournament_id,tournament_name,reason,
+    amount_pts,amount_tj,
+    deducted_pts,deducted_tj,
+    unpaid_pts,unpaid_tj,created_by
+  )
+  VALUES($1,NULL,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+  RETURNING *
+`,[
+  telegramId,
+  tournament.rows[0].name,
+  reason,
+  amountPts,
+  amountTj,
+  deductedPts,
+  deductedTj,
+  unpaidPts,
+  unpaidTj,
+  req.tgUser.id
+]);
 
       const p = penalty.rows[0];
 
       const payload = {
         penalty_id:Number(p.id),
-        tournament_id:String(tournamentId),
-        tournament_name:tournament.rows[0].name,
+        tournament_name:tournamentName,
         reason,
         amount_pts:amountPts,
         amount_tj:amountTj,
@@ -1821,12 +1850,12 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req,re
   const deduction = Number(penaltyDeductionTj || 0);
   const selectedPenaltyId = penaltyId ? String(penaltyId) : null;
 
-  if (!targetId || !ids.length || !linkedTournament) {
-    return res.status(400).json({
-      ok:false,
-      error:'Выбери игрока, турнир и хотя бы одно достижение.'
-    });
-  }
+if (!targetId || !ids.length) {
+  return res.status(400).json({
+    ok:false,
+    error:'Выбери игрока и хотя бы одно достижение.'
+  });
+}
 
   if (!Number.isSafeInteger(deduction) || deduction < 0 ||
       ((deduction > 0) !== !!selectedPenaltyId)) {
@@ -1983,8 +2012,8 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req,re
           settlement_id:settlementId,
           source:'tj.awarded',
           remaining_tj:Number(updatedPenalty.rows[0].unpaid_tj),
-          tournament_id:linkedTournament,
-          tournament_name:tournament.rows[0].name
+         tournament_id:linkedTournament,
+tournament_name:tournamentName
         }
       );
     }
@@ -1993,7 +2022,7 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req,re
       c,req.tgUser.id,'tj.awarded',
       'achievement',linkedTournament,targetId,{
         tournament_id:linkedTournament,
-        tournament_name:tournament.rows[0].name,
+tournament_name:tournamentName
         achievement_ids:ids,
         achievement_award_ids:achievementAwardIds,
         achievement_names:achievementNames,
@@ -2119,7 +2148,7 @@ if(
         'registration',a.entity_id,next.rows[0].telegram_id,
         {
           tournament_id:a.entity_id,
-          tournament_name:tournament.rows[0].name,
+          tournament_name:tournamentName,
           reason:'Освободилось место после отмены ручной записи'
         }
       );
