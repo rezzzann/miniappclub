@@ -2284,9 +2284,6 @@ async function loadResultPlayerPenalties() {
   const message = document.getElementById('resultPenaltyMessage');
 
   selectedResultPenalty = null;
-  calculatedGrossPts = 0;
-
-  document.getElementById('finalPts').textContent = '—';
 
   if (!playerId) {
     host.style.display = 'none';
@@ -2391,9 +2388,7 @@ function calculateResult() {
     calculatedGrossPts + ' PTS';
 
   document.getElementById('resultPenaltyMessage').textContent = '';
-document.getElementById('resultPlayer')
-  .addEventListener('change',loadResultPlayerPenalties);
-  loadResultPlayerPenalties();
+loadResultPlayerPenalties();
 }
 async function saveResultToProfile(){
  const player=document.getElementById('resultPlayer'),pts=document.getElementById('finalPts').textContent;
@@ -2579,6 +2574,8 @@ async function awardTokens(){
 document.getElementById('admStartTime').addEventListener('change',updateStartTime);
 document.getElementById('resultTournament')?.addEventListener('change',applyResultTournamentSelection);
 document.getElementById('admAddonEnabled').addEventListener('change',()=>{document.getElementById('addonSettingsFields').style.display=document.getElementById('admAddonEnabled').value==='yes'?'block':'none';});document.getElementById('resultPlayer').addEventListener('change',updateSelectedPlayerProfile);
+ document.getElementById('resultPlayer')
+  .addEventListener('change',loadResultPlayerPenalties);
 
 
 function populateResultPlayers(players) {
