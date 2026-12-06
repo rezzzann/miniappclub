@@ -792,7 +792,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div class="section-head"><h2>Последний результат</h2><span>ИСТОРИЯ</span></div>
 <div class="panel" id="homeLastResult"><div class="sub">Здесь появится твой первый результат.</div></div>
 <div class="section-head"><h2>Общий рейтинг POKEREZA</h2><span>ТОП ИГРОКОВ</span></div>
-<div class="panel"><div class="leader"><div class="rank">1</div><div class="leader-avatar">MK</div><div class="leader-name">M.King<small>6 турниров · 3 победы</small></div><div class="leader-score">680 PTS</div></div><div class="leader"><div class="rank">2</div><div class="leader-avatar">ACE</div><div class="leader-name">AceRunner<small>5 турниров · 2 победы</small></div><div class="leader-score">510 PTS</div></div><div class="leader"><div class="rank">3</div><div class="leader-avatar">YOU</div><div class="leader-name">AceRunner (ты)<small>1 турнир · 0 побед</small></div><div class="leader-score">120 PTS</div></div><div class="leader"><div class="rank">4</div><div class="leader-avatar">JJ</div><div class="leader-name">JackpotJay<small>2 турнира · 0 побед</small></div><div class="leader-score">95 PTS</div></div></div>
+<div class="panel" id="homeLeaderboardList">   <div class="sub">Загрузка рейтинга…</div> </div>
 </section>
 <section class="view" id="rating"><div class="eyebrow">Общий рейтинг игроков</div><div class="welcome">Общий <span style="color:var(--gold2)">рейтинг</span></div><div class="sub">Единый рейтинг участников клуба.</div><div class="panel" id="leaderboardList" style="margin-top:20px"><div class="sub">Загрузка рейтинга…</div></div></section>
 <section class="view" id="events"><div class="eyebrow">Турниры POKEREZA</div><div class="welcome">Турниры <span style="color:var(--gold2)">POKEREZA</span></div>
@@ -1691,8 +1691,8 @@ function populateResultPlayers(players) {
   updateSelectedPlayerProfile();
 }
 
-function renderLeaderboard(players) {
-  const host = document.getElementById('leaderboardList');
+function renderLeaderboard(players, hostId = 'leaderboardList') {
+  const host = document.getElementById(hostId);
   if (!host) return;
 
   host.innerHTML = '';
@@ -2067,6 +2067,7 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
   window.cachedLeaderboardPlayers = leaderboardPlayers;
   populateResultTournamentOptions();
   renderLeaderboard(leaderboardPlayers);
+ renderLeaderboard(leaderboardPlayers, 'homeLeaderboardList');
   if(document.getElementById('resultTournament')?.value) {
     populateResultPlayers(leaderboardPlayers);
   } else {
