@@ -1426,6 +1426,12 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <div class="sub" style="margin-top:8px">Значения задаются целиком и сохраняются на сервере.</div>
   <div class="editor-actions"><button class="action" id="adminPlayerStatsSave" type="button">СОХРАНИТЬ ИЗМЕНЕНИЯ</button><button class="back-admin" id="adminPlayerStatsCancel" type="button">ОТМЕНА</button></div>
   <div class="sub" id="adminPlayerStatsMessage" style="margin-top:8px"></div>
+ <div class="admin-player-editor" id="adminPlayerPenalties" style="margin-top:16px">
+  <div class="editor-title">ИСТОРИЯ ШТРАФОВ</div>
+  <div id="adminPlayerPenaltiesList" class="sub" style="margin-top:10px">
+    Загрузка истории штрафов…
+  </div>
+</div>
 </div>
 <div class="admin-player-editor" id="adminResultEditor" hidden>
   <div class="editor-title">ИЗМЕНЕНИЕ РЕЗУЛЬТАТА ТУРНИРА</div>
@@ -1562,6 +1568,14 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     </div>
   </div>
 </div>
+ 
+<div class="finish-modal" id="penaltyNotificationsModal" hidden>
+  <div class="finish-modal-card">
+    <div class="finish-modal-title">УВЕДОМЛЕНИЕ О ШТРАФЕ</div>
+    <div id="penaltyNotificationsList"></div>
+  </div>
+</div>
+
  <div class="finish-modal" id="finishTournamentModal" hidden>
   <div class="finish-modal-card">
     <div class="finish-modal-title">ЗАВЕРШЕНИЕ ТУРНИРА</div>
@@ -3100,20 +3114,133 @@ const target=e.target_nickname||e.target_telegram_id||'Игрок';
  }catch(e){console.error('Admin console:',e);for(const id of ['adminPlayersList','adminResultsList','adminAuditLog']){const el=document.getElementById(id);if(el)el.textContent='Не удалось загрузить: '+e.message;}}
 }
 let adminEditingPlayerId=null;
-async function showAdminPlayer(id){
- try{
-  const d=await apiRequest('/api/admin/players/'+encodeURIComponent(id));
-  const p=d.player;adminEditingPlayerId=String(id);document.getElementById('adminResultEditor').hidden=true;
-  const editor=document.getElementById('adminPlayerEditor');editor.hidden=false;
-  document.getElementById('adminPlayerEditorTitle').textContent='РЕДАКТИРОВАНИЕ ПРОФИЛЯ ИГРОКА';
-  document.getElementById('adminPlayerEditorInfo').textContent=(p.nickname||'Игрок')+' · Telegram ID '+p.telegram_id+' · Турниров '+p.tournaments+' · Топ-3 '+p.top3;
-  document.getElementById('adminPlayerPts').value=Number(p.rating_pts)||0;
-  document.getElementById('adminPlayerTj').value=Number(p.balance_tj)||0;
-  document.getElementById('adminPlayerWins').value=Number(p.wins)||0;
-  document.getElementById('adminPlayerStatsMessage').textContent='';
-  editor.scrollIntoView({behavior:'smooth',block:'center'});
- }catch(e){const editor=document.getElementById('adminPlayerEditor');editor.hidden=false;document.getElementById('adminPlayerStatsMessage').textContent='Не удалось загрузить профиль: '+e.message;}
+
+async function showAdminPlayer(id) {
+  try {
+    const d = await apiRequest(
+      '/api/admin/players/' + encodeURIComponent(id)
+    );
+
+    const p = d.player;
+    adminEditingPlayerId = String(id);
+
+    document.getElementById('adminResultEditor').hidden = true;
+
+    const editor = document.getElementById('adminPlayerEditor');
+    editor.hidden = false;
+
+    document.getElementById('adminPlayerEditorTitle').textContent =
+      'РЕДАКТИРОВАНИЕ ПРОФИЛЯ ИГРОКА';
+
+    document.getElementById('adminPlayerEditorInfo').textContent =
+      (p.nickname || 'Игрок') +
+      ' · Telegram ID ' + p.telegram_id +
+      ' · Турниров ' + p.tournaments +
+      ' · Топ-3 ' + p.top3;
+
+    document.getElementById('adminPlayerPts').value =
+      Number(p.rating_pts) || 0;
+
+    document.getElementById('adminPlayerTj').value =
+      Number(p.balance_tj) || 0;
+
+    document.getElementById('adminPlayerWins').value =
+      Number(p.wins) || 0;
+
+    document.getElementById('adminPlayerStatsMessage').textContent = '';
+
+    const penaltiesHost =
+      document.getElementById('adminPlayerPenaltiesList');
+
+    penaltiesHost.textContent = 'Загрузка истории штрафов…';
+
+    try {
+      const penaltyData = await apiRequest(
+        '/api/admin/players/' +
+        encodeURIComponent(id) +
+        '/penalties'
+      );
+
+      const penalties = penaltyData.penalties || [];
+      penaltiesHost.innerHTML = '';
+
+      if (!penalties.length) {
+        penaltiesHost.textContent = 'Штрафов у игрока пока нет.';
+      } else {
+        penalties.forEach(penalty => {
+          const card = document.createElement('div');
+          card.className = 'panel';
+          card.style.marginTop = '10px';
+
+          const title = document.createElement('strong');
+          title.textContent = penalty.reason;
+
+          const tournament = document.createElement('div');
+          tournament.className = 'sub';
+          tournament.textContent =
+            'Турнир: ' + penalty.tournament_name;
+
+          const amounts = document.createElement('div');
+          amounts.className = 'sub';
+          amounts.style.marginTop = '7px';
+          amounts.textContent =
+            'Назначено: ' +
+            Number(penalty.amount_pts) + ' PTS · ' +
+            Number(penalty.amount_tj) + ' TJ';
+
+          const deducted = document.createElement('div');
+          deducted.className = 'sub';
+          deducted.textContent =
+            'Списано: ' +
+            Number(penalty.deducted_pts) + ' PTS · ' +
+            Number(penalty.deducted_tj) + ' TJ';
+
+          const unpaid = document.createElement('div');
+          unpaid.className = 'sub';
+          unpaid.textContent =
+            'Непогашенный остаток: ' +
+            Number(penalty.unpaid_pts) + ' PTS · ' +
+            Number(penalty.unpaid_tj) + ' TJ';
+
+          const status = document.createElement('div');
+          status.className = 'sub';
+          status.style.marginTop = '6px';
+          status.textContent =
+            penalty.status === 'closed'
+              ? 'Статус: закрыт'
+              : 'Статус: активен';
+
+          card.append(
+            title,
+            tournament,
+            amounts,
+            deducted,
+            unpaid,
+            status
+          );
+
+          penaltiesHost.append(card);
+        });
+      }
+    } catch (error) {
+      penaltiesHost.textContent =
+        'Не удалось загрузить историю штрафов: ' + error.message;
+    }
+
+    editor.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    });
+
+  } catch (e) {
+    const editor = document.getElementById('adminPlayerEditor');
+    editor.hidden = false;
+
+    document.getElementById('adminPlayerStatsMessage').textContent =
+      'Не удалось загрузить профиль: ' + e.message;
+  }
 }
+
  
 async function deleteAdminPlayer(telegramId, playerLabel) {
   const confirmed = window.confirm(
@@ -3197,15 +3324,119 @@ document.getElementById('adminResultSave')?.addEventListener('click',saveAdminRe
 document.getElementById('adminResultCancel')?.addEventListener('click',()=>{document.getElementById('adminResultEditor').hidden=true;adminEditingResult=null;});
 async function deleteAdminResult(r){if(!confirm('Удалить результат игрока '+(r.nickname||'Игрок')+' в турнире «'+r.tournament_name+'»? Начисленные PTS будут списаны. Действие попадёт в журнал.'))return;try{await apiRequest('/api/results/'+r.id,{method:'DELETE'});await loadSharedData();await loadAdminConsole();alert('Результат удалён с сервера.');}catch(e){alert('Ошибка удаления: '+e.message);}}
 
-async function loadSharedData() {
-  const [tData, aData, lData, rData, meData] = await Promise.all([
-    apiRequest('/api/tournaments'),
-    apiRequest('/api/achievements'),
-    apiRequest('/api/leaderboard'),
-    apiRequest('/api/my-results'),
-    apiRequest('/api/me')
-  ]);
+async function renderPenaltyNotifications(notifications) {
+  const unread = (notifications || []).filter(
+    item => !item.is_read
+  );
 
+  const modal = document.getElementById('penaltyNotificationsModal');
+  const host = document.getElementById('penaltyNotificationsList');
+
+  if (!unread.length) {
+    modal.hidden = true;
+    return;
+  }
+
+  host.innerHTML = '';
+
+  unread.forEach(item => {
+    const payload = item.payload || {};
+
+    const card = document.createElement('div');
+    card.className = 'panel';
+    card.style.marginTop = '12px';
+
+    const tournament = document.createElement('div');
+    tournament.className = 'sub';
+    tournament.textContent =
+      'Турнир: ' + (payload.tournament_name || 'Не указан');
+
+    const reason = document.createElement('div');
+    reason.style.marginTop = '8px';
+    reason.textContent =
+      'Основание: ' + (payload.reason || 'Не указано');
+
+    const amount = document.createElement('div');
+    amount.style.marginTop = '8px';
+    amount.textContent =
+      'Назначенный штраф: ' +
+      Number(payload.amount_pts || 0) + ' PTS · ' +
+      Number(payload.amount_tj || 0) + ' TJ';
+
+    const deducted = document.createElement('div');
+    deducted.style.marginTop = '6px';
+    deducted.textContent =
+      'Списано: ' +
+      Number(payload.deducted_pts || 0) + ' PTS · ' +
+      Number(payload.deducted_tj || 0) + ' TJ';
+
+    const unpaid = document.createElement('div');
+    unpaid.style.marginTop = '6px';
+    unpaid.textContent =
+      'Непогашенный остаток: ' +
+      Number(payload.unpaid_pts || 0) + ' PTS · ' +
+      Number(payload.unpaid_tj || 0) + ' TJ';
+
+    const date = document.createElement('div');
+    date.className = 'sub';
+    date.style.marginTop = '8px';
+    date.textContent = new Date(item.created_at).toLocaleString('ru-RU');
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'finish-modal-confirm';
+    close.style.marginTop = '14px';
+    close.textContent = 'ПОНЯТНО';
+
+    close.addEventListener('click', async () => {
+      close.disabled = true;
+      close.textContent = 'СОХРАНЕНИЕ…';
+
+      try {
+        await apiRequest(
+          '/api/my-notifications/' +
+          encodeURIComponent(item.id) +
+          '/read',
+          { method: 'POST', body: JSON.stringify({}) }
+        );
+
+        card.remove();
+
+        if (!host.children.length) {
+          modal.hidden = true;
+        }
+      } catch (error) {
+        close.disabled = false;
+        close.textContent = 'ПОНЯТНО';
+        alert('Не удалось закрыть уведомление: ' + error.message);
+      }
+    });
+
+    card.append(
+      tournament,
+      reason,
+      amount,
+      deducted,
+      unpaid,
+      date,
+      close
+    );
+
+    host.append(card);
+  });
+
+  modal.hidden = false;
+}
+
+async function loadSharedData() {
+ const [tData, aData, lData, rData, meData, nData] = await Promise.all([
+  apiRequest('/api/tournaments'),
+  apiRequest('/api/achievements'),
+  apiRequest('/api/leaderboard'),
+  apiRequest('/api/my-results'),
+  apiRequest('/api/me'),
+  apiRequest('/api/my-notifications')
+]);
   showTelegramProfile(meData.user);
   if (!meData.user.nickname) {
     showNicknameModal(meData.user);
@@ -3256,6 +3487,7 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     if(rp) { rp.innerHTML = '<option value="">Сначала выбери турнир</option>'; rp.disabled = true; }
   }
   renderMyResults(rData.results || []);
+ await renderPenaltyNotifications(nData.notifications || []);
 
   // Основной интерфейс готов. Административные данные не блокируют его показ.
   finishPokerezaLoading();
