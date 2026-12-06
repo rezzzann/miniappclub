@@ -216,12 +216,6 @@ async function initPostgres() {
     CREATE INDEX IF NOT EXISTS pokereza_reg_tournament_status_idx ON pokereza_tournament_registrations(tournament_id,status,queue_position,registered_at);
   `);
   await pgPool.query(`ALTER TABLE pokereza_results ADD COLUMN IF NOT EXISTS tour_k NUMERIC(6,2) NOT NULL DEFAULT 1`);
-    await pgPool.query(`
-    ALTER TABLE pokereza_results
-      ADD COLUMN IF NOT EXISTS gross_points_awarded INTEGER,
-      ADD COLUMN IF NOT EXISTS penalty_id BIGINT REFERENCES pokereza_penalties(id),
-      ADD COLUMN IF NOT EXISTS penalty_deducted_pts BIGINT NOT NULL DEFAULT 0;
-  `);
 
   // Для старых результатов исходная сумма равна фактически начисленной.
 await pgPool.query(`
@@ -911,6 +905,16 @@ app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, asyn
     const target=await c.query('SELECT telegram_id,role FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',[targetId]);
     if(!target.rowCount) throw new Error('Игрок не найден.');
     if(target.rows[0].role==='admin') throw new Error('Удаление аккаунтов администраторов запрещено.');
+    const playerPenalties = await c.query(
+  'SELECT id FROM pokereza_penalties WHERE telegram_id=$1 LIMIT 1',
+  [targetId]
+);
+
+if (playerPenalties.rowCount) {
+  throw new Error(
+    'Нельзя удалить профиль игрока: в истории есть штрафы. Сначала необходимо отдельно обработать историю штрафов.'
+  );
+}
     const playerPenalties = await c.query(
   'SELECT id FROM pokereza_penalties WHERE telegram_id=$1 LIMIT 1',
   [targetId]
