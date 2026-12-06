@@ -2574,7 +2574,8 @@ function populateAwardPlayerOptions(players){
  players.forEach(p=>{const o=document.createElement('option');o.value=String(p.telegram_id);o.textContent = (p.nickname || 'Игрок') + ' · ' + Number(p.balance_tj || 0) + ' TJ';select.append(o);});
  if(previous&&players.some(p=>String(p.telegram_id)===previous))select.value=previous;
 }
- 
+ document.getElementById('awardPlayer')
+  ?.addEventListener('change', loadAwardPlayerPenalties);
 function populateManualRegistrationOptions(players) {
   const playerSelect = document.getElementById('manualRegistrationPlayer');
   const tournamentSelect = document.getElementById('manualRegistrationTournament');
@@ -3202,6 +3203,9 @@ async function loadAdminConsole(){
  try{
   const [pData,rData,lData]=await Promise.all([apiRequest('/api/admin/players'),apiRequest('/api/admin/results'),apiRequest('/api/admin/audit-log?limit=100')]);
   populateAwardPlayerOptions(pData.players);
+  if (document.getElementById('adminAwardsPanel')?.style.display !== 'none') {
+  await loadAwardPlayerPenalties();
+}
   populateManualRegistrationOptions(pData.players);
   const playersHost=document.getElementById('adminPlayersList');
  
