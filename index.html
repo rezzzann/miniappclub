@@ -313,6 +313,7 @@ async function authenticateTelegram(){
     }
   }
 }
+
 function initializePokerezaStartupHandlers(){
   const loginButton=document.getElementById('telegramLoginBtn');
   const welcomeButton=document.getElementById('welcomeLoginBtn');
@@ -329,25 +330,31 @@ function initializePokerezaStartupHandlers(){
   if(retryButton){
     retryButton.addEventListener('click',checkTelegramAccountAndStart);
   }
-}
-// Этот скрипт расположен в head: ждём создания элементов body перед поиском кнопок.
-if(document.readyState==='loading'){
- document.addEventListener('DOMContentLoaded',initializePokerezaStartupHandlers,{once:true});
-}else{
- initializePokerezaStartupHandlers();
-   document.getElementById('nicknameSaveButton')
-    ?.addEventListener('click', saveNickname);
+
+  document.getElementById('nicknameSaveButton')
+    ?.addEventListener('click',saveNickname);
 
   document.getElementById('nicknameCancelButton')
-    ?.addEventListener('click', closeNicknameModal);
+    ?.addEventListener('click',closeNicknameModal);
 
   document.getElementById('changeNicknameButton')
-    ?.addEventListener('click', () => {
-      if (currentPokerezaUser) {
+    ?.addEventListener('click',()=>{
+      if(currentPokerezaUser){
         showNicknameModal(currentPokerezaUser);
       }
     });
 }
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',initializePokerezaStartupHandlers,{once:true});
+}else{
+  initializePokerezaStartupHandlers();
+}
+
+window.addEventListener('load',()=>{
+  checkTelegramAccountAndStart();
+},{once:true});
+
 
 window.addEventListener('load',()=>{
   checkTelegramAccountAndStart();
