@@ -298,35 +298,134 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
  .event-card{cursor:pointer;transition:border-color .2s,transform .2s}
 .event-card:active{transform:scale(.99);border-color:#d9ad58a0}
 
+
+/* Подробная информация о турнире */
+.tournament-details-card{
+ width:min(560px, calc(100vw - 28px));
+ max-width:560px;
+ max-height:min(88dvh, 760px);
+ overflow-y:auto;
+ overscroll-behavior:contain;
+ box-sizing:border-box;
+ text-align:left;
+ padding:28px 25px;
+ border:1px solid #d9ad5880;
+ border-radius:23px;
+ background:
+  radial-gradient(ellipse at top, #302719 0%, transparent 55%),
+  linear-gradient(145deg,#211d15,#111415);
+ box-shadow:0 25px 85px #000d, 0 0 35px #d9ad5812;
+ scrollbar-width:thin;
+ scrollbar-color:#a9792f #171717;
+}
+
+.tournament-details-card .finish-modal-title{
+ text-align:center;
+ font-size:19px;
+ letter-spacing:1px;
+ margin-bottom:18px;
+}
+
+.tournament-details-card .finish-modal-name{
+ font-size:19px;
+ line-height:1.4;
+ margin-bottom:18px;
+ text-align:center;
+}
+
 .tournament-details-meta{
  display:flex;
  flex-wrap:wrap;
- gap:7px;
- margin:14px 0;
+ gap:10px;
+ margin:18px 0;
 }
+
 .tournament-details-meta span{
- font-size:10px;
- color:#c5b99f;
- border:1px solid #ffffff16;
- border-radius:20px;
- padding:6px 9px;
+ font-size:13px;
+ line-height:1.4;
+ color:#f0d69e;
+ border:1px solid #d9ad5840;
+ border-radius:12px;
+ padding:10px 12px;
+ background:linear-gradient(145deg,#2a2419,#191918);
 }
+
 .tournament-details-description{
- color:var(--muted);
- font-size:12px;
- line-height:1.6;
+ color:#d0c8b8;
+ font-size:15px;
+ line-height:1.75;
  white-space:pre-wrap;
  overflow-wrap:anywhere;
- margin:16px 0;
+ margin:20px 0;
  text-align:left;
 }
+
 .tournament-details-status{
- color:#c5b99f;
- font-size:11px;
- line-height:1.5;
- margin:12px 0;
+ color:#e0c58f;
+ font-size:13px;
+ line-height:1.65;
+ margin:16px 0;
+ padding:13px 15px;
+ border:1px solid #d9ad5830;
+ border-radius:12px;
+ background:#d9ad580b;
  text-align:left;
 }
+
+/* Плавное открытие */
+#tournamentDetailsModal:not([hidden]){
+ animation:tournamentOverlayIn .28s ease both;
+}
+
+.tournament-details-card{
+ animation:tournamentCardIn .38s cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes tournamentOverlayIn{
+ from{opacity:0}
+ to{opacity:1}
+}
+
+@keyframes tournamentCardIn{
+ from{
+  opacity:0;
+  transform:translateY(22px) scale(.96);
+ }
+ to{
+  opacity:1;
+  transform:translateY(0) scale(1);
+ }
+}
+
+/* Золотая кнопка закрытия */
+.tournament-details-close{
+ display:block;
+ width:100%;
+ margin-top:22px;
+ padding:14px 18px;
+ border:1px solid #e4c477;
+ border-radius:13px;
+ background:linear-gradient(110deg,#a9792f,#e2bf75);
+ color:#17120a;
+ font-size:13px;
+ font-weight:900;
+ letter-spacing:1px;
+ cursor:pointer;
+ transition:filter .2s,transform .2s;
+}
+
+.tournament-details-close:active{
+ transform:scale(.98);
+ filter:brightness(.9);
+}
+
+@media(prefers-reduced-motion:reduce){
+ #tournamentDetailsModal:not([hidden]),
+ .tournament-details-card{
+  animation:none;
+ }
+}
+
 .result-line{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #ffffff10;font-size:11px}
 .result-line:last-child{border:0}
 
@@ -927,10 +1026,11 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     </div>
   </div>
 </div>
- <div class="finish-modal" id="tournamentDetailsModal" hidden>
- <div class="finish-modal-card" style="max-width:420px;max-height:85vh;overflow-y:auto;text-align:left">
 
-  <div class="finish-modal-title" style="text-align:center">
+<div class="finish-modal" id="tournamentDetailsModal" hidden>
+ <div class="finish-modal-card tournament-details-card">
+
+  <div class="finish-modal-title">
    ИНФОРМАЦИЯ О ТУРНИРЕ
   </div>
 
@@ -942,12 +1042,16 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
   <div class="tournament-details-description" id="tournamentDetailsDescription"></div>
 
-  <button type="button" class="finish-modal-cancel" style="width:100%" onclick="closeTournamentDetails()">
+  <button
+   type="button"
+   class="tournament-details-close"
+   onclick="closeTournamentDetails()">
    ЗАКРЫТЬ
   </button>
 
  </div>
 </div>
+
 <nav class="bottom"><button class="nav active" data-view="home"><i>⌂</i>Главная</button><button class="nav" data-view="rating"><i>♛</i>Рейтинг</button><button class="nav" data-view="events"><i>♠</i>Турниры</button><button class="nav" data-view="achievementsView"><i>✦</i>Достижения</button><button class="nav" data-view="profile"><i>◉</i>Профиль</button></nav>
 </div>
 <script>
