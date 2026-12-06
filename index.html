@@ -404,6 +404,17 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 .event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
 .event-meta{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 12px}
 .event-meta span{font-size:9px;color:#c5b99f;border:1px solid #ffffff16;border-radius:20px;padding:5px 8px}
+ .event-meta .event-meta-highlight{
+  font-size:17px;
+  font-weight:900;
+  color:#ffe2a0;
+  border:1px solid #d9ad58;
+  border-radius:12px;
+  padding:8px 13px;
+  background:linear-gradient(145deg,#49351a,#241b10);
+  box-shadow:0 0 12px #d9ad5825,inset 0 1px #ffffff12;
+  text-shadow:0 0 9px #d9ad5850;
+}
 .event-card .action{margin-top:0;padding:11px}
  .event-card{cursor:pointer;transition:border-color .2s,transform .2s}
 .event-card:active{transform:scale(.99);border-color:#d9ad58a0}
@@ -459,7 +470,20 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
  padding:10px 12px;
  background:linear-gradient(145deg,#2a2419,#191918);
 }
+.tournament-details-meta .details-meta-date{
+  font-weight:800;
+  color:#ffe0a0;
+  border-color:#d9ad58;
+}
 
+.tournament-details-meta .details-meta-highlight{
+  font-size:17px;
+  font-weight:900;
+  color:#ffe0a0;
+  border:1px solid #d9ad58;
+  background:linear-gradient(145deg,#49351a,#241b10);
+  box-shadow:0 0 12px #d9ad5825;
+}
 .tournament-details-description{
  color:#d0c8b8;
  font-size:15px;
@@ -1545,11 +1569,23 @@ function openTournamentDetails(id){
   'Коэффициент поля: ×'+getFieldCoefficient(t.players).toFixed(2)
  );
 
- items.forEach(value=>{
+items.forEach((value,index)=>{
   const span=document.createElement('span');
   span.textContent=value;
+
+  if(index===0){
+    span.classList.add('details-meta-date');
+  }
+
+  if(
+    index===1 ||
+    value.startsWith('Очередь:')
+  ){
+    span.classList.add('details-meta-highlight');
+  }
+
   meta.append(span);
- });
+});
 
  const status=document.getElementById('tournamentDetailsStatus');
 
@@ -1606,33 +1642,42 @@ document.addEventListener('keydown',e=>{
 
  const metaItems=[];
 
- if(Number(t.reMax)!==0){
-  metaItems.push('Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax));
- }
-
- if(t.addonEnabled){
-  metaItems.push('Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ');
- }
-
- metaItems.push(
+// Сначала основные места и очередь
+metaItems.push(
   Number(t.registeredCount||0)+'/'+Number(t.players||0)
- );
+);
 
- if(Number(t.waitlistCount||0)>0){
+if(Number(t.waitlistCount||0)>0){
   metaItems.push('Очередь: '+Number(t.waitlistCount));
- }
+}
 
- metaItems.push(
+// Затем дополнительные параметры
+if(Number(t.reMax)!==0){
+  metaItems.push('Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax));
+}
+
+if(t.addonEnabled){
+  metaItems.push('Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ');
+}
+
+metaItems.push(
   'Коэффициент турнира: ×'+Number(t.tourK).toFixed(2),
   'Коэффициент поля: ×'+getFieldCoefficient(t.players).toFixed(2)
- );
+);
 
- metaItems.forEach(s=>{
+metaItems.forEach(s=>{
   const x=document.createElement('span');
   x.textContent=s;
-  meta.append(x);
- });
 
+  if(
+    s.includes('/') ||
+    s.startsWith('Очередь:')
+  ){
+    x.classList.add('event-meta-highlight');
+  }
+
+  meta.append(x);
+});
  const status=document.createElement('div');
  status.className='registration-status';
 
