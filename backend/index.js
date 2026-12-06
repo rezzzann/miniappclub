@@ -781,7 +781,6 @@ app.use('/api', (req,res)=>res.status(404).json({ok:false,error:'API endpoint no
 // Главное постоянное меню Telegram.
 // Регистрация и демо-игра временно скрыты; их код сохранён.
 const MAIN_MENU = Markup.keyboard([
-  [Markup.button.webApp('🚀 Открыть приложение', MINI_APP_URL)],
   [Markup.button.webApp('📘 Обучение игре', TRAINING_URL)],
   ['ℹ️ О Pokereza']
 ])
@@ -851,10 +850,9 @@ bot.start(async ctx => {
       '♠️ POKEREZA POKER\n\n' +
       'Добро пожаловать!\n\n' +
       'Выбирай нужный раздел в меню ниже.\n\n' +
-      '🚀 Открыть приложение — перейти в Mini App Club.\n' +
-      '📘 Обучение игре — интерактивное обучение покеру.\n' +
-      'ℹ️ О Pokereza — информация о проекте.';
-
+     'Открой приложение кнопкой «ЗАПИСЬ» рядом с полем ввода.\n\n' +
+'📘 Обучение игре — интерактивное обучение покеру.\n' +
+'ℹ️ О Pokereza — информация о проекте.';
     if (existing) {
       message +=
         `\n\n✅ Ты уже записан на турнир. Твоё место: ${existing.seat}.`;
@@ -1302,7 +1300,7 @@ await bot.launch();
 await bot.telegram.setChatMenuButton({
   menu_button: {
     type: 'web_app',
-    text: 'Открыть приложение',
+    text: 'ЗАПИСЬ',
     web_app: {
       url: MINI_APP_URL
     }
