@@ -915,16 +915,6 @@ if (playerPenalties.rowCount) {
     'Нельзя удалить профиль игрока: в истории есть штрафы. Сначала необходимо отдельно обработать историю штрафов.'
   );
 }
-    const playerPenalties = await c.query(
-  'SELECT id FROM pokereza_penalties WHERE telegram_id=$1 LIMIT 1',
-  [targetId]
-);
-
-if (playerPenalties.rowCount) {
-  throw new Error(
-    'Нельзя удалить профиль игрока: в истории есть штрафы. Сначала необходимо отдельно обработать историю штрафов.'
-  );
-}
 
     // Сохраняем ID затронутых турниров, чтобы корректно освободить место и очередь.
     const registrations=await c.query(
