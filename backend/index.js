@@ -2273,24 +2273,39 @@ if(
           throw new Error('Запись погашения штрафа изменилась. Откат запрещён.');
         }
 
-        await c.query(`
-          UPDATE pokereza_penalties
-          SET unpaid_tj=unpaid_tj+$1,
-              deducted_tj=GREATEST(0,deducted_tj-$1),
-              status='active',
-              updated_at=NOW()
-          WHERE id=$2
-            AND telegram_id=$3
-        `, [
-          Number(d.penalty_deducted_tj),
-          penaltyId,
-          a.target_telegram_id
-        ]);
+    const restoredPenalty = await c.query(`
+  UPDATE pokereza_penalties
+  SET unpaid_tj=unpaid_tj+$1,
+      deducted_tj=GREATEST(0,deducted_tj-$1),
+      status=CASE
+        WHEN unpaid_pts=0 AND unpaid_tj+$1=0 THEN 'closed'
+        ELSE 'active'
+      END,
+      updated_at=NOW()
+  WHERE id=$2
+    AND telegram_id=$3
+  RETURNING id
+`, [
+  Number(d.penalty_deducted_tj),
+  penaltyId,
+  a.target_telegram_id
+]);
 
-        await c.query(
-          'DELETE FROM pokereza_penalty_settlements WHERE id=$1',
-          [settlementId]
-        );
+if (!restoredPenalty.rowCount) {
+  throw new Error('Штраф не найден или принадлежит другому игроку. Откат остановлен.');
+}
+
+const deletedSettlement = await c.query(`
+  DELETE FROM pokereza_penalty_settlements
+  WHERE id=$1
+    AND penalty_id=$2
+    AND currency='TJ'
+  RETURNING id
+`, [settlementId,penaltyId]);
+
+if (!deletedSettlement.rowCount) {
+  throw new Error('Запись погашения штрафа не найдена. Откат остановлен.');
+}
       }  
 } else if(a.action==='penalty.created') {
       const penaltyId = Number(a.entity_id);
