@@ -224,11 +224,18 @@ async function initPostgres() {
   `);
 
   // Для старых результатов исходная сумма равна фактически начисленной.
-  await pgPool.query(`
-    UPDATE pokereza_results
-    SET gross_points_awarded=points_awarded
-    WHERE gross_points_awarded IS NULL;
-  `);
+await pgPool.query(`
+  ALTER TABLE pokereza_results
+    ADD COLUMN IF NOT EXISTS gross_points_awarded INTEGER,
+    ADD COLUMN IF NOT EXISTS penalty_deducted_pts BIGINT NOT NULL DEFAULT 0;
+`);
+
+// Для старых результатов исходная сумма равна фактически начисленной.
+await pgPool.query(`
+  UPDATE pokereza_results
+  SET gross_points_awarded=points_awarded
+  WHERE gross_points_awarded IS NULL;
+`);
   // Авторство сохраняется в истории, но не должно блокировать удаление аккаунта.
   await pgPool.query(`ALTER TABLE pokereza_results ALTER COLUMN created_by DROP NOT NULL`);
   await pgPool.query(`ALTER TABLE pokereza_user_achievements ALTER COLUMN awarded_by DROP NOT NULL`);
@@ -335,6 +342,11 @@ for (const player of missingPublicIds.rows) {
     CREATE INDEX IF NOT EXISTS pokereza_notifications_player_idx
       ON pokereza_notifications(telegram_id,is_read,created_at DESC);
   `);
+  await pgPool.query(`
+  ALTER TABLE pokereza_results
+    ADD COLUMN IF NOT EXISTS penalty_id BIGINT
+    REFERENCES pokereza_penalties(id);
+`);
   await pgPool.query(`ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rollback_status TEXT NOT NULL DEFAULT 'active';
     ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rolled_back_at TIMESTAMPTZ;
     ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rolled_back_by TEXT;
