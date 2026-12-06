@@ -469,6 +469,122 @@ app.post('/api/tournaments/:id/register', telegramAuth, async (req,res) => {
   } finally { c.release(); }
 });
 
+// Ручная запись игрока организатором.
+app.post('/api/admin/tournaments/:id/registrations', telegramAuth, requireAppAdmin, async (req,res) => {
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const tournamentQuery = await c.query(
+      `SELECT id,name,start_time,published,finished,players
+       FROM pokereza_tournaments
+       WHERE id=$1
+       FOR UPDATE`,
+      [req.params.id]
+    );
+
+    if (!tournamentQuery.rowCount) {
+      throw new Error('Турнир не найден.');
+    }
+
+    const tournament = tournamentQuery.rows[0];
+    const gate = await c.query(
+      'SELECT NOW() < $1::timestamptz AS before_start',
+      [tournament.start_time]
+    );
+
+    if (
+      !tournament.published ||
+      tournament.finished ||
+      !gate.rows[0].before_start
+    ) {
+      throw new Error('Ручная запись доступна только на опубликованный турнир до его начала.');
+    }
+
+    const targetId = String(req.body?.telegramId || '').trim();
+
+    if (!/^\d+$/.test(targetId)) {
+      throw new Error('Выбери корректного игрока.');
+    }
+
+    const player = await c.query(
+      'SELECT telegram_id FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',
+      [targetId]
+    );
+
+    if (!player.rowCount) {
+      throw new Error('Профиль выбранного игрока не найден.');
+    }
+
+    const existing = await c.query(
+      `SELECT id FROM pokereza_tournament_registrations
+       WHERE tournament_id=$1 AND telegram_id=$2`,
+      [tournament.id,targetId]
+    );
+
+    if (existing.rowCount) {
+      throw new Error('Этот игрок уже записан на данный турнир.');
+    }
+
+    const counts = await c.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status='registered')::int AS registered_count,
+         COALESCE(MAX(queue_position) FILTER (WHERE status='waitlist'),0)::int AS last_queue
+       FROM pokereza_tournament_registrations
+       WHERE tournament_id=$1`,
+      [tournament.id]
+    );
+
+    const capacity = Math.max(1,Number(tournament.players)||1);
+    const hasSeat = counts.rows[0].registered_count < capacity;
+    const status = hasSeat ? 'registered' : 'waitlist';
+    const queuePosition = hasSeat ? null : counts.rows[0].last_queue + 1;
+
+    const created = await c.query(
+      `INSERT INTO pokereza_tournament_registrations
+       (tournament_id,telegram_id,status,queue_position)
+       VALUES($1,$2,$3,$4)
+       RETURNING id,status,queue_position`,
+      [tournament.id,targetId,status,queuePosition]
+    );
+
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'registration.admin_created',
+      'registration',
+      tournament.id,
+      targetId,
+      {
+        source: 'admin_manual',
+        tournament_id: tournament.id,
+        tournament_name: tournament.name,
+        registration_id: Number(created.rows[0].id),
+        status,
+        queue_position: queuePosition
+      }
+    );
+
+    await c.query('COMMIT');
+
+    res.status(201).json({
+      ok: true,
+      status,
+      queue_position: queuePosition,
+      message: hasSeat
+        ? 'Игрок успешно записан на турнир.'
+        : 'Свободных мест нет. Игрок добавлен в лист ожидания.'
+    });
+
+  } catch(e) {
+    await c.query('ROLLBACK');
+    res.status(400).json({ok:false,error:e.message});
+  } finally {
+    c.release();
+  }
+});
+
 // Отмена до старта. При освобождении основного места первый участник очереди
 // автоматически переводится в основной список.
 app.delete('/api/tournaments/:id/registration', telegramAuth, async (req,res) => {
@@ -842,15 +958,111 @@ app.post('/api/admin/audit-log/:id/rollback', telegramAuth, requireAppAdmin, asy
     const prior=await c.query('SELECT id FROM pokereza_audit_log WHERE rollback_of=$1 LIMIT 1',[a.id]);
     if(prior.rowCount) throw new Error('Для этой операции уже существует запись об отмене.');
     let description='';
-    if(a.action==='registration.created') {
-      const rid=Number(d.registration_id);
-      if(!rid) throw new Error('В записи регистрации нет ID строки.');
-      const later=await c.query(`SELECT id,action FROM pokereza_audit_log WHERE id>$1 AND entity_type='registration' AND entity_id=$2 LIMIT 1`,[a.id,String(a.entity_id)]);
-      if(later.rowCount) throw new Error('После этой регистрации уже были операции с очередью. Откат может нарушить порядок мест, поэтому он запрещён.');
-      const reg=await c.query('SELECT * FROM pokereza_tournament_registrations WHERE id=$1 AND tournament_id=$2 AND telegram_id=$3 FOR UPDATE',[rid,a.entity_id,a.target_telegram_id]);
-      if(!reg.rowCount||reg.rows[0].status!==d.status||Number(reg.rows[0].queue_position||0)!==Number(d.queue_position||0)) throw new Error('Запись участника уже изменилась или отсутствует.');
-      await c.query('DELETE FROM pokereza_tournament_registrations WHERE id=$1',[rid]);
-      description='Отменена регистрация игрока';
+
+if(
+  a.action==='registration.created' ||
+  a.action==='registration.admin_created'
+) {
+  const rid = Number(d.registration_id);
+  if (!rid) throw new Error('В записи регистрации нет ID строки.');
+
+  // Блокируем турнир, чтобы параллельная регистрация
+  // не изменила очередь во время отката.
+  const tournament = await c.query(
+    'SELECT id,name FROM pokereza_tournaments WHERE id=$1 FOR UPDATE',
+    [a.entity_id]
+  );
+  if (!tournament.rowCount) throw new Error('Турнир уже удалён.');
+
+  // Если после исходной операции были другие действия
+  // с регистрациями этого турнира, откат запрещается.
+  const later = await c.query(
+    `SELECT id FROM pokereza_audit_log
+     WHERE id>$1 AND entity_type='registration' AND entity_id=$2
+     LIMIT 1`,
+    [a.id,String(a.entity_id)]
+  );
+  if (later.rowCount) {
+    throw new Error(
+      'После этой записи уже были операции с участниками или очередью. Сначала необходимо отменить последующие операции.'
+    );
+  }
+
+  const reg = await c.query(
+    `SELECT * FROM pokereza_tournament_registrations
+     WHERE id=$1 AND tournament_id=$2 AND telegram_id=$3
+     FOR UPDATE`,
+    [rid,a.entity_id,a.target_telegram_id]
+  );
+
+  if (
+    !reg.rowCount ||
+    reg.rows[0].status !== d.status ||
+    Number(reg.rows[0].queue_position || 0) !== Number(d.queue_position || 0)
+  ) {
+    throw new Error('Запись участника уже изменилась или отсутствует.');
+  }
+
+  const wasMain = reg.rows[0].status === 'registered';
+
+  await c.query(
+    'DELETE FROM pokereza_tournament_registrations WHERE id=$1',
+    [rid]
+  );
+
+  // Если освободилось основное место, переводим туда
+  // первого участника листа ожидания.
+  if (wasMain) {
+    const next = await c.query(
+      `SELECT id,telegram_id FROM pokereza_tournament_registrations
+       WHERE tournament_id=$1 AND status='waitlist'
+       ORDER BY queue_position ASC,registered_at ASC,id ASC
+       LIMIT 1 FOR UPDATE`,
+      [a.entity_id]
+    );
+
+    if (next.rowCount) {
+      await c.query(
+        `UPDATE pokereza_tournament_registrations
+         SET status='registered',queue_position=NULL,updated_at=NOW()
+         WHERE id=$1`,
+        [next.rows[0].id]
+      );
+
+      await writeAudit(
+        c,req.tgUser.id,'registration.promoted',
+        'registration',a.entity_id,next.rows[0].telegram_id,
+        {
+          tournament_id:a.entity_id,
+          tournament_name:tournament.rows[0].name,
+          reason:'Освободилось место после отмены ручной записи'
+        }
+      );
+    }
+  }
+
+  // Перенумеровываем оставшуюся очередь без пропусков.
+  await c.query(
+    `WITH ordered AS (
+       SELECT id,
+         ROW_NUMBER() OVER(
+           ORDER BY queue_position ASC,registered_at ASC,id ASC
+         )::int AS pos
+       FROM pokereza_tournament_registrations
+       WHERE tournament_id=$1 AND status='waitlist'
+     )
+     UPDATE pokereza_tournament_registrations r
+     SET queue_position=ordered.pos,updated_at=NOW()
+     FROM ordered
+     WHERE r.id=ordered.id`,
+    [a.entity_id]
+  );
+
+  description = a.action==='registration.admin_created'
+    ? 'Отменена ручная запись игрока организатором'
+    : 'Отменена регистрация игрока';
+} else if(a.action==='tournament.created') {
+
     } else if(a.action==='tournament.created') {
       const later=await c.query(`SELECT id FROM pokereza_audit_log WHERE id>$1 AND entity_type='tournament' AND entity_id=$2 LIMIT 1`,[a.id,String(a.entity_id)]);
       if(later.rowCount) throw new Error('После создания турнир уже изменялся. Сначала нужно отменить последующие операции.');
