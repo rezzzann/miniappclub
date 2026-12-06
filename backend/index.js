@@ -905,7 +905,6 @@ app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, asyn
     const target=await c.query('SELECT telegram_id,role FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',[targetId]);
     if(!target.rowCount) throw new Error('Игрок не найден.');
     if(target.rows[0].role==='admin') throw new Error('Удаление аккаунтов администраторов запрещено.');
-    const playerPenalties = await c.query(
     // Сохраняем ID затронутых турниров, чтобы корректно освободить место и очередь.
     const registrations=await c.query(
       `SELECT r.tournament_id,r.status,t.players AS capacity
