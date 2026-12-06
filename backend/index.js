@@ -105,7 +105,8 @@ async function telegramAuth(req, res, next) {
         last_name=EXCLUDED.last_name, photo_url=EXCLUDED.photo_url,
         role=EXCLUDED.role,
         updated_at=NOW()
-      RETURNING telegram_id, username, first_name, last_name, photo_url, role, rating_pts, balance_tj, created_at`,
+            RETURNING telegram_id, username, first_name, last_name, photo_url, role,
+        rating_pts, balance_tj, nickname, nickname_changes, nickname_set_at, created_at`,
       [tgUser.id, tgUser.username || null, tgUser.first_name || null, tgUser.last_name || null, tgUser.photo_url || null, role]
     );
     req.tgUser = tgUser;
@@ -117,8 +118,23 @@ async function telegramAuth(req, res, next) {
   } catch (e) { res.status(401).json({ ok:false, error:e.message || 'Ошибка авторизации Telegram.' }); }
 }
 function requireAppAdmin(req,res,next) { if (!req.isAppAdmin) return res.status(403).json({ok:false,error:'Недостаточно прав.'}); next(); }
-function profileJson(row) { return { telegram_id:row.telegram_id, username:row.username, first_name:row.first_name, last_name:row.last_name, photo_url:row.photo_url, role:row.role, rating_pts:Number(row.rating_pts), balance_tj:Number(row.balance_tj), wins:Number(row.wins||0), created_at:row.created_at }; }
-
+function profileJson(row) {
+  return {
+    telegram_id: row.telegram_id,
+    username: row.username,
+    first_name: row.first_name,
+    last_name: row.last_name,
+    photo_url: row.photo_url,
+    nickname: row.nickname,
+    nickname_changes: Number(row.nickname_changes || 0),
+    nickname_set_at: row.nickname_set_at,
+    role: row.role,
+    rating_pts: Number(row.rating_pts),
+    balance_tj: Number(row.balance_tj),
+    wins: Number(row.wins || 0),
+    created_at: row.created_at
+  };
+}
 async function initPostgres() {
   await pgPool.query(`
     CREATE TABLE IF NOT EXISTS pokereza_users (
@@ -175,6 +191,16 @@ async function initPostgres() {
   await pgPool.query(`ALTER TABLE pokereza_results ALTER COLUMN created_by DROP NOT NULL`);
   await pgPool.query(`ALTER TABLE pokereza_user_achievements ALTER COLUMN awarded_by DROP NOT NULL`);
   await pgPool.query(`ALTER TABLE pokereza_users ADD COLUMN IF NOT EXISTS wins_override INTEGER NULL CHECK (wins_override IS NULL OR wins_override >= 0)`);
+    await pgPool.query(`
+    ALTER TABLE pokereza_users
+      ADD COLUMN IF NOT EXISTS nickname TEXT,
+      ADD COLUMN IF NOT EXISTS nickname_changes INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS nickname_set_at TIMESTAMPTZ;
+
+    CREATE UNIQUE INDEX IF NOT EXISTS pokereza_users_nickname_lower_uq
+      ON pokereza_users (LOWER(nickname))
+      WHERE nickname IS NOT NULL AND BTRIM(nickname) <> '';
+  `);
   await pgPool.query(`
     CREATE TABLE IF NOT EXISTS pokereza_audit_log (
       id BIGSERIAL PRIMARY KEY,
@@ -251,8 +277,127 @@ app.post('/api/auth/telegram/check', async (req,res) => {
 });
 app.post('/api/auth/telegram', telegramAuth, (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
 app.get('/api/me', telegramAuth, async (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
+app.post('/api/profile/nickname', telegramAuth, async (req, res) => {
+  const nickname = String(req.body?.nickname || '').trim();
+
+  if (nickname.length < 3 || nickname.length > 20) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Никнейм должен содержать от 3 до 20 символов.'
+    });
+  }
+
+  if (!/^[A-Za-zА-Яа-яЁё0-9_]+$/.test(nickname)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Разрешены русские и латинские буквы, цифры и знак _.'
+    });
+  }
+
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const current = await c.query(
+      `SELECT telegram_id, nickname, nickname_changes, balance_tj
+       FROM pokereza_users
+       WHERE telegram_id = $1
+       FOR UPDATE`,
+      [String(req.tgUser.id)]
+    );
+
+    if (!current.rowCount) {
+      throw new Error('Профиль игрока не найден.');
+    }
+
+    const player = current.rows[0];
+    const changes = Number(player.nickname_changes || 0);
+    const oldNickname = player.nickname;
+
+    if (
+      oldNickname &&
+      oldNickname.toLocaleLowerCase('ru-RU') === nickname.toLocaleLowerCase('ru-RU')
+    ) {
+      throw new Error('Этот никнейм уже установлен.');
+    }
+
+    const duplicate = await c.query(
+      `SELECT telegram_id
+       FROM pokereza_users
+       WHERE LOWER(nickname) = LOWER($1)
+         AND telegram_id <> $2
+       LIMIT 1`,
+      [nickname, String(req.tgUser.id)]
+    );
+
+    if (duplicate.rowCount) {
+      throw new Error('Этот никнейм уже занят. Выбери другой.');
+    }
+
+    const cost = changes === 0 ? 0 : 1000;
+    const balance = Number(player.balance_tj || 0);
+
+    if (balance < cost) {
+      throw new Error('Для смены никнейма необходимо 1000 TJ. Недостаточно жетонов.');
+    }
+
+    const updated = await c.query(
+      `UPDATE pokereza_users
+       SET nickname = $1,
+           nickname_changes = nickname_changes + 1,
+           nickname_set_at = NOW(),
+           balance_tj = balance_tj - $2,
+           updated_at = NOW()
+       WHERE telegram_id = $3
+       RETURNING *`,
+      [nickname, cost, String(req.tgUser.id)]
+    );
+
+    const wins = await c.query(
+      `SELECT COALESCE(
+         u.wins_override,
+         COUNT(r.id) FILTER (WHERE r.place = 1)::int
+       )::int AS wins
+       FROM pokereza_users u
+       LEFT JOIN pokereza_results r ON r.telegram_id = u.telegram_id
+       WHERE u.telegram_id = $1
+       GROUP BY u.telegram_id`,
+      [String(req.tgUser.id)]
+    );
+
+    const profile = updated.rows[0];
+    profile.wins = Number(wins.rows[0]?.wins || 0);
+
+    await c.query('COMMIT');
+
+    return res.json({
+      ok: true,
+      cost,
+      user: profileJson(profile)
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+
+    if (e.code === '23505') {
+      return res.status(409).json({
+        ok: false,
+        error: 'Этот никнейм уже занят. Выбери другой.'
+      });
+    }
+
+    return res.status(400).json({
+      ok: false,
+      error: e.message || 'Не удалось сохранить никнейм.'
+    });
+
+  } finally {
+    c.release();
+  }
+});
 app.get('/api/leaderboard', telegramAuth, async (req,res) => {
-  const q = await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.rating_pts,
+  const q = await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.rating_pts,
     COUNT(r.id)::int AS tournaments, COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins
     FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id
     GROUP BY u.telegram_id ORDER BY u.rating_pts DESC, tournaments DESC, u.created_at ASC LIMIT 100`);
@@ -386,7 +531,7 @@ app.delete('/api/tournaments/:id/registration', telegramAuth, async (req,res) =>
 
 // Только фактически записанные участники доступны для ввода результатов.
 app.get('/api/admin/tournaments/:id/participants', telegramAuth, requireAppAdmin, async (req,res) => {
-  const q=await pgPool.query(`SELECT u.telegram_id,u.first_name,u.last_name,u.username,u.rating_pts,
+ const q=await pgPool.query(`SELECT u.telegram_id,u.first_name,u.last_name,u.username,,u.nickname,u.rating_pts,
       r.registered_at
     FROM pokereza_tournament_registrations r
     JOIN pokereza_users u ON u.telegram_id=r.telegram_id
@@ -409,7 +554,7 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res) =
 });
 app.post('/api/tournaments/:id/publish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET published=TRUE WHERE id=$1 RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(404).json({ok:false,error:'Турнир не найден.'});await writeAudit(pgPool,req.tgUser.id,'tournament.published','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
 app.post('/api/tournaments/:id/finish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET finished=TRUE,finished_at=NOW() WHERE id=$1 AND published=TRUE RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(400).json({ok:false,error:'Нельзя завершить неопубликованный или отсутствующий турнир.'});await writeAudit(pgPool,req.tgUser.id,'tournament.finished','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
-app.get('/api/admin/players', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.rating_pts,u.balance_tj,COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id GROUP BY u.telegram_id ORDER BY u.first_name NULLS LAST,u.username NULLS LAST`);res.json({ok:true,players:q.rows.map(r=>({...r,rating_pts:Number(r.rating_pts),balance_tj:Number(r.balance_tj),wins:Number(r.wins)}))}); });
+app.get('/api/admin/players', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.rating_pts,u.balance_tj,COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id GROUP BY u.telegram_id ORDER BY u.first_name NULLS LAST,u.username NULLS LAST`);res.json({ok:true,players:q.rows.map(r=>({...r,rating_pts:Number(r.rating_pts),balance_tj:Number(r.balance_tj),wins:Number(r.wins)}))}); });
 // Полное удаление профиля Mini App. MongoDB старого Telegram-бота рассадки не затрагивается.
 app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, async (req,res) => {
   const targetId=String(req.params.telegramId||'').trim();
@@ -517,7 +662,7 @@ app.put('/api/admin/players/:telegramId/stats', telegramAuth, requireAppAdmin, a
 app.get('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, async (req,res) => {
   const id=String(req.params.telegramId);
   const [u,r,a]=await Promise.all([
-    pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.photo_url,u.rating_pts,u.balance_tj,u.created_at,
+    pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.photo_url,u.rating_pts,u.balance_tj,u.created_at,
       COUNT(pr.id)::int AS tournaments,COALESCE(u.wins_override,COUNT(pr.id) FILTER(WHERE pr.place=1)::int)::int AS wins,
       COUNT(pr.id) FILTER(WHERE pr.place<=3)::int AS top3
       FROM pokereza_users u LEFT JOIN pokereza_results pr ON pr.telegram_id=u.telegram_id
@@ -531,7 +676,7 @@ app.get('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, async (
   res.json({ok:true,player:{...u.rows[0],rating_pts:Number(u.rows[0].rating_pts),balance_tj:Number(u.rows[0].balance_tj)},results:r.rows,achievements:a.rows});
 });
 app.get('/api/admin/results', telegramAuth, requireAppAdmin, async (req,res) => {
-  const q=await pgPool.query(`SELECT r.id,r.tournament_id,t.name AS tournament_name,r.telegram_id,u.username,u.first_name,u.last_name,
+  const q=await pgPool.query(`SELECT r.id,r.tournament_id,t.name AS tournament_name,r.telegram_id,u.username,u.first_name,u.last_name,u.nickname,
     r.place,r.field_size,r.tour_k,r.points_awarded,r.created_by,r.created_at
     FROM pokereza_results r JOIN pokereza_tournaments t ON t.id=r.tournament_id
     JOIN pokereza_users u ON u.telegram_id=r.telegram_id ORDER BY r.created_at DESC LIMIT 500`);
@@ -539,7 +684,7 @@ app.get('/api/admin/results', telegramAuth, requireAppAdmin, async (req,res) => 
 });
 app.get('/api/admin/audit-log', telegramAuth, requireAppAdmin, async (req,res) => {
   const limit=Math.max(1,Math.min(300,Number(req.query.limit)||100));
-  const q=await pgPool.query(`SELECT l.*,a.username AS actor_username,a.first_name AS actor_first_name,a.last_name AS actor_last_name,
+  const q=await pgPool.query(`SELECT l.*,a.nickname AS actor_nickname,a.username AS actor_username,a.first_name AS actor_first_name,a.last_name AS actor_last_name,u.nickname AS target_nickname,
     u.username AS target_username,u.first_name AS target_first_name,u.last_name AS target_last_name
     FROM pokereza_audit_log l LEFT JOIN pokereza_users a ON a.telegram_id=l.actor_telegram_id
     LEFT JOIN pokereza_users u ON u.telegram_id=l.target_telegram_id
