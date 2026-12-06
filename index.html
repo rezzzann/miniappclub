@@ -523,7 +523,47 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
   font-weight:800;
   text-align:center;
 }
+/* Загрузка публичного профиля */
+.public-profile-loading{
+  min-height:260px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  gap:12px;
+}
 
+.public-profile-loading[hidden],
+#publicProfileContent[hidden]{
+  display:none!important;
+}
+
+.public-profile-loading-spinner{
+  width:28px;
+  height:28px;
+  border:3px solid #ffffff20;
+  border-top-color:#d9ad58;
+  border-radius:50%;
+  animation:pokerezaSpin .8s linear infinite;
+}
+
+.public-profile-loading-text{
+  color:#b8ad99;
+  font-size:12px;
+  letter-spacing:1px;
+  font-weight:700;
+}
+
+.public-profile-loading.is-error .public-profile-loading-spinner{
+  display:none;
+}
+
+.public-profile-loading.is-error .public-profile-loading-text{
+  color:#e4a0a0;
+  letter-spacing:0;
+  line-height:1.5;
+}
 @media(max-height:600px){
   .public-profile-card{
     max-height:85vh;
@@ -1534,7 +1574,18 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       onclick="closePublicPlayerProfile()"
       aria-label="Закрыть профиль"
     >×</button>
-
+<div
+  class="public-profile-loading"
+  id="publicProfileLoading"
+  role="status"
+  aria-live="polite"
+>
+  <div class="public-profile-loading-spinner"></div>
+  <div class="public-profile-loading-text" id="publicProfileLoadingText">
+    ЗАГРУЗКА
+  </div>
+</div>
+   <div id="publicProfileContent" hidden>
     <div
       class="public-profile-heading"
       id="publicProfileHeading"
@@ -1592,6 +1643,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       id="publicProfileSince"
     >
       В клубе с —
+    </div>
     </div>
 
   </div>
@@ -2467,24 +2519,21 @@ function renderLeaderboard(players, hostId = 'leaderboardList') {
 }
  let publicProfileRequestId = 0;
 
+
 async function openPublicPlayerProfile(publicId) {
   const modal = document.getElementById('publicProfileModal');
+  const loading = document.getElementById('publicProfileLoading');
+  const loadingText = document.getElementById('publicProfileLoadingText');
+  const content = document.getElementById('publicProfileContent');
+
   const requestId = ++publicProfileRequestId;
 
-  const avatar = document.getElementById('publicProfileAvatar');
+  // Показываем загрузку, скрываем данные профиля.
+  content.hidden = true;
+  loading.hidden = false;
+  loading.classList.remove('is-error');
+  loadingText.textContent = 'ЗАГРУЗКА';
 
-  document.getElementById('publicProfileNickname').textContent =
-    'Загрузка...';
-
-  document.getElementById('publicProfileRating').textContent = '— PTS';
-  document.getElementById('publicProfileTournaments').textContent = '—';
-  document.getElementById('publicProfileWins').textContent = '—';
-  document.getElementById('publicProfileTop3').textContent = '—';
-  document.getElementById('publicProfileTJ').textContent = '—';
-  document.getElementById('publicProfileSince').textContent =
-    'Загружаем дату регистрации...';
-
-  avatar.textContent = '♠';
   modal.hidden = false;
 
   try {
@@ -2495,6 +2544,7 @@ async function openPublicPlayerProfile(publicId) {
     if (requestId !== publicProfileRequestId) return;
 
     const p = data.player;
+    const avatar = document.getElementById('publicProfileAvatar');
 
     document.getElementById('publicProfileNickname').textContent =
       p.nickname || 'Игрок';
@@ -2542,14 +2592,16 @@ async function openPublicPlayerProfile(publicId) {
       avatar.replaceChildren(img);
     }
 
+    // Данные получены — показываем профиль.
+    loading.hidden = true;
+    content.hidden = false;
+
   } catch (error) {
     if (requestId !== publicProfileRequestId) return;
 
-    document.getElementById('publicProfileNickname').textContent =
-      'Не удалось загрузить профиль';
-
-    document.getElementById('publicProfileSince').textContent =
-      error.message;
+    loading.classList.add('is-error');
+    loadingText.textContent =
+      'Не удалось загрузить профиль. ' + error.message;
   }
 }
 
