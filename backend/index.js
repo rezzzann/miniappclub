@@ -97,18 +97,47 @@ async function telegramAuth(req, res, next) {
     const raw = req.headers['x-telegram-init-data'] || req.body?.initData;
     const tgUser = validateTelegramInitData(raw);
     const role = APP_ADMIN_TELEGRAM_ID && tgUser.id === APP_ADMIN_TELEGRAM_ID ? 'admin' : 'player';
-    const result = await pgPool.query(`
-      INSERT INTO pokereza_users (telegram_id, username, first_name, last_name, photo_url, role)
-      VALUES ($1,$2,$3,$4,$5,$6)
-      ON CONFLICT (telegram_id) DO UPDATE SET
-        username=EXCLUDED.username, first_name=EXCLUDED.first_name,
-        last_name=EXCLUDED.last_name, photo_url=EXCLUDED.photo_url,
-        role=EXCLUDED.role,
-        updated_at=NOW()
-            RETURNING telegram_id, username, first_name, last_name, photo_url, role,
-        rating_pts, balance_tj, nickname, nickname_changes, nickname_set_at, created_at`,
-      [tgUser.id, tgUser.username || null, tgUser.first_name || null, tgUser.last_name || null, tgUser.photo_url || null, role]
-    );
+   const result = await pgPool.query(`
+  INSERT INTO pokereza_users (
+    telegram_id,
+    username,
+    first_name,
+    last_name,
+    photo_url,
+    role,
+    public_id
+  )
+  VALUES ($1,$2,$3,$4,$5,$6,$7)
+  ON CONFLICT (telegram_id) DO UPDATE SET
+    username=EXCLUDED.username,
+    first_name=EXCLUDED.first_name,
+    last_name=EXCLUDED.last_name,
+    photo_url=EXCLUDED.photo_url,
+    role=EXCLUDED.role,
+    updated_at=NOW()
+  RETURNING
+    telegram_id,
+    username,
+    first_name,
+    last_name,
+    photo_url,
+    role,
+    rating_pts,
+    balance_tj,
+    nickname,
+    nickname_changes,
+    nickname_set_at,
+    created_at,
+    public_id
+`, [
+  tgUser.id,
+  tgUser.username || null,
+  tgUser.first_name || null,
+  tgUser.last_name || null,
+  tgUser.photo_url || null,
+  role,
+  crypto.randomUUID()
+]);
     req.tgUser = tgUser;
     req.profile = result.rows[0];
     const winsResult = await pgPool.query(`SELECT COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id WHERE u.telegram_id=$1 GROUP BY u.telegram_id`, [String(tgUser.id)]);
@@ -191,6 +220,27 @@ async function initPostgres() {
   await pgPool.query(`ALTER TABLE pokereza_results ALTER COLUMN created_by DROP NOT NULL`);
   await pgPool.query(`ALTER TABLE pokereza_user_achievements ALTER COLUMN awarded_by DROP NOT NULL`);
   await pgPool.query(`ALTER TABLE pokereza_users ADD COLUMN IF NOT EXISTS wins_override INTEGER NULL CHECK (wins_override IS NULL OR wins_override >= 0)`);
+  // Публичный идентификатор профиля, не связанный с Telegram ID
+await pgPool.query(`
+  ALTER TABLE pokereza_users
+  ADD COLUMN IF NOT EXISTS public_id UUID;
+
+  CREATE UNIQUE INDEX IF NOT EXISTS pokereza_users_public_id_uq
+  ON pokereza_users(public_id)
+  WHERE public_id IS NOT NULL;
+`);
+
+// Присваиваем публичные ID существующим аккаунтам
+const missingPublicIds = await pgPool.query(
+  'SELECT telegram_id FROM pokereza_users WHERE public_id IS NULL'
+);
+
+for (const player of missingPublicIds.rows) {
+  await pgPool.query(
+    'UPDATE pokereza_users SET public_id=$1 WHERE telegram_id=$2 AND public_id IS NULL',
+    [crypto.randomUUID(), player.telegram_id]
+  );
+}
     await pgPool.query(`
     ALTER TABLE pokereza_users
       ADD COLUMN IF NOT EXISTS nickname TEXT,
@@ -397,11 +447,113 @@ app.post('/api/profile/nickname', telegramAuth, async (req, res) => {
   }
 });
 app.get('/api/leaderboard', telegramAuth, async (req,res) => {
-  const q = await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.rating_pts,
-    COUNT(r.id)::int AS tournaments, COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins
-    FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id
-    GROUP BY u.telegram_id ORDER BY u.rating_pts DESC, tournaments DESC, u.created_at ASC LIMIT 100`);
-  res.json({ok:true,players:q.rows.map(r=>({...r,rating_pts:Number(r.rating_pts)}))});
+  const q = await pgPool.query(`
+    SELECT
+      u.public_id,
+      u.nickname,
+      u.photo_url,
+      u.rating_pts,
+      u.balance_tj,
+      u.created_at,
+      COUNT(r.id)::int AS tournaments,
+      COALESCE(
+        u.wins_override,
+        COUNT(r.id) FILTER (WHERE r.place=1)::int
+      )::int AS wins,
+      COUNT(r.id) FILTER (
+        WHERE r.place BETWEEN 1 AND 3
+      )::int AS top3
+    FROM pokereza_users u
+    LEFT JOIN pokereza_results r
+      ON r.telegram_id=u.telegram_id
+    GROUP BY u.telegram_id
+    ORDER BY
+      u.rating_pts DESC,
+      tournaments DESC,
+      u.created_at ASC
+    LIMIT 100
+  `);
+
+  res.json({
+    ok:true,
+    players:q.rows.map(r => ({
+      public_id:r.public_id,
+      nickname:r.nickname,
+      photo_url:r.photo_url,
+      rating_pts:Number(r.rating_pts),
+      balance_tj:Number(r.balance_tj),
+      tournaments:Number(r.tournaments),
+      wins:Number(r.wins),
+      top3:Number(r.top3),
+      created_at:r.created_at
+    }))
+  });
+});
+app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
+  try {
+    const publicId=String(req.params.publicId || '');
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(publicId)) {
+      return res.status(404).json({
+        ok:false,
+        error:'Профиль не найден.'
+      });
+    }
+
+    const q=await pgPool.query(`
+      SELECT
+        u.nickname,
+        u.photo_url,
+        u.rating_pts,
+        u.balance_tj,
+        u.created_at,
+        COUNT(r.id)::int AS tournaments,
+        COALESCE(
+          u.wins_override,
+          COUNT(r.id) FILTER (WHERE r.place=1)::int
+        )::int AS wins,
+        COUNT(r.id) FILTER (
+          WHERE r.place BETWEEN 1 AND 3
+        )::int AS top3
+      FROM pokereza_users u
+      LEFT JOIN pokereza_results r
+        ON r.telegram_id=u.telegram_id
+      WHERE u.public_id=$1
+      GROUP BY u.telegram_id
+      LIMIT 1
+    `,[publicId]);
+
+    if (!q.rowCount) {
+      return res.status(404).json({
+        ok:false,
+        error:'Профиль игрока не найден.'
+      });
+    }
+
+    const p=q.rows[0];
+
+    res.json({
+      ok:true,
+      player:{
+        nickname:p.nickname || 'Игрок',
+        photo_url:p.photo_url,
+        rating_pts:Number(p.rating_pts),
+        balance_tj:Number(p.balance_tj),
+        tournaments:Number(p.tournaments),
+        wins:Number(p.wins),
+        top3:Number(p.top3),
+        created_at:p.created_at
+      }
+    });
+
+  } catch(e) {
+    console.error('Public player profile:',e);
+
+    res.status(500).json({
+      ok:false,
+      error:'Не удалось загрузить профиль игрока.'
+    });
+  }
 });
 app.get('/api/tournaments', telegramAuth, async (req,res) => {
   const q=await pgPool.query(`
