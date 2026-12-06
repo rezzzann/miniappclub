@@ -395,7 +395,140 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 .section-head{display:flex;align-items:center;justify-content:space-between;margin:25px 1px 12px}.section-head h2{font-size:14px;letter-spacing:.3px;margin:0}.section-head span{font-size:10px;color:var(--muted)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.stat{background:linear-gradient(150deg,#17191a,#101112);border:1px solid #ffffff12;border-radius:14px;padding:13px 10px}.stat strong{display:block;font-size:21px;color:#f0d39a;margin-bottom:4px}.stat span{font-size:9px;color:var(--muted);letter-spacing:.6px;text-transform:uppercase}
 .panel{background:linear-gradient(145deg,#161819,#101213);border:1px solid #ffffff12;border-radius:16px;padding:14px}.empty{display:flex;align-items:center;gap:12px}.empty-icon{width:39px;height:39px;border-radius:12px;background:#d9ad5812;border:1px solid #d9ad5833;display:grid;place-items:center;color:var(--gold);font-size:17px}.empty strong{font-size:12px;display:block;margin-bottom:4px}.empty p{font-size:10px;color:var(--muted);margin:0;line-height:1.4}
-.leader{display:flex;align-items:center;gap:11px;padding:12px 2px;border-bottom:1px solid #ffffff0d}.leader:last-child{border:0;padding-bottom:2px}.rank{width:23px;text-align:center;color:#b8a47c;font-weight:800;font-size:12px}.leader-avatar{width:32px;height:32px;border-radius:10px;background:#24211a;border:1px solid #6f572e;display:grid;place-items:center;color:#d9b873;font-size:11px}.leader-name{font-size:11px;font-weight:650;flex:1}.leader-name small{display:block;color:var(--muted);font-size:9px;margin-top:3px;font-weight:400}.leader-score{font-size:11px;color:var(--gold2);font-weight:750}
+.leader{display:flex;align-items:center;gap:11px;padding:12px 2px;border-bottom:1px solid #ffffff0d}.leader:last-child{border:0;padding-bottom:2px}.rank{width:23px;text-align:center;color:#b8a47c;font-weight:800;font-size:12px}.leader-avatar{width:32px;height:32px;border-radius:10px;background:#24211a;border:1px solid #6f572e;display:grid;place-items:center;color:#d9b873;font-size:11px}.leader-name{font-size:11px;font-weight:650;flex:1}.leader-name small{display:block;color:var(--muted);font-size:9px;margin-top:3px;font-weight:400}.leader-score{font-size:11px;color:var(--gold2);font-weight:750}/* Нажимаемые строки рейтинга */
+.leader-clickable{
+  cursor:pointer;
+  transition:background .2s,border-color .2s;
+  border-radius:9px;
+}
+
+.leader-clickable:active{
+  background:#d9ad5810;
+}
+
+.leader-clickable:focus-visible{
+  outline:1px solid #d9ad58;
+  outline-offset:3px;
+}
+
+/* Публичный профиль игрока */
+.public-profile-card{
+  position:relative;
+  max-width:390px;
+  max-height:75vh;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  text-align:left;
+  padding:25px 20px;
+}
+
+.public-profile-close{
+  position:absolute;
+  top:12px;
+  right:14px;
+  width:34px;
+  height:34px;
+  border:1px solid #d9ad5855;
+  border-radius:50%;
+  background:#292318;
+  color:#f5d58b;
+  font-size:23px;
+  line-height:1;
+  cursor:pointer;
+}
+
+.public-profile-heading{
+  color:var(--gold2);
+  font-size:15px;
+  font-weight:900;
+  letter-spacing:1.5px;
+  text-align:center;
+  margin:4px 35px 22px;
+}
+
+.public-profile-identity{
+  display:flex;
+  align-items:center;
+  gap:15px;
+  margin-bottom:22px;
+}
+
+.public-profile-avatar{
+  width:76px;
+  height:76px;
+  flex:none;
+  overflow:hidden;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  border:2px solid #d9ad58;
+  background:linear-gradient(145deg,#49351a,#211b12);
+  color:#ffe2a0;
+  font-size:23px;
+  font-weight:900;
+}
+
+.public-profile-avatar img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+
+.public-profile-nickname{
+  color:#fff1d1;
+  font-size:19px;
+  font-weight:900;
+  overflow-wrap:anywhere;
+}
+
+.public-profile-rating{
+  color:var(--gold2);
+  font-size:13px;
+  font-weight:800;
+  margin-top:6px;
+}
+
+.public-profile-stats{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+
+.public-profile-stat{
+  padding:15px 12px;
+  border:1px solid #d9ad5830;
+  border-radius:13px;
+  background:linear-gradient(145deg,#292318,#171817);
+}
+
+.public-profile-stat strong{
+  display:block;
+  color:#f5d58b;
+  font-size:23px;
+  font-weight:900;
+  margin-bottom:5px;
+}
+
+.public-profile-stat span{
+  color:#bdb3a0;
+  font-size:10px;
+}
+
+.public-profile-since{
+  margin-top:22px;
+  padding-top:15px;
+  border-top:1px solid #d9ad5830;
+  color:#e4c477;
+  font-size:12px;
+  font-weight:800;
+  text-align:center;
+}
+
+@media(max-height:600px){
+  .public-profile-card{
+    max-height:85vh;
+  }
+}
 .bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b0d0ef2;backdrop-filter:blur(18px);border-top:1px solid #d9ad5825;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#777b7e;display:grid;justify-items:center;gap:5px;font-size:9px;padding:5px;cursor:pointer}.nav i{   font-style:normal;   font-size:32px;   line-height:1; }.nav.active{color:var(--gold2);text-shadow:0 0 14px #d9ad5866}
 .view{display:none;animation:fade .25s ease}.view.active{display:block}@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .action{width:100%;margin-top:14px;border:1px solid #d8ad5a88;border-radius:12px;background:linear-gradient(100deg,#a9792f,#e2bf75,#a9792f);color:#17120a;font-weight:850;font-size:11px;letter-spacing:1px;padding:14px;box-shadow:0 5px 22px #d9ad5820;cursor:pointer}.muted-note{font-size:9px;color:#777;margin-top:10px;text-align:center;line-height:1.5}
@@ -1383,7 +1516,86 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
  </div>
 </div>
+<div
+  class="finish-modal public-profile-modal"
+  id="publicProfileModal"
+  hidden
+>
+  <div
+    class="finish-modal-card public-profile-card"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="publicProfileHeading"
+  >
 
+    <button
+      type="button"
+      class="public-profile-close"
+      onclick="closePublicPlayerProfile()"
+      aria-label="Закрыть профиль"
+    >×</button>
+
+    <div
+      class="public-profile-heading"
+      id="publicProfileHeading"
+    >
+      ПРОФИЛЬ ИГРОКА
+    </div>
+
+    <div class="public-profile-identity">
+
+      <div
+        class="public-profile-avatar"
+        id="publicProfileAvatar"
+      ></div>
+
+      <div style="min-width:0">
+        <div
+          class="public-profile-nickname"
+          id="publicProfileNickname"
+        >Загрузка...</div>
+
+        <div
+          class="public-profile-rating"
+          id="publicProfileRating"
+        >— PTS</div>
+      </div>
+
+    </div>
+
+    <div class="public-profile-stats">
+
+      <div class="public-profile-stat">
+        <strong id="publicProfileTournaments">0</strong>
+        <span>Турниров</span>
+      </div>
+
+      <div class="public-profile-stat">
+        <strong id="publicProfileWins">0</strong>
+        <span>Побед</span>
+      </div>
+
+      <div class="public-profile-stat">
+        <strong id="publicProfileTop3">0</strong>
+        <span>Попаданий в топ-3</span>
+      </div>
+
+      <div class="public-profile-stat">
+        <strong id="publicProfileTJ">0</strong>
+        <span>Турнирных жетонов TJ</span>
+      </div>
+
+    </div>
+
+    <div
+      class="public-profile-since"
+      id="publicProfileSince"
+    >
+      В клубе с —
+    </div>
+
+  </div>
+</div>
 <nav class="bottom"><button class="nav active" data-view="home"><i>⌂</i>Главная</button><button class="nav" data-view="rating"><i>♛</i>Рейтинг</button><button class="nav" data-view="events"><i>♠</i>Турниры</button><button class="nav" data-view="achievementsView"><i>✦</i>Достижения</button><button class="nav" data-view="profile"><i>◉</i>Профиль</button></nav>
 </div>
 <script>
@@ -2213,28 +2425,153 @@ function renderLeaderboard(players, hostId = 'leaderboardList') {
     rank.className = 'rank';
     rank.textContent = i + 1;
 
-    const av = document.createElement('div');
-    av.className = 'leader-avatar';
-       av.textContent = (p.nickname || 'P')
-      .slice(0, 3).toUpperCase();
-
     const name = document.createElement('div');
     name.className = 'leader-name';
     name.textContent = p.nickname || 'Игрок';
 
     const small = document.createElement('small');
-    small.textContent = `${p.tournaments} турниров · ${p.wins} побед`;
+    small.textContent =
+      `${p.tournaments} турниров · ${p.wins} побед`;
+
     name.append(small);
 
     const score = document.createElement('div');
     score.className = 'leader-score';
     score.textContent = Number(p.rating_pts) + ' PTS';
 
-    row.append(rank, av, name, score);
+    row.append(rank, name, score);
+
+    if (p.public_id) {
+      row.classList.add('leader-clickable');
+      row.setAttribute('role','button');
+      row.setAttribute('tabindex','0');
+      row.setAttribute(
+        'aria-label',
+        'Открыть профиль игрока ' + (p.nickname || 'Игрок')
+      );
+
+      row.addEventListener('click', () => {
+        openPublicPlayerProfile(p.public_id);
+      });
+
+      row.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openPublicPlayerProfile(p.public_id);
+        }
+      });
+    }
+
     host.append(row);
   });
 }
+ let publicProfileRequestId = 0;
 
+async function openPublicPlayerProfile(publicId) {
+  const modal = document.getElementById('publicProfileModal');
+  const requestId = ++publicProfileRequestId;
+
+  const avatar = document.getElementById('publicProfileAvatar');
+
+  document.getElementById('publicProfileNickname').textContent =
+    'Загрузка...';
+
+  document.getElementById('publicProfileRating').textContent = '— PTS';
+  document.getElementById('publicProfileTournaments').textContent = '—';
+  document.getElementById('publicProfileWins').textContent = '—';
+  document.getElementById('publicProfileTop3').textContent = '—';
+  document.getElementById('publicProfileTJ').textContent = '—';
+  document.getElementById('publicProfileSince').textContent =
+    'Загружаем дату регистрации...';
+
+  avatar.textContent = '♠';
+  modal.hidden = false;
+
+  try {
+    const data = await apiRequest(
+      '/api/players/' + encodeURIComponent(publicId)
+    );
+
+    if (requestId !== publicProfileRequestId) return;
+
+    const p = data.player;
+
+    document.getElementById('publicProfileNickname').textContent =
+      p.nickname || 'Игрок';
+
+    document.getElementById('publicProfileRating').textContent =
+      Number(p.rating_pts).toLocaleString('ru-RU') + ' PTS';
+
+    document.getElementById('publicProfileTournaments').textContent =
+      Number(p.tournaments).toLocaleString('ru-RU');
+
+    document.getElementById('publicProfileWins').textContent =
+      Number(p.wins).toLocaleString('ru-RU');
+
+    document.getElementById('publicProfileTop3').textContent =
+      Number(p.top3).toLocaleString('ru-RU');
+
+    document.getElementById('publicProfileTJ').textContent =
+      Number(p.balance_tj).toLocaleString('ru-RU');
+
+    document.getElementById('publicProfileSince').textContent =
+      'В клубе с ' + formatProfileDate(p.created_at);
+
+    const fallback = (p.nickname || 'И')
+      .trim()
+      .slice(0, 1)
+      .toUpperCase();
+
+    avatar.textContent = fallback || 'И';
+
+    if (p.photo_url) {
+      const img = document.createElement('img');
+      img.src = p.photo_url;
+      img.alt = 'Аватар игрока';
+      img.loading = 'eager';
+      img.referrerPolicy = 'no-referrer';
+
+      img.onerror = () => {
+        if (requestId === publicProfileRequestId) {
+          avatar.replaceChildren(
+            document.createTextNode(fallback || 'И')
+          );
+        }
+      };
+
+      avatar.replaceChildren(img);
+    }
+
+  } catch (error) {
+    if (requestId !== publicProfileRequestId) return;
+
+    document.getElementById('publicProfileNickname').textContent =
+      'Не удалось загрузить профиль';
+
+    document.getElementById('publicProfileSince').textContent =
+      error.message;
+  }
+}
+
+function closePublicPlayerProfile() {
+  publicProfileRequestId++;
+  document.getElementById('publicProfileModal').hidden = true;
+}
+
+document.getElementById('publicProfileModal').addEventListener(
+  'click',
+  e => {
+    if (e.target.id === 'publicProfileModal') {
+      closePublicPlayerProfile();
+    }
+  }
+);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closePublicPlayerProfile();
+  }
+});
 function renderMyResults(results) {
   const host = document.getElementById('myResultsList');
   if (!host) return;
