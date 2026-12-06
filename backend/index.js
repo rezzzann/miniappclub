@@ -306,27 +306,6 @@ tournament_name TEXT NOT NULL DEFAULT 'Турнир не указан',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-await pgPool.query(`
-  ALTER TABLE pokereza_penalties
-    ALTER COLUMN tournament_id DROP NOT NULL;
-
-  ALTER TABLE pokereza_penalties
-    ADD COLUMN IF NOT EXISTS tournament_name TEXT;
-
-  UPDATE pokereza_penalties p
-  SET tournament_name = t.name
-  FROM pokereza_tournaments t
-  WHERE p.tournament_id = t.id
-    AND p.tournament_name IS NULL;
-
-  UPDATE pokereza_penalties
-  SET tournament_name = 'Турнир не указан'
-  WHERE tournament_name IS NULL;
-
-  ALTER TABLE pokereza_penalties
-    ALTER COLUMN tournament_name SET DEFAULT 'Турнир не указан',
-    ALTER COLUMN tournament_name SET NOT NULL;
-`);
     CREATE INDEX IF NOT EXISTS pokereza_penalties_player_idx
       ON pokereza_penalties(telegram_id,status,created_at DESC);
 
@@ -357,6 +336,27 @@ await pgPool.query(`
     CREATE INDEX IF NOT EXISTS pokereza_notifications_player_idx
       ON pokereza_notifications(telegram_id,is_read,created_at DESC);
   `);
+  await pgPool.query(`
+  ALTER TABLE pokereza_penalties
+    ALTER COLUMN tournament_id DROP NOT NULL;
+
+  ALTER TABLE pokereza_penalties
+    ADD COLUMN IF NOT EXISTS tournament_name TEXT;
+
+  UPDATE pokereza_penalties p
+  SET tournament_name = t.name
+  FROM pokereza_tournaments t
+  WHERE p.tournament_id = t.id
+    AND p.tournament_name IS NULL;
+
+  UPDATE pokereza_penalties
+  SET tournament_name = 'Турнир не указан'
+  WHERE tournament_name IS NULL;
+
+  ALTER TABLE pokereza_penalties
+    ALTER COLUMN tournament_name SET DEFAULT 'Турнир не указан',
+    ALTER COLUMN tournament_name SET NOT NULL;
+`);
   await pgPool.query(`
   ALTER TABLE pokereza_results
     ADD COLUMN IF NOT EXISTS penalty_id BIGINT
@@ -1879,14 +1879,18 @@ if (!targetId || !ids.length) {
       throw new Error('Игрок не найден в базе зарегистрированных пользователей.');
     }
 
-    const tournament = await c.query(
+   const tournament = linkedTournament
+  ? await c.query(
       'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
       [linkedTournament]
-    );
+    )
+  : { rowCount:0, rows:[] };
 
-    if (!tournament.rowCount) {
-      throw new Error('Выбранный турнир не найден.');
-    }
+if (linkedTournament && !tournament.rowCount) {
+  throw new Error('Выбранный турнир не найден.');
+}
+
+const tournamentName = tournament.rows[0]?.name || null;
 
     const achievementNames = [];
     const achievementAwardIds = [];
@@ -2022,7 +2026,7 @@ tournament_name:tournamentName
       c,req.tgUser.id,'tj.awarded',
       'achievement',linkedTournament,targetId,{
         tournament_id:linkedTournament,
-tournament_name:tournamentName
+tournament_name:tournamentName,
         achievement_ids:ids,
         achievement_award_ids:achievementAwardIds,
         achievement_names:achievementNames,
