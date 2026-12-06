@@ -404,6 +404,13 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 .event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
 .event-meta{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 12px}
 .event-meta span{font-size:9px;color:#c5b99f;border:1px solid #ffffff16;border-radius:20px;padding:5px 8px}
+ .event-meta-primary,
+.event-meta-secondary{
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px;
+  width:100%;
+}
  .event-meta .event-meta-highlight{
   font-size:17px;
   font-weight:900;
@@ -1640,44 +1647,54 @@ document.addEventListener('keydown',e=>{
  const meta=document.createElement('div');
  meta.className='event-meta';
 
- const metaItems=[];
+// Первая строка: участники и очередь
+const primaryRow=document.createElement('div');
+primaryRow.className='event-meta-primary';
 
-// Сначала основные места и очередь
-metaItems.push(
-  Number(t.registeredCount||0)+'/'+Number(t.players||0)
-);
+const participants=document.createElement('span');
+participants.textContent=
+  Number(t.registeredCount||0)+'/'+Number(t.players||0);
+participants.classList.add('event-meta-highlight');
+
+primaryRow.append(participants);
 
 if(Number(t.waitlistCount||0)>0){
-  metaItems.push('Очередь: '+Number(t.waitlistCount));
+  const queue=document.createElement('span');
+  queue.textContent='Очередь: '+Number(t.waitlistCount);
+  queue.classList.add('event-meta-highlight');
+  primaryRow.append(queue);
 }
 
-// Затем дополнительные параметры
+// Следующие строки: дополнительные параметры
+const secondaryRow=document.createElement('div');
+secondaryRow.className='event-meta-secondary';
+
+const secondaryItems=[];
+
 if(Number(t.reMax)!==0){
-  metaItems.push('Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax));
+  secondaryItems.push(
+    'Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax)
+  );
 }
 
 if(t.addonEnabled){
-  metaItems.push('Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ');
+  secondaryItems.push(
+    'Аддон: '+t.addonChips+' фишек за '+t.addonCost+' TJ'
+  );
 }
 
-metaItems.push(
+secondaryItems.push(
   'Коэффициент турнира: ×'+Number(t.tourK).toFixed(2),
   'Коэффициент поля: ×'+getFieldCoefficient(t.players).toFixed(2)
 );
 
-metaItems.forEach(s=>{
-  const x=document.createElement('span');
-  x.textContent=s;
-
-  if(
-    s.includes('/') ||
-    s.startsWith('Очередь:')
-  ){
-    x.classList.add('event-meta-highlight');
-  }
-
-  meta.append(x);
+secondaryItems.forEach(value=>{
+  const span=document.createElement('span');
+  span.textContent=value;
+  secondaryRow.append(span);
 });
+
+meta.append(primaryRow,secondaryRow);
  const status=document.createElement('div');
  status.className='registration-status';
 
