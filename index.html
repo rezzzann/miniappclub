@@ -1148,50 +1148,38 @@ function refreshTournamentStatus(){
 }
  function updateTournamentClocks(){
  const now = Date.now();
-
- const published = tournaments.filter(t => t.published && !t.finished);
- const live = published.find(t => now >= t.startTime) || null;
+ const live = tournaments.find(t =>
+  t.published && !t.finished && now >= t.startTime
+ );
 
  const homeCard = document.getElementById('homeCurrentTournament');
- const homeIsLive = homeCard && homeCard.style.display !== 'none';
+ const homeVisible = homeCard.style.display !== 'none';
 
- // Если турнир только что начался или перестал быть активным —
- // обновляем общий статус один раз.
- if(!!live !== !!homeIsLive){
+ // Показываем или скрываем карточку при начале/завершении турнира.
+ if(!!live !== homeVisible){
   refreshTournamentStatus();
   return;
  }
 
- // Обновляем время текущего турнира на главной странице.
+ // Локальное обновление времени на главной.
  if(live){
-  const elapsed = document.getElementById('homeLiveElapsed');
-  if(elapsed){
-   elapsed.textContent = formatDuration(now - live.startTime);
-  }
+  document.getElementById('homeLiveElapsed').textContent =
+   formatDuration(now - live.startTime);
  }
 
- // Обновляем время и статус в административной панели.
+ // Локальное обновление времени в панели организатора.
  const t = selectedTournament;
- const status = document.getElementById('adminTournamentStatus');
-
- if(t && status){
+ if(t){
   const active = t.published && !t.finished && now >= t.startTime;
+  const status = document.getElementById('adminTournamentStatus');
 
-  if(
-   (active && status.textContent !== 'Идёт') ||
-   (!active && status.textContent === 'Идёт')
-  ){
+  if(status && active !== (status.textContent === 'Идёт')){
    refreshTournamentStatus();
    return;
   }
 
-  const adminElapsed = document.getElementById('adminTournamentElapsed');
-
-  if(adminElapsed){
-   adminElapsed.textContent = active
-    ? formatDuration(now - t.startTime)
-    : '—';
-  }
+  document.getElementById('adminTournamentElapsed').textContent =
+   active ? formatDuration(now - t.startTime) : '—';
  }
 }
 
