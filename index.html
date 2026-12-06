@@ -3429,13 +3429,12 @@ async function renderPenaltyNotifications(notifications) {
 }
 
 async function loadSharedData() {
- const [tData, aData, lData, rData, meData, nData] = await Promise.all([
+const [tData, aData, lData, rData, meData] = await Promise.all([
   apiRequest('/api/tournaments'),
   apiRequest('/api/achievements'),
   apiRequest('/api/leaderboard'),
   apiRequest('/api/my-results'),
-  apiRequest('/api/me'),
-  apiRequest('/api/my-notifications')
+  apiRequest('/api/me')
 ]);
   showTelegramProfile(meData.user);
   if (!meData.user.nickname) {
@@ -3487,7 +3486,7 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     if(rp) { rp.innerHTML = '<option value="">Сначала выбери турнир</option>'; rp.disabled = true; }
   }
   renderMyResults(rData.results || []);
- await renderPenaltyNotifications(nData.notifications || []);
+ try {   const nData = await apiRequest('/api/my-notifications');   await renderPenaltyNotifications(nData.notifications || []); } catch (error) {   console.warn('Не удалось загрузить уведомления о штрафах:', error); }
 
   // Основной интерфейс готов. Административные данные не блокируют его показ.
   finishPokerezaLoading();
