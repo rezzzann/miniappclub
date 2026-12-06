@@ -1165,6 +1165,39 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </div>
 <div id="adminPlayersPanel" class="organizer-panel" style="display:none">
 <div class="section-head"><h2>База игроков</h2><span>ЗАРЕГИСТРИРОВАННЫЕ</span></div>
+ 
+<div class="section-head">
+  <h2>Ручная запись игрока</h2>
+  <span>ДЕЙСТВИЕ ОРГАНИЗАТОРА</span>
+</div>
+
+<div class="panel">
+  <label class="sub" for="manualRegistrationPlayer">Игрок</label>
+  <select id="manualRegistrationPlayer" class="adm-input">
+    <option value="">Загрузка игроков…</option>
+  </select>
+
+  <label class="sub" for="manualRegistrationTournament" style="margin-top:12px">
+    Турнир
+  </label>
+  <select id="manualRegistrationTournament" class="adm-input">
+    <option value="">Загрузка турниров…</option>
+  </select>
+
+  <button
+    class="action"
+    id="manualRegistrationButton"
+    type="button"
+    onclick="manuallyRegisterPlayer()"
+  >
+    ЗАПИСАТЬ ИГРОКА НА ТУРНИР
+  </button>
+
+  <div class="sub" id="manualRegistrationMessage" style="margin-top:9px">
+    Выбери игрока и турнир. Если свободных мест нет, игрок попадёт в лист ожидания.
+  </div>
+</div>
+
 <div class="panel"><div id="adminPlayersList"><div class="sub">Загрузка базы игроков…</div></div></div>
 <div class="admin-player-editor" id="adminPlayerEditor" hidden>
   <div class="editor-title" id="adminPlayerEditorTitle">РЕДАКТИРОВАНИЕ ПРОФИЛЯ ИГРОКА</div>
@@ -1874,6 +1907,128 @@ function populateAwardPlayerOptions(players){
  players.forEach(p=>{const o=document.createElement('option');o.value=String(p.telegram_id);o.textContent = (p.nickname || 'Игрок') + ' · ' + Number(p.balance_tj || 0) + ' TJ';select.append(o);});
  if(previous&&players.some(p=>String(p.telegram_id)===previous))select.value=previous;
 }
+ 
+function populateManualRegistrationOptions(players) {
+  const playerSelect = document.getElementById('manualRegistrationPlayer');
+  const tournamentSelect = document.getElementById('manualRegistrationTournament');
+
+  if (!playerSelect || !tournamentSelect) return;
+
+  const oldPlayer = playerSelect.value;
+  const oldTournament = tournamentSelect.value;
+
+  playerSelect.innerHTML = '';
+
+  const emptyPlayer = document.createElement('option');
+  emptyPlayer.value = '';
+  emptyPlayer.textContent = players.length
+    ? 'Выбери игрока'
+    : 'Игроков пока нет';
+  playerSelect.append(emptyPlayer);
+
+  players.forEach(p => {
+    const option = document.createElement('option');
+    option.value = String(p.telegram_id);
+
+    const name = p.nickname ||
+      [p.first_name,p.last_name].filter(Boolean).join(' ') ||
+      p.username ||
+      'Игрок';
+
+    option.textContent = name + ' · ID ' + p.telegram_id;
+    playerSelect.append(option);
+  });
+
+  if (oldPlayer && players.some(p => String(p.telegram_id) === oldPlayer)) {
+    playerSelect.value = oldPlayer;
+  }
+
+  tournamentSelect.innerHTML = '';
+
+  const emptyTournament = document.createElement('option');
+  emptyTournament.value = '';
+  emptyTournament.textContent = tournaments.length
+    ? 'Выбери турнир'
+    : 'Турниров пока нет';
+  tournamentSelect.append(emptyTournament);
+
+  tournaments.forEach(t => {
+    const option = document.createElement('option');
+    option.value = String(t.id);
+
+    const status = t.finished
+      ? ' · завершён'
+      : t.published
+        ? ' · опубликован'
+        : ' · черновик';
+
+    option.textContent = t.name + status;
+    tournamentSelect.append(option);
+  });
+
+  if (oldTournament && tournaments.some(t => String(t.id) === oldTournament)) {
+    tournamentSelect.value = oldTournament;
+  }
+}
+
+async function manuallyRegisterPlayer() {
+  const player = document.getElementById('manualRegistrationPlayer');
+  const tournament = document.getElementById('manualRegistrationTournament');
+  const message = document.getElementById('manualRegistrationMessage');
+  const button = document.getElementById('manualRegistrationButton');
+
+  if (!player.value) {
+    message.textContent = 'Сначала выбери игрока.';
+    return;
+  }
+
+  if (!tournament.value) {
+    message.textContent = 'Сначала выбери турнир.';
+    return;
+  }
+
+  const playerName = player.selectedOptions[0]?.textContent || 'Игрок';
+  const tournamentName = tournament.selectedOptions[0]?.textContent || 'Турнир';
+
+  if (!confirm(
+    'Записать игрока ' + playerName +
+    ' на турнир «' + tournamentName + '»?\n\n' +
+    'Если свободных мест нет, он будет добавлен в лист ожидания.'
+  )) return;
+
+  button.disabled = true;
+  button.textContent = 'ЗАПИСЫВАЕМ…';
+  message.textContent = 'Отправляем запрос на сервер…';
+
+  try {
+    const result = await apiRequest(
+      '/api/admin/tournaments/' +
+      encodeURIComponent(tournament.value) +
+      '/registrations',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          telegramId: player.value
+        })
+      }
+    );
+
+    message.textContent = result.status === 'registered'
+      ? 'Игрок успешно записан на турнир. Основное место подтверждено.'
+      : 'Свободных мест нет. Игрок добавлен в лист ожидания. Позиция: ' +
+        result.queue_position + '.';
+
+    await loadSharedData();
+    await loadAdminConsole();
+
+  } catch (e) {
+    message.textContent = 'Не удалось записать игрока: ' + e.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'ЗАПИСАТЬ ИГРОКА НА ТУРНИР';
+  }
+}
+
 async function loadAwardPlayers(){
  const select=document.getElementById('awardPlayer');if(!select)return;
  select.innerHTML='<option value="">Загрузка игроков…</option>';
@@ -2063,6 +2218,7 @@ async function loadAdminConsole(){
  try{
   const [pData,rData,lData]=await Promise.all([apiRequest('/api/admin/players'),apiRequest('/api/admin/results'),apiRequest('/api/admin/audit-log?limit=100')]);
   populateAwardPlayerOptions(pData.players);
+  populateManualRegistrationOptions(pData.players);
   const playersHost=document.getElementById('adminPlayersList');
  
 if (playersHost) {
@@ -2108,7 +2264,7 @@ if (playersHost) {
   if(logHost){
    logHost.innerHTML='';
    if(!lData.entries.length)logHost.textContent='Операций пока нет.';
-   const rollbackableActions=new Set(['registration.created','tournament.created','result.created','result.updated','result.deleted','player.stats.updated','tj.awarded']);
+   const rollbackableActions=new Set([   'registration.created',   'registration.admin_created',   'tournament.created',   'result.created',   'result.updated',   'result.deleted',   'player.stats.updated',   'tj.awarded' ]);
    lData.entries.forEach(e=>{
     const row=document.createElement('div');row.className='audit-entry';
     const dt=new Date(e.created_at),time=Number.isNaN(dt.getTime())?'Время не указано':dt.toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
@@ -2117,6 +2273,7 @@ const target=e.target_nickname||e.target_telegram_id||'Игрок';
     const d=e.details||{};
     const actionNames={
      'registration.created':'Игрок записался на турнир',
+     'registration.admin_created':'Организатор записал игрока на турнир',
      'registration.cancelled':'Игрок отменил запись на турнир',
      'registration.promoted':'Игрок переведён из очереди на основное место',
      'result.created':'Добавлен результат турнира','result.updated':'Изменён результат турнира',
