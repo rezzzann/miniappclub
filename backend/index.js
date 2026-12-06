@@ -1061,8 +1061,6 @@ if(
   description = a.action==='registration.admin_created'
     ? 'Отменена ручная запись игрока организатором'
     : 'Отменена регистрация игрока';
-} else if(a.action==='tournament.created') {
-
     } else if(a.action==='tournament.created') {
       const later=await c.query(`SELECT id FROM pokereza_audit_log WHERE id>$1 AND entity_type='tournament' AND entity_id=$2 LIMIT 1`,[a.id,String(a.entity_id)]);
       if(later.rowCount) throw new Error('После создания турнир уже изменялся. Сначала нужно отменить последующие операции.');
