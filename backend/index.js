@@ -1595,37 +1595,35 @@ app.post('/api/admin/penalties',
 
       if (!player.rowCount) throw new Error('Игрок не найден.');
 
-     const tournament = linkedTournament
-  ? await c.query(
-      'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
-      [linkedTournament]
-    )
-  : { rowCount:0, rows:[] };
+     const tournament = await c.query(
+  'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
+  [tournamentId]
+);
 
-if (linkedTournament && !tournament.rowCount) {
+if (!tournament.rowCount) {
   throw new Error('Выбранный турнир не найден.');
 }
 
-const tournamentName = tournament.rows[0]?.name || null;
-      const ptsBefore = Number(player.rows[0].rating_pts);
-      const tjBefore = Number(player.rows[0].balance_tj);
+const tournamentName = tournament.rows[0].name;
 
-      const deductedPts = Math.min(ptsBefore,amountPts);
-      const deductedTj = Math.min(tjBefore,amountTj);
+const ptsBefore = Number(player.rows[0].rating_pts);
+const tjBefore = Number(player.rows[0].balance_tj);
 
-      const unpaidPts = amountPts - deductedPts;
-      const unpaidTj = amountTj - deductedTj;
+const deductedPts = Math.min(ptsBefore, amountPts);
+const deductedTj = Math.min(tjBefore, amountTj);
 
-      await c.query(`
-        UPDATE pokereza_users
-        SET rating_pts=rating_pts-$1,
-            balance_tj=balance_tj-$2,
-            updated_at=NOW()
-        WHERE telegram_id=$3
-      `,[deductedPts,deductedTj,telegramId]);
+const unpaidPts = amountPts - deductedPts;
+const unpaidTj = amountTj - deductedTj;
 
-      const penalty = await c.query(`
-    const penalty = await c.query(`
+await c.query(`
+  UPDATE pokereza_users
+  SET rating_pts=rating_pts-$1,
+      balance_tj=balance_tj-$2,
+      updated_at=NOW()
+  WHERE telegram_id=$3
+`, [deductedPts, deductedTj, telegramId]);
+
+const penalty = await c.query(`
   INSERT INTO pokereza_penalties (
     telegram_id,tournament_id,tournament_name,reason,
     amount_pts,amount_tj,
@@ -1634,9 +1632,9 @@ const tournamentName = tournament.rows[0]?.name || null;
   )
   VALUES($1,NULL,$2,$3,$4,$5,$6,$7,$8,$9,$10)
   RETURNING *
-`,[
+`, [
   telegramId,
-  tournament.rows[0].name,
+  tournamentName,
   reason,
   amountPts,
   amountTj,
@@ -1647,8 +1645,7 @@ const tournamentName = tournament.rows[0]?.name || null;
   req.tgUser.id
 ]);
 
-      const p = penalty.rows[0];
-
+const p = penalty.rows[0];
       const payload = {
         penalty_id:Number(p.id),
         tournament_name:tournamentName,
