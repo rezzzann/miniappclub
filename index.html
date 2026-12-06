@@ -1360,8 +1360,12 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <div class="panel">
     <label class="sub" for="awardPlayer">Зарегистрированный игрок</label>
     <select id="awardPlayer" class="adm-input"><option value="">Загрузка игроков…</option></select>
-    <label class="sub" for="awardTournament" style="margin-top:12px">Турнир, за который начисляются TJ</label>
-    <select id="awardTournament" class="adm-input"><option value="">Сначала выбери турнир</option></select>
+<label class="sub" for="awardTournament" style="margin-top:12px">
+  Турнир (необязательно)
+</label>
+<select id="awardTournament" class="adm-input">
+  <option value="">Без привязки к турниру</option>
+</select>
     <div class="sub" style="margin:12px 0 8px">Выбери достижения для начисления жетонов:</div>
     <div id="adminAchievementChoices"></div>
    <div class="result-line">
@@ -2719,11 +2723,6 @@ async function awardTokens() {
 
   const tournamentSelect = document.getElementById('awardTournament');
 
-  if (!tournamentSelect?.value) {
-    msg.textContent = 'Сначала выбери турнир, за который начисляются TJ.';
-    return;
-  }
-
   if (!boxes.length) {
     msg.textContent = 'Выбери хотя бы одно достижение.';
     return;
@@ -2745,11 +2744,14 @@ async function awardTokens() {
   const netTotal = total - deduction;
 
   const confirmText =
-    'Начислить TJ игроку ' + playerLabel +
-    ' за турнир «' + tournamentLabel + '»?\n\n' +
-    'Начислено по достижениям: ' + total + ' TJ\n' +
-    'Погашение штрафа: ' + deduction + ' TJ\n' +
-    'Итоговое начисление: ' + netTotal + ' TJ';
+  'Начислить TJ игроку ' + playerLabel +
+  (tournamentId
+    ? ' за турнир «' + tournamentLabel + '»?'
+    : ' без привязки к турниру?') +
+  '\n\n' +
+  'Начислено по достижениям: ' + total + ' TJ\n' +
+  'Погашение штрафа: ' + deduction + ' TJ\n' +
+  'Итоговое начисление: ' + netTotal + ' TJ';
 
   if (!window.confirm(confirmText)) return;
 
