@@ -141,19 +141,6 @@ async function saveNickname() {
       : 'УСТАНОВИТЬ НИКНЕЙМ';
   }
 }
-
-document.getElementById('nicknameSaveButton')
-  ?.addEventListener('click', saveNickname);
-
-document.getElementById('nicknameCancelButton')
-  ?.addEventListener('click', closeNicknameModal);
-
-document.getElementById('changeNicknameButton')
-  ?.addEventListener('click', () => {
-    if (currentPokerezaUser) {
-      showNicknameModal(currentPokerezaUser);
-    }
-  });
 function showTelegramProfile(user){
  currentPokerezaUser=user;
  const tgUser=window.Telegram?.WebApp?.initDataUnsafe?.user||{};
@@ -348,6 +335,18 @@ if(document.readyState==='loading'){
  document.addEventListener('DOMContentLoaded',initializePokerezaStartupHandlers,{once:true});
 }else{
  initializePokerezaStartupHandlers();
+   document.getElementById('nicknameSaveButton')
+    ?.addEventListener('click', saveNickname);
+
+  document.getElementById('nicknameCancelButton')
+    ?.addEventListener('click', closeNicknameModal);
+
+  document.getElementById('changeNicknameButton')
+    ?.addEventListener('click', () => {
+      if (currentPokerezaUser) {
+        showNicknameModal(currentPokerezaUser);
+      }
+    });
 }
 
 window.addEventListener('load',()=>{
