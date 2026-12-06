@@ -911,6 +911,16 @@ app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, asyn
     const target=await c.query('SELECT telegram_id,role FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',[targetId]);
     if(!target.rowCount) throw new Error('Игрок не найден.');
     if(target.rows[0].role==='admin') throw new Error('Удаление аккаунтов администраторов запрещено.');
+    const playerPenalties = await c.query(
+  'SELECT id FROM pokereza_penalties WHERE telegram_id=$1 LIMIT 1',
+  [targetId]
+);
+
+if (playerPenalties.rowCount) {
+  throw new Error(
+    'Нельзя удалить профиль игрока: в истории есть штрафы. Сначала необходимо отдельно обработать историю штрафов.'
+  );
+}
 
     // Сохраняем ID затронутых турниров, чтобы корректно освободить место и очередь.
     const registrations=await c.query(
@@ -1979,6 +1989,14 @@ if(
       if(later.rowCount) throw new Error('После удаления PTS этого игрока были другие операции. Восстановление запрещено, чтобы не затронуть последующие начисления.');
       const b=d.before;
       if(!b||!b.id||!b.tournament_id||!b.telegram_id) throw new Error('Эта старая запись не содержит полного снимка удалённого результата.');
+  if (
+  Number(b.penalty_deducted_pts || 0) > 0 ||
+  b.penalty_id
+) {
+  throw new Error(
+    'Нельзя восстановить результат через общий откат: он участвовал в погашении штрафа. Остаток штрафа уже восстановлен при удалении результата.'
+  );
+}
       const exists=await c.query('SELECT id FROM pokereza_results WHERE id=$1 OR (tournament_id=$2 AND telegram_id=$3)',[b.id,b.tournament_id,b.telegram_id]);
       if(exists.rowCount) throw new Error('Для игрока уже существует результат этого турнира. Восстановление создало бы дубликат.');
       await c.query(`INSERT INTO pokereza_results(id,tournament_id,telegram_id,place,field_size,tour_k,points_awarded,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[b.id,b.tournament_id,b.telegram_id,b.place,b.field_size,b.tour_k,b.points_awarded,b.created_by,b.created_at]);
