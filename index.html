@@ -1146,6 +1146,56 @@ function refreshTournamentStatus(){
  const t=selectedTournament,status=document.getElementById('adminTournamentStatus');if(status){const active=!!t&&t.published&&!t.finished&&now>=t.startTime;status.textContent=!t?'—':t.finished?'Завершён':!t.published?'Черновик · не опубликован':active?'Идёт':'Опубликован · ожидает начала';status.style.color=active?'#8ce0ae':'var(--gold2)';document.getElementById('adminTournamentStartLabel').textContent=t?formatLocalDate(new Date(t.startTime)):'—';document.getElementById('adminTournamentElapsed').textContent=active?formatDuration(now-t.startTime):'—';document.getElementById('finishTournamentBtn').disabled=!active;}
  renderPublicAchievements();
 }
+ function updateTournamentClocks(){
+ const now = Date.now();
+
+ const published = tournaments.filter(t => t.published && !t.finished);
+ const live = published.find(t => now >= t.startTime) || null;
+
+ const homeCard = document.getElementById('homeCurrentTournament');
+ const homeIsLive = homeCard && homeCard.style.display !== 'none';
+
+ // Если турнир только что начался или перестал быть активным —
+ // обновляем общий статус один раз.
+ if(!!live !== !!homeIsLive){
+  refreshTournamentStatus();
+  return;
+ }
+
+ // Обновляем время текущего турнира на главной странице.
+ if(live){
+  const elapsed = document.getElementById('homeLiveElapsed');
+  if(elapsed){
+   elapsed.textContent = formatDuration(now - live.startTime);
+  }
+ }
+
+ // Обновляем время и статус в административной панели.
+ const t = selectedTournament;
+ const status = document.getElementById('adminTournamentStatus');
+
+ if(t && status){
+  const active = t.published && !t.finished && now >= t.startTime;
+
+  if(
+   (active && status.textContent !== 'Идёт') ||
+   (!active && status.textContent === 'Идёт')
+  ){
+   refreshTournamentStatus();
+   return;
+  }
+
+  const adminElapsed = document.getElementById('adminTournamentElapsed');
+
+  if(adminElapsed){
+   adminElapsed.textContent = active
+    ? formatDuration(now - t.startTime)
+    : '—';
+  }
+ }
+}
+
+setInterval(updateTournamentClocks, 1000);
 function finishTournament(){   if(     !selectedTournament ||     !selectedTournament.published ||     Date.now() < selectedTournament.startTime   ) return;    document.getElementById('finishTournamentModalName').textContent =     '«' + selectedTournament.name + '»';    document.getElementById('finishTournamentModal').hidden = false; }  function closeFinishTournamentModal(){   document.getElementById('finishTournamentModal').hidden = true; }  document.getElementById('cancelFinishTournament')   .addEventListener('click', closeFinishTournamentModal);  document.getElementById('confirmFinishTournament')   .addEventListener('click', async function(){      if(       !selectedTournament ||       !selectedTournament.published ||       Date.now() < selectedTournament.startTime     ) return;      const btn = this;     btn.disabled = true;     btn.textContent = 'ЗАВЕРШЕНИЕ…';      try{       await apiRequest(         '/api/tournaments/' + selectedTournament.id + '/finish',         {method:'POST'}       );        closeFinishTournamentModal();        await loadSharedData();        selectedTournament =         tournaments.find(t => t.id === selectedTournament.id) ||         selectedTournament;        refreshTournamentStatus();      }catch(e){       alert('Не удалось завершить турнир: ' + e.message);     }finally{       btn.disabled = false;       btn.textContent = 'ПОДТВЕРДИТЬ ЗАВЕРШЕНИЕ';     }   });
 const baseByPlace={1:280,2:240,3:205,4:175,5:150,6:130,7:115,8:100,9:90,10:80};
 function populateResultTournamentOptions(){
