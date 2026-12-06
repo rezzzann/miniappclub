@@ -269,7 +269,59 @@ for (const player of missingPublicIds.rows) {
     CREATE INDEX IF NOT EXISTS pokereza_audit_created_idx ON pokereza_audit_log(created_at DESC);
     CREATE INDEX IF NOT EXISTS pokereza_audit_target_idx ON pokereza_audit_log(target_telegram_id, created_at DESC);
   `);
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS pokereza_penalties (
+      id BIGSERIAL PRIMARY KEY,
+      telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id),
+      tournament_id BIGINT NOT NULL REFERENCES pokereza_tournaments(id),
+      reason TEXT NOT NULL CHECK (reason IN (
+        'Нарушение правил турнира',
+        'Неспортивное поведение',
+        'Иные нарушения'
+      )),
+      amount_pts BIGINT NOT NULL DEFAULT 0 CHECK (amount_pts >= 0),
+      amount_tj BIGINT NOT NULL DEFAULT 0 CHECK (amount_tj >= 0),
+      deducted_pts BIGINT NOT NULL DEFAULT 0 CHECK (deducted_pts >= 0),
+      deducted_tj BIGINT NOT NULL DEFAULT 0 CHECK (deducted_tj >= 0),
+      unpaid_pts BIGINT NOT NULL DEFAULT 0 CHECK (unpaid_pts >= 0),
+      unpaid_tj BIGINT NOT NULL DEFAULT 0 CHECK (unpaid_tj >= 0),
+      status TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active','closed','cancelled')),
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
 
+    CREATE INDEX IF NOT EXISTS pokereza_penalties_player_idx
+      ON pokereza_penalties(telegram_id,status,created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS pokereza_penalty_settlements (
+      id BIGSERIAL PRIMARY KEY,
+      penalty_id BIGINT NOT NULL REFERENCES pokereza_penalties(id),
+      result_id BIGINT REFERENCES pokereza_results(id) ON DELETE SET NULL,
+      currency TEXT NOT NULL CHECK (currency IN ('PTS','TJ')),
+      amount BIGINT NOT NULL CHECK (amount > 0),
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_penalty_settlements_result_idx
+      ON pokereza_penalty_settlements(result_id);
+
+    CREATE TABLE IF NOT EXISTS pokereza_notifications (
+      id BIGSERIAL PRIMARY KEY,
+      telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id),
+      penalty_id BIGINT REFERENCES pokereza_penalties(id) ON DELETE SET NULL,
+      type TEXT NOT NULL,
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      is_read BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      read_at TIMESTAMPTZ
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_notifications_player_idx
+      ON pokereza_notifications(telegram_id,is_read,created_at DESC);
+  `);
   await pgPool.query(`ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rollback_status TEXT NOT NULL DEFAULT 'active';
     ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rolled_back_at TIMESTAMPTZ;
     ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rolled_back_by TEXT;
@@ -1046,6 +1098,299 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
     await c.query('COMMIT'); res.json({ok:true,points_awarded:points,result:result.rows[0]});
   } catch(e) { await c.query('ROLLBACK');res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
+});
+// ---------------- ШТРАФЫ И УВЕДОМЛЕНИЯ ----------------
+
+const penaltyReasons = [
+  'Нарушение правил турнира',
+  'Неспортивное поведение',
+  'Иные нарушения'
+];
+
+// Список непогашенных штрафов игрока.
+app.get('/api/admin/players/:telegramId/penalties',
+  telegramAuth, requireAppAdmin, async (req,res) => {
+    const id = String(req.params.telegramId);
+
+    const q = await pgPool.query(`
+      SELECT p.*,t.name AS tournament_name
+      FROM pokereza_penalties p
+      JOIN pokereza_tournaments t ON t.id=p.tournament_id
+      WHERE p.telegram_id=$1
+      ORDER BY p.created_at DESC
+    `,[id]);
+
+    res.json({
+      ok:true,
+      penalties:q.rows.map(p => ({
+        ...p,
+        amount_pts:Number(p.amount_pts),
+        amount_tj:Number(p.amount_tj),
+        deducted_pts:Number(p.deducted_pts),
+        deducted_tj:Number(p.deducted_tj),
+        unpaid_pts:Number(p.unpaid_pts),
+        unpaid_tj:Number(p.unpaid_tj)
+      }))
+    });
+  }
+);
+
+// Назначение штрафа и немедленное списание доступных балансов.
+app.post('/api/admin/penalties',
+  telegramAuth, requireAppAdmin, async (req,res) => {
+
+    const telegramId = String(req.body?.telegramId || '').trim();
+    const tournamentId = String(req.body?.tournamentId || '').trim();
+    const reason = String(req.body?.reason || '').trim();
+    const amountPts = Number(req.body?.amountPts ?? 0);
+    const amountTj = Number(req.body?.amountTj ?? 0);
+
+    if (!telegramId || !tournamentId)
+      return res.status(400).json({ok:false,error:'Выбери игрока и турнир.'});
+
+    if (!penaltyReasons.includes(reason))
+      return res.status(400).json({ok:false,error:'Выбери основание штрафа.'});
+
+    if (
+      !Number.isSafeInteger(amountPts) || amountPts < 0 ||
+      !Number.isSafeInteger(amountTj) || amountTj < 0 ||
+      amountPts + amountTj <= 0
+    ) {
+      return res.status(400).json({
+        ok:false,
+        error:'Укажи корректную сумму PTS и/или TJ.'
+      });
+    }
+
+    const c = await pgPool.connect();
+
+    try {
+      await c.query('BEGIN');
+
+      const player = await c.query(`
+        SELECT telegram_id,rating_pts,balance_tj
+        FROM pokereza_users
+        WHERE telegram_id=$1
+        FOR UPDATE
+      `,[telegramId]);
+
+      if (!player.rowCount) throw new Error('Игрок не найден.');
+
+      const tournament = await c.query(
+        'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
+        [tournamentId]
+      );
+
+      if (!tournament.rowCount) throw new Error('Турнир не найден.');
+
+      const ptsBefore = Number(player.rows[0].rating_pts);
+      const tjBefore = Number(player.rows[0].balance_tj);
+
+      const deductedPts = Math.min(ptsBefore,amountPts);
+      const deductedTj = Math.min(tjBefore,amountTj);
+
+      const unpaidPts = amountPts - deductedPts;
+      const unpaidTj = amountTj - deductedTj;
+
+      await c.query(`
+        UPDATE pokereza_users
+        SET rating_pts=rating_pts-$1,
+            balance_tj=balance_tj-$2,
+            updated_at=NOW()
+        WHERE telegram_id=$3
+      `,[deductedPts,deductedTj,telegramId]);
+
+      const penalty = await c.query(`
+        INSERT INTO pokereza_penalties (
+          telegram_id,tournament_id,reason,
+          amount_pts,amount_tj,
+          deducted_pts,deducted_tj,
+          unpaid_pts,unpaid_tj,created_by
+        )
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        RETURNING *
+      `,[
+        telegramId,tournamentId,reason,
+        amountPts,amountTj,
+        deductedPts,deductedTj,
+        unpaidPts,unpaidTj,
+        req.tgUser.id
+      ]);
+
+      const p = penalty.rows[0];
+
+      const payload = {
+        penalty_id:Number(p.id),
+        tournament_id:String(tournamentId),
+        tournament_name:tournament.rows[0].name,
+        reason,
+        amount_pts:amountPts,
+        amount_tj:amountTj,
+        deducted_pts:deductedPts,
+        deducted_tj:deductedTj,
+        unpaid_pts:unpaidPts,
+        unpaid_tj:unpaidTj
+      };
+
+      await c.query(`
+        INSERT INTO pokereza_notifications
+          (telegram_id,penalty_id,type,payload)
+        VALUES($1,$2,'penalty.created',$3::jsonb)
+      `,[telegramId,p.id,JSON.stringify(payload)]);
+
+      await writeAudit(
+        c,req.tgUser.id,'penalty.created',
+        'penalty',p.id,telegramId,{
+          ...payload,
+          balance_before:{rating_pts:ptsBefore,balance_tj:tjBefore},
+          balance_after:{
+            rating_pts:ptsBefore-deductedPts,
+            balance_tj:tjBefore-deductedTj
+          }
+        }
+      );
+
+      await c.query('COMMIT');
+
+      res.status(201).json({
+        ok:true,
+        penalty:{
+          ...p,
+          amount_pts:amountPts,
+          amount_tj:amountTj,
+          deducted_pts:deductedPts,
+          deducted_tj:deductedTj,
+          unpaid_pts:unpaidPts,
+          unpaid_tj:unpaidTj
+        }
+      });
+
+    } catch(e) {
+      await c.query('ROLLBACK');
+      res.status(400).json({ok:false,error:e.message});
+    } finally {
+      c.release();
+    }
+  }
+);
+
+// Ручное погашение остатка штрафа организатором.
+// Для PTS основное погашение будет происходить через сохранение результата.
+app.post('/api/admin/penalties/:id/settle',
+  telegramAuth, requireAppAdmin, async (req,res) => {
+
+    const id = String(req.params.id);
+    const currency = String(req.body?.currency || '');
+    const amount = Number(req.body?.amount);
+
+    if (!['PTS','TJ'].includes(currency) ||
+        !Number.isSafeInteger(amount) || amount <= 0) {
+      return res.status(400).json({
+        ok:false,error:'Укажи валюту и положительную целую сумму.'
+      });
+    }
+
+    const c = await pgPool.connect();
+
+    try {
+      await c.query('BEGIN');
+
+      const penalty = await c.query(`
+        SELECT * FROM pokereza_penalties
+        WHERE id=$1 AND status='active'
+        FOR UPDATE
+      `,[id]);
+
+      if (!penalty.rowCount) throw new Error('Активный штраф не найден.');
+
+      const p = penalty.rows[0];
+      const field = currency === 'PTS' ? 'unpaid_pts' : 'unpaid_tj';
+      const balanceField = currency === 'PTS' ? 'rating_pts' : 'balance_tj';
+
+      const unpaid = Number(p[field]);
+
+      if (unpaid <= 0) throw new Error('У этого штрафа нет остатка по выбранной валюте.');
+
+      const user = await c.query(`
+        SELECT ${balanceField} AS balance
+        FROM pokereza_users
+        WHERE telegram_id=$1
+        FOR UPDATE
+      `,[p.telegram_id]);
+
+      const balance = Number(user.rows[0].balance);
+      const actual = Math.min(amount,unpaid,balance);
+
+      if (actual <= 0) throw new Error('На балансе игрока недостаточно средств.');
+
+      await c.query(`
+        UPDATE pokereza_users
+        SET ${balanceField}=${balanceField}-$1,updated_at=NOW()
+        WHERE telegram_id=$2
+      `,[actual,p.telegram_id]);
+
+      await c.query(`
+        UPDATE pokereza_penalties
+        SET ${field}=${field}-$1,
+            deducted_${currency.toLowerCase()}=deducted_${currency.toLowerCase()}+$1,
+            status=CASE
+              WHEN unpaid_pts - CASE WHEN $2='PTS' THEN $1 ELSE 0 END = 0
+               AND unpaid_tj - CASE WHEN $2='TJ' THEN $1 ELSE 0 END = 0
+              THEN 'closed' ELSE 'active' END,
+            updated_at=NOW()
+        WHERE id=$3
+      `,[actual,currency,id]);
+
+      await c.query(`
+        INSERT INTO pokereza_penalty_settlements
+          (penalty_id,currency,amount,created_by)
+        VALUES($1,$2,$3,$4)
+      `,[id,currency,actual,req.tgUser.id]);
+
+      await writeAudit(c,req.tgUser.id,'penalty.settled',
+        'penalty',id,p.telegram_id,{
+          currency,amount:actual,
+          tournament_id:p.tournament_id
+        });
+
+      await c.query('COMMIT');
+
+      res.json({ok:true,settled:actual});
+
+    } catch(e) {
+      await c.query('ROLLBACK');
+      res.status(400).json({ok:false,error:e.message});
+    } finally {
+      c.release();
+    }
+  }
+);
+
+// Уведомления игрока.
+app.get('/api/my-notifications', telegramAuth, async (req,res) => {
+  const q = await pgPool.query(`
+    SELECT id,type,payload,is_read,created_at
+    FROM pokereza_notifications
+    WHERE telegram_id=$1
+    ORDER BY created_at DESC,id DESC
+  `,[String(req.tgUser.id)]);
+
+  res.json({ok:true,notifications:q.rows});
+});
+
+// Отметить одно уведомление прочитанным.
+app.post('/api/my-notifications/:id/read', telegramAuth, async (req,res) => {
+  const q = await pgPool.query(`
+    UPDATE pokereza_notifications
+    SET is_read=TRUE,read_at=NOW()
+    WHERE id=$1 AND telegram_id=$2
+    RETURNING id
+  `,[req.params.id,String(req.tgUser.id)]);
+
+  if (!q.rowCount)
+    return res.status(404).json({ok:false,error:'Уведомление не найдено.'});
+
+  res.json({ok:true});
 });
 app.get('/api/achievements', telegramAuth, async (req,res) => { const q=await pgPool.query('SELECT id,name,reward_tj FROM pokereza_achievements WHERE active=TRUE ORDER BY id');res.json({ok:true,achievements:q.rows}); });
 app.post('/api/achievements', telegramAuth, requireAppAdmin, async (req,res) => { const {name,reward}=req.body||{};if(!String(name||'').trim())return res.status(400).json({ok:false,error:'Укажи название достижения.'});const q=await pgPool.query('INSERT INTO pokereza_achievements(name,reward_tj) VALUES($1,$2) RETURNING id,name,reward_tj',[name,Math.max(0,Number(reward)||0)]);res.status(201).json({ok:true,achievement:q.rows[0]}); });
