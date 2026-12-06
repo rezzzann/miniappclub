@@ -1337,6 +1337,11 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <label class="sub" for="resultPlayer">Игрок</label>
 <select id="resultPlayer" class="adm-input"><option value="">Сначала выбери турнир</option></select>
 <div class="sub" id="selectedPlayerProfile" style="margin-top:7px;margin-bottom:10px">Выбранный участник будет связан с его личным профилем.</div>
+ <div id="resultPenaltyBox" class="panel" style="display:none;margin:10px 0">
+  <div class="sub">Непогашенные штрафы PTS</div>
+  <div id="resultPenaltyList"></div>
+  <div class="sub" id="resultPenaltyMessage" style="margin-top:8px"></div>
+</div>
 <div class="admin-grid">
 <div><label class="sub" for="resultPlace">Занятое место</label><input id="resultPlace" class="adm-input" type="number" min="1" max="10" value="1"></div>
 <div><label class="sub" for="resultField">Уникальных участников</label><input id="resultField" class="adm-input" type="number" readonly></div>
@@ -1505,6 +1510,58 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </section>
 
 </main>
+ <div class="finish-modal" id="penaltyModal" hidden>
+  <div class="finish-modal-card">
+    <div class="finish-modal-title">НАЗНАЧЕНИЕ ШТРАФА</div>
+
+    <div class="finish-modal-name" id="penaltyPlayerName">Игрок</div>
+    <div class="sub" id="penaltyPlayerId"></div>
+
+    <label class="sub" for="penaltyTournament" style="display:block;margin-top:16px">
+      Турнир
+    </label>
+    <select class="adm-input" id="penaltyTournament">
+      <option value="">Выбери турнир</option>
+    </select>
+
+    <label class="sub" for="penaltyReason" style="display:block;margin-top:12px">
+      Основание
+    </label>
+    <select class="adm-input" id="penaltyReason">
+      <option value="">Выбери основание</option>
+      <option value="Нарушение правил турнира">Нарушение правил турнира</option>
+      <option value="Неспортивное поведение">Неспортивное поведение</option>
+      <option value="Иные нарушения">Иные нарушения</option>
+    </select>
+
+    <div style="margin-top:16px">
+      <label class="sub">
+        <input type="checkbox" id="penaltyUsePts">
+        Штраф PTS
+      </label>
+      <input class="adm-input" id="penaltyAmountPts" type="number"
+        min="1" step="1" placeholder="Сумма PTS" disabled>
+    </div>
+
+    <div style="margin-top:12px">
+      <label class="sub">
+        <input type="checkbox" id="penaltyUseTj">
+        Штраф TJ
+      </label>
+      <input class="adm-input" id="penaltyAmountTj" type="number"
+        min="1" step="1" placeholder="Сумма TJ" disabled>
+    </div>
+
+    <div class="sub" id="penaltyMessage" style="margin-top:12px"></div>
+
+    <div class="finish-modal-buttons" style="margin-top:16px">
+      <button type="button" class="finish-modal-cancel"
+        onclick="closePenaltyModal()">ОТМЕНА</button>
+      <button type="button" class="finish-modal-confirm"
+        id="penaltyConfirmButton" onclick="submitPenalty()">НАЗНАЧИТЬ ШТРАФ</button>
+    </div>
+  </div>
+</div>
  <div class="finish-modal" id="finishTournamentModal" hidden>
   <div class="finish-modal-card">
     <div class="finish-modal-title">ЗАВЕРШЕНИЕ ТУРНИРА</div>
@@ -2217,16 +2274,126 @@ async function applyResultTournamentSelection() {
     console.error('Ошибка загрузки участников турнира:', e);
   }
 }
+let calculatedGrossPts = 0;
+let selectedResultPenalty = null;
 
-function calculateResult(){
- const tournamentId=document.getElementById('resultTournament').value;
- const t=tournaments.find(x=>String(x.id)===tournamentId);
- const place=Number(document.getElementById('resultPlace').value),field=Number(t?.players)||0;
- const base=(place<=10&&place>=1&&place<=field)?(baseByPlace[place]||0):0;
- const fk=getFieldCoefficient(field),tk=Number(t?.tourK)||1;
- document.getElementById('resultFieldK').value=fk.toFixed(2);
- document.getElementById('basePts').textContent=base+' PTS';
- document.getElementById('finalPts').textContent=Math.round(base*fk*tk)+' PTS';
+async function loadResultPlayerPenalties() {
+  const playerId = document.getElementById('resultPlayer').value;
+  const host = document.getElementById('resultPenaltyBox');
+  const list = document.getElementById('resultPenaltyList');
+  const message = document.getElementById('resultPenaltyMessage');
+
+  selectedResultPenalty = null;
+  calculatedGrossPts = 0;
+
+  document.getElementById('finalPts').textContent = '—';
+
+  if (!playerId) {
+    host.style.display = 'none';
+    return;
+  }
+
+  host.style.display = 'block';
+  list.textContent = 'Загрузка штрафов…';
+  message.textContent = '';
+
+  try {
+    const data = await apiRequest(
+      '/api/admin/players/' + encodeURIComponent(playerId) + '/penalties'
+    );
+
+    const penalties = (data.penalties || [])
+      .filter(p => p.status === 'active' && Number(p.unpaid_pts) > 0);
+
+    list.innerHTML = '';
+
+    if (!penalties.length) {
+      host.style.display = 'none';
+      return;
+    }
+
+    penalties.forEach(p => {
+      const row = document.createElement('div');
+      row.className = 'result-line';
+      row.style.flexWrap = 'wrap';
+
+      const info = document.createElement('span');
+      info.textContent =
+        p.tournament_name + ' · ' + p.reason +
+        ' · Остаток ' + Number(p.unpaid_pts) + ' PTS';
+
+      const apply = document.createElement('button');
+      apply.type = 'button';
+      apply.className = 'action';
+      apply.textContent = 'СПИСАТЬ ШТРАФ';
+
+      apply.onclick = () => {
+        if (!calculatedGrossPts) {
+          message.textContent = 'Сначала рассчитай PTS за результат.';
+          return;
+        }
+
+        const deduction = Math.min(
+          calculatedGrossPts,
+          Number(p.unpaid_pts)
+        );
+
+        selectedResultPenalty = {
+          id:Number(p.id),
+          deduction
+        };
+
+        document.getElementById('finalPts').textContent =
+          (calculatedGrossPts - deduction) + ' PTS';
+
+        message.textContent =
+          'Будет погашено ' + deduction +
+          ' PTS. Остаток штрафа после операции: ' +
+          (Number(p.unpaid_pts) - deduction) + ' PTS.';
+
+        list.querySelectorAll('button').forEach(button => {
+          button.disabled = true;
+        });
+
+        apply.disabled = false;
+        apply.textContent = 'ШТРАФ ВЫБРАН';
+      };
+
+      row.append(info,apply);
+      list.append(row);
+    });
+
+  } catch(e) {
+    list.textContent = 'Не удалось загрузить штрафы: ' + e.message;
+  }
+}
+function calculateResult() {
+  const tournamentId = document.getElementById('resultTournament').value;
+  const t = tournaments.find(x => String(x.id) === tournamentId);
+
+  const place = Number(document.getElementById('resultPlace').value);
+  const field = Number(t?.players) || 0;
+
+  const base = (place >= 1 && place <= field)
+    ? (baseByPlace[place] || 0)
+    : 0;
+
+  const fk = getFieldCoefficient(field);
+  const tk = Number(t?.tourK) || 1;
+
+  document.getElementById('resultFieldK').value = fk.toFixed(2);
+  document.getElementById('basePts').textContent = base + ' PTS';
+
+  calculatedGrossPts = Math.round(base * fk * tk);
+  selectedResultPenalty = null;
+
+  document.getElementById('finalPts').textContent =
+    calculatedGrossPts + ' PTS';
+
+  document.getElementById('resultPenaltyMessage').textContent = '';
+document.getElementById('resultPlayer')
+  .addEventListener('change',loadResultPlayerPenalties);
+  loadResultPlayerPenalties();
 }
 async function saveResultToProfile(){
  const player=document.getElementById('resultPlayer'),pts=document.getElementById('finalPts').textContent;
@@ -2240,7 +2407,8 @@ async function saveResultToProfile(){
  if(!Number.isInteger(place)||place<1||place>fieldSize){msg.textContent='Укажи корректное занятое место.';return;}
  const playerLabel=player.selectedOptions[0]?.textContent||player.value;
  if(!window.confirm('Записать результат игрока '+playerLabel+' в турнир «'+tournament.name+'»? Будет начислено '+pts+'. Если результат уже существует, он будет заменён с перерасчётом рейтинга.'))return;
- try{const data=await apiRequest('/api/results',{method:'POST',body:JSON.stringify({tournamentId:tournament.id,telegramId:player.value,place,fieldSize,tourK})});msg.textContent='Результат сохранён на сервере. Начислено '+data.points_awarded+' PTS.';await loadSharedData();await loadAdminConsole();}
+ try{const data = await apiRequest('/api/results',{   method:'POST',   body:JSON.stringify({     tournamentId:tournament.id,     telegramId:player.value,     place,     fieldSize,     tourK,     penaltyId:selectedResultPenalty?.id || null,     penaltyDeductionPts:selectedResultPenalty?.deduction || 0   }) });msg.textContent='Результат сохранён на сервере. Начислено '+data.points_awarded+' PTS.';selectedResultPenalty = null;
+calculatedGrossPts = 0;await loadSharedData();await loadAdminConsole();}
  catch(e){msg.textContent='Ошибка: '+e.message;alert('Не удалось сохранить результат: '+e.message);}
 }
 function updateSelectedPlayerProfile(){const s=document.getElementById('resultPlayer'),o=s.options[s.selectedIndex];document.getElementById('selectedPlayerProfile').textContent=o&&o.value?'Выбран профиль: '+o.dataset.profile+' · PTS и TJ будут начислены этому участнику.':'Выбери участника турнира.';}
@@ -2689,7 +2857,130 @@ function renderMyResults(results) {
     host.append(card);
   });
 }
+let penaltyTargetTelegramId = null;
 
+function openPenaltyModal(telegramId,nickname) {
+  penaltyTargetTelegramId = String(telegramId);
+
+  document.getElementById('penaltyPlayerName').textContent = nickname;
+  document.getElementById('penaltyPlayerId').textContent =
+    'Telegram ID: ' + telegramId;
+
+  const tournament = document.getElementById('penaltyTournament');
+  tournament.innerHTML = '<option value="">Выбери турнир</option>';
+
+  tournaments.forEach(t => {
+    const option = document.createElement('option');
+    option.value = String(t.id);
+    option.textContent = t.name;
+    tournament.append(option);
+  });
+
+  document.getElementById('penaltyReason').value = '';
+  document.getElementById('penaltyUsePts').checked = false;
+  document.getElementById('penaltyUseTj').checked = false;
+
+  document.getElementById('penaltyAmountPts').value = '';
+  document.getElementById('penaltyAmountTj').value = '';
+
+  document.getElementById('penaltyAmountPts').disabled = true;
+  document.getElementById('penaltyAmountTj').disabled = true;
+
+  document.getElementById('penaltyMessage').textContent = '';
+  document.getElementById('penaltyModal').hidden = false;
+}
+
+function closePenaltyModal() {
+  document.getElementById('penaltyModal').hidden = true;
+  penaltyTargetTelegramId = null;
+}
+
+document.getElementById('penaltyUsePts').addEventListener('change',e => {
+  document.getElementById('penaltyAmountPts').disabled = !e.target.checked;
+});
+
+document.getElementById('penaltyUseTj').addEventListener('change',e => {
+  document.getElementById('penaltyAmountTj').disabled = !e.target.checked;
+});
+
+async function submitPenalty() {
+  if (!penaltyTargetTelegramId) return;
+
+  const tournamentId = document.getElementById('penaltyTournament').value;
+  const reason = document.getElementById('penaltyReason').value;
+  const usePts = document.getElementById('penaltyUsePts').checked;
+  const useTj = document.getElementById('penaltyUseTj').checked;
+
+  const amountPts = usePts
+    ? Number(document.getElementById('penaltyAmountPts').value)
+    : 0;
+
+  const amountTj = useTj
+    ? Number(document.getElementById('penaltyAmountTj').value)
+    : 0;
+
+  const message = document.getElementById('penaltyMessage');
+  const button = document.getElementById('penaltyConfirmButton');
+
+  if (!tournamentId) {
+    message.textContent = 'Выбери турнир.';
+    return;
+  }
+
+  if (!reason) {
+    message.textContent = 'Выбери основание штрафа.';
+    return;
+  }
+
+  if (!usePts && !useTj) {
+    message.textContent = 'Выбери PTS, TJ или обе валюты.';
+    return;
+  }
+
+  if (
+    (usePts && (!Number.isSafeInteger(amountPts) || amountPts <= 0)) ||
+    (useTj && (!Number.isSafeInteger(amountTj) || amountTj <= 0))
+  ) {
+    message.textContent = 'Укажи положительные целые суммы штрафа.';
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = 'НАЗНАЧЕНИЕ…';
+
+  try {
+    const data = await apiRequest('/api/admin/penalties',{
+      method:'POST',
+      body:JSON.stringify({
+        telegramId:penaltyTargetTelegramId,
+        tournamentId,
+        reason,
+        amountPts,
+        amountTj
+      })
+    });
+
+    const p = data.penalty;
+
+    message.textContent =
+      'Штраф назначен. Списано: ' +
+      p.deducted_pts + ' PTS и ' +
+      p.deducted_tj + ' TJ. Остаток: ' +
+      p.unpaid_pts + ' PTS и ' +
+      p.unpaid_tj + ' TJ.';
+
+    await loadSharedData();
+    await loadAdminConsole();
+
+    setTimeout(closePenaltyModal,1200);
+
+  } catch(e) {
+    message.textContent = 'Ошибка: ' + e.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'НАЗНАЧИТЬ ШТРАФ';
+  }
+}
 async function loadAdminConsole(){
  if(currentPokerezaUser?.role!=='admin')return;
  try{
@@ -2729,8 +3020,11 @@ if (playersHost) {
     remove.textContent = 'УДАЛИТЬ ИГРОКА';
     remove.style.background = '#351b1b';
     remove.onclick = () => deleteAdminPlayer(p.telegram_id, name.textContent);
-
-    row.append(name, stats, details, remove);
+    const penalty = document.createElement('button');
+    penalty.className = 'action';
+    penalty.textContent = 'НАЗНАЧИТЬ ШТРАФ';
+    penalty.onclick = () => openPenaltyModal(p.telegram_id, p.nickname || 'Игрок');
+        row.append(name, stats, details, penalty, remove);
     playersHost.append(row);
   });
 }
