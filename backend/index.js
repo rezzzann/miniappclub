@@ -531,7 +531,7 @@ app.delete('/api/tournaments/:id/registration', telegramAuth, async (req,res) =>
 
 // Только фактически записанные участники доступны для ввода результатов.
 app.get('/api/admin/tournaments/:id/participants', telegramAuth, requireAppAdmin, async (req,res) => {
- const q=await pgPool.query(`SELECT u.telegram_id,u.first_name,u.last_name,u.username,,u.nickname,u.rating_pts,
+ const q=await pgPool.query(`SELECT u.telegram_id,u.first_name,u.last_name,u.username,u.nickname,u.rating_pts,
       r.registered_at
     FROM pokereza_tournament_registrations r
     JOIN pokereza_users u ON u.telegram_id=r.telegram_id
