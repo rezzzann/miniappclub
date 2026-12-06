@@ -3046,7 +3046,17 @@ if (playersHost) {
   if(logHost){
    logHost.innerHTML='';
    if(!lData.entries.length)logHost.textContent='Операций пока нет.';
-   const rollbackableActions=new Set([   'registration.created',   'registration.admin_created',   'tournament.created',   'result.created',   'result.updated',   'result.deleted',   'player.stats.updated',   'tj.awarded' ]);
+   const rollbackableActions=new Set([
+  'registration.created',
+  'registration.admin_created',
+  'tournament.created',
+  'result.created',
+  'result.updated',
+  'result.deleted',
+  'player.stats.updated',
+  'tj.awarded',
+  'penalty.created'
+]);
    lData.entries.forEach(e=>{
     const row=document.createElement('div');row.className='audit-entry';
     const dt=new Date(e.created_at),time=Number.isNaN(dt.getTime())?'Время не указано':dt.toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
@@ -3054,6 +3064,8 @@ const actor=e.actor_nickname||e.actor_telegram_id||'Организатор';
 const target=e.target_nickname||e.target_telegram_id||'Игрок';
     const d=e.details||{};
     const actionNames={
+     'penalty.created':'Назначен штраф',
+'penalty.settled':'Погашена часть штрафа',
      'registration.created':'Игрок записался на турнир',
      'registration.admin_created':'Организатор записал игрока на турнир',
      'registration.cancelled':'Игрок отменил запись на турнир',
@@ -3072,6 +3084,35 @@ const target=e.target_nickname||e.target_telegram_id||'Игрок';
     const linkedTournament=tournaments.find(t=>String(t.id)===String(tournamentId));
     const tournamentName=d.tournament_name||d.tournamentName||d.name||linkedTournament?.name;
     if(tournamentName)facts.push('Турнир: '+tournamentName);
+    if(e.action==='penalty.created'){
+  if(d.reason) facts.push('Основание: '+d.reason);
+
+  if(d.amount_pts!==undefined || d.amount_tj!==undefined){
+    facts.push(
+      'Назначено: '+
+      Number(d.amount_pts||0)+' PTS · '+
+      Number(d.amount_tj||0)+' TJ'
+    );
+  }
+
+  facts.push(
+    'Списано: '+
+    Number(d.deducted_pts||0)+' PTS · '+
+    Number(d.deducted_tj||0)+' TJ'
+  );
+
+  facts.push(
+    'Непогашенный остаток: '+
+    Number(d.unpaid_pts||0)+' PTS · '+
+    Number(d.unpaid_tj||0)+' TJ'
+  );
+}
+
+if(e.action==='penalty.settled'){
+  facts.push(
+    'Погашено: '+Number(d.amount||0)+' '+(d.currency||'')
+  );
+}
     const tj=d.reward_tj??d.rewardTj??d.amount_tj??d.balance_delta_tj;
     if(tj!==undefined)facts.push('Начислено: +'+tj+' TJ');
     if(Array.isArray(d.achievement_names)&&d.achievement_names.length)facts.push('За достижения: '+d.achievement_names.join(', '));
@@ -3205,11 +3246,12 @@ async function showAdminPlayer(id) {
           const status = document.createElement('div');
           status.className = 'sub';
           status.style.marginTop = '6px';
-          status.textContent =
-            penalty.status === 'closed'
-              ? 'Статус: закрыт'
-              : 'Статус: активен';
-
+         status.textContent =
+  penalty.status === 'cancelled'
+    ? 'Статус: отменён'
+    : penalty.status === 'closed'
+      ? 'Статус: закрыт'
+      : 'Статус: активен';
           card.append(
             title,
             tournament,
