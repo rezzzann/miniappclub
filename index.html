@@ -1364,8 +1364,25 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     <select id="awardTournament" class="adm-input"><option value="">Сначала выбери турнир</option></select>
     <div class="sub" style="margin:12px 0 8px">Выбери достижения для начисления жетонов:</div>
     <div id="adminAchievementChoices"></div>
-    <div class="result-line"><span>Итого к начислению</span><strong id="tokenTotal">0 TJ</strong></div>
-    <button class="action" id="awardTokensButton" type="button" onclick="awardTokens()">ПОДТВЕРДИТЬ НАЧИСЛЕНИЕ TJ</button>
+   <div class="result-line">
+  <span>Итого к начислению</span>
+  <strong id="tokenTotal">0 TJ</strong>
+</div>
+
+<div id="awardPenaltyBox" class="panel" style="display:none;margin:10px 0">
+  <div class="sub">Непогашенные штрафы TJ</div>
+  <div id="awardPenaltyList"></div>
+  <div class="sub" id="awardPenaltyMessage" style="margin-top:8px"></div>
+</div>
+
+<div class="result-line">
+  <span>К начислению после штрафа</span>
+  <strong id="tokenNetTotal">0 TJ</strong>
+</div>
+
+<button class="action" id="awardTokensButton" type="button" onclick="awardTokens()">
+  ПОДТВЕРДИТЬ НАЧИСЛЕНИЕ TJ
+</button>
     <div class="sub" id="tokenMsg" style="margin-top:9px">Выбери игрока, турнир и достижения. Начисление будет записано на сервер.</div>
   </div>
   <div class="section-head"><h2>Каталог достижений</h2><span>НАСТРОЙКА НАГРАД</span></div>
@@ -2425,9 +2442,130 @@ function renderAchievementControls(){const host=document.getElementById('adminAc
 function renderAchievementManager(){const host=document.getElementById('manageAchievementsList');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const row=document.createElement('div');row.className='achievement-manage';row.style.flexWrap='wrap';const name=document.createElement('input');name.className='adm-input';name.style.flex='1 1 145px';name.style.margin='3px 0';name.value=a.name;name.setAttribute('aria-label','Название достижения');const reward=document.createElement('input');reward.className='adm-input';reward.style.width='82px';reward.style.margin='3px 0';reward.type='number';reward.min='0';reward.value=a.reward;reward.setAttribute('aria-label','Награда TJ');const save=document.createElement('button');save.textContent='СОХРАНИТЬ';save.onclick=()=>{const v=name.value.trim();if(!v){alert('Название достижения не может быть пустым.');return;}apiRequest('/api/achievements/'+a.id,{method:'PUT',body:JSON.stringify({name:v,reward:Math.max(0,Number(reward.value)||0)})}).then(loadSharedData).catch(e=>alert(e.message));};const del=document.createElement('button');del.textContent='УДАЛИТЬ';del.onclick=()=>{if(!confirm('Удалить достижение из каталога?'))return;apiRequest('/api/achievements/'+a.id,{method:'DELETE'}).then(loadSharedData).catch(e=>alert(e.message));};row.append(name,reward,save,del);host.append(row);});}
 async function addAchievement(){const name=document.getElementById('newAchievementName').value.trim(),reward=Math.max(0,Number(document.getElementById('newAchievementReward').value)||0);if(!name){alert('Укажи название достижения.');return;}try{await apiRequest('/api/achievements',{method:'POST',body:JSON.stringify({name,reward})});document.getElementById('newAchievementName').value='';await loadSharedData();}catch(e){alert('Не удалось добавить достижение: '+e.message);}}
 function renderPublicAchievements(){const host=document.getElementById('publicAchievements');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const row=document.createElement('div');row.className='result-line';const name=document.createElement('span');name.textContent=a.name;const reward=document.createElement('strong');reward.textContent='+'+a.reward+' TJ';row.append(name,reward);host.append(row);});}
-function updateTokenTotal(){
- const total=[...document.querySelectorAll('#adminAchievementChoices input:checked')].reduce((sum,x)=>sum+Number(x.value||0),0);
- const el=document.getElementById('tokenTotal');if(el)el.textContent=total+' TJ';
+let awardPlayerPenalties = [];
+let selectedAwardPenalty = null;
+
+function getSelectedTokenTotal() {
+  return [...document.querySelectorAll(
+    '#adminAchievementChoices input:checked'
+  )].reduce((sum, x) => sum + Number(x.value || 0), 0);
+}
+
+function updateTokenTotal() {
+  const total = getSelectedTokenTotal();
+
+  const el = document.getElementById('tokenTotal');
+  if (el) el.textContent = total + ' TJ';
+
+  // При изменении состава наград прежний расчёт штрафа сбрасывается.
+  selectedAwardPenalty = null;
+
+  const net = document.getElementById('tokenNetTotal');
+  if (net) net.textContent = total + ' TJ';
+
+  const message = document.getElementById('awardPenaltyMessage');
+  if (message) message.textContent = '';
+
+  renderAwardPlayerPenalties();
+}
+
+async function loadAwardPlayerPenalties() {
+  const playerId = document.getElementById('awardPlayer')?.value;
+  const host = document.getElementById('awardPenaltyBox');
+  const list = document.getElementById('awardPenaltyList');
+  const message = document.getElementById('awardPenaltyMessage');
+
+  selectedAwardPenalty = null;
+  awardPlayerPenalties = [];
+
+  document.getElementById('tokenNetTotal').textContent =
+    getSelectedTokenTotal() + ' TJ';
+
+  if (!playerId) {
+    host.style.display = 'none';
+    return;
+  }
+
+  host.style.display = 'block';
+  list.textContent = 'Загрузка штрафов…';
+  message.textContent = '';
+
+  try {
+    const data = await apiRequest(
+      '/api/admin/players/' +
+      encodeURIComponent(playerId) +
+      '/penalties'
+    );
+
+    awardPlayerPenalties = (data.penalties || []).filter(p =>
+      p.status === 'active' && Number(p.unpaid_tj) > 0
+    );
+
+    renderAwardPlayerPenalties();
+
+  } catch (e) {
+    list.textContent = 'Не удалось загрузить штрафы: ' + e.message;
+  }
+}
+
+function renderAwardPlayerPenalties() {
+  const host = document.getElementById('awardPenaltyBox');
+  const list = document.getElementById('awardPenaltyList');
+
+  if (!host || !list) return;
+
+  if (!awardPlayerPenalties.length) {
+    host.style.display = 'none';
+    return;
+  }
+
+  host.style.display = 'block';
+  list.innerHTML = '';
+
+  const total = getSelectedTokenTotal();
+
+  awardPlayerPenalties.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'result-line';
+    row.style.flexWrap = 'wrap';
+
+    const info = document.createElement('span');
+    info.textContent =
+      p.tournament_name + ' · ' + p.reason +
+      ' · Остаток ' + Number(p.unpaid_tj) + ' TJ';
+
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'action';
+
+    const deduction = Math.min(total, Number(p.unpaid_tj));
+
+    apply.textContent = selectedAwardPenalty?.id === Number(p.id)
+      ? 'ШТРАФ ВЫБРАН'
+      : 'СПИСАТЬ ШТРАФ';
+
+    apply.disabled = total <= 0 || deduction <= 0;
+
+    apply.addEventListener('click', () => {
+      selectedAwardPenalty = {
+        id: Number(p.id),
+        deduction
+      };
+
+      document.getElementById('tokenNetTotal').textContent =
+        (total - deduction) + ' TJ';
+
+      document.getElementById('awardPenaltyMessage').textContent =
+        'Будет погашено ' + deduction +
+        ' TJ. Остаток штрафа после операции: ' +
+        (Number(p.unpaid_tj) - deduction) + ' TJ.';
+
+      renderAwardPlayerPenalties();
+    });
+
+    row.append(info, apply);
+    list.append(row);
+  });
 }
 function populateAwardPlayerOptions(players){
  const select=document.getElementById('awardPlayer');if(!select)return;
@@ -2565,32 +2703,99 @@ async function loadAwardPlayers(){
  const tournament=document.getElementById('awardTournament');
  if(tournament){const old=tournament.value;tournament.innerHTML='<option value="">Без привязки к турниру</option>';tournaments.forEach(t=>{const o=document.createElement('option');o.value=String(t.id);o.textContent=t.name+(t.published?' · опубликован':' · черновик');tournament.append(o);});if(old&&tournaments.some(t=>String(t.id)===old))tournament.value=old;}
 }
-async function awardTokens(){
- const player=document.getElementById('awardPlayer'),boxes=[...document.querySelectorAll('#adminAchievementChoices input:checked')],msg=document.getElementById('tokenMsg'),btn=document.getElementById('awardTokensButton');
- if(!player?.value){msg.textContent='Сначала выбери игрока.';return;}
- const tournamentSelect=document.getElementById('awardTournament');
- if(!tournamentSelect?.value){msg.textContent='Сначала выбери турнир, за который начисляются TJ.';return;}
- if(!boxes.length){msg.textContent='Выбери хотя бы одно достижение.';return;}
- const total=boxes.reduce((sum,x)=>sum+Number(x.value),0),playerLabel=player.selectedOptions[0]?.textContent||player.value;
- const tournamentId=tournamentSelect.value,tournamentLabel=tournamentSelect.selectedOptions[0]?.textContent||'выбранный турнир',achievementIds=boxes.map(x=>Number(x.dataset.id));
- if(!window.confirm('Начислить '+total+' TJ игроку '+playerLabel+' за турнир «'+tournamentLabel+'»? Начисление будет сохранено на сервере и появится в профиле игрока.'))return;
- btn.disabled=true;btn.textContent='ОТПРАВКА НА СЕРВЕР…';msg.textContent='Сохраняем начисление…';
- try{
-   const data=await apiRequest('/api/achievements/award',{method:'POST',body:JSON.stringify({telegramId:player.value,achievementIds,tournamentId})});
-   await loadSharedData();await loadAwardPlayers();
-   const balance=Number(data.balance_tj);
-   msg.textContent='Сервер подтвердил начисление: +'+Number(data.reward_tj||0)+' TJ. Новый баланс: '+(Number.isFinite(balance)?balance+' TJ':'обновлён')+'.';
-   document.querySelectorAll('#adminAchievementChoices input:checked').forEach(x=>x.checked=false);updateTokenTotal();
- }catch(e){msg.textContent='Ошибка сервера: '+e.message;console.error('TJ award failed:',e);}
- finally{btn.disabled=false;btn.textContent='ПОДТВЕРДИТЬ НАЧИСЛЕНИЕ TJ';}
+async function awardTokens() {
+  const player = document.getElementById('awardPlayer');
+  const boxes = [
+    ...document.querySelectorAll('#adminAchievementChoices input:checked')
+  ];
+  const msg = document.getElementById('tokenMsg');
+  const btn = document.getElementById('awardTokensButton');
+
+  if (!player?.value) {
+    msg.textContent = 'Сначала выбери игрока.';
+    return;
+  }
+
+  const tournamentSelect = document.getElementById('awardTournament');
+
+  if (!tournamentSelect?.value) {
+    msg.textContent = 'Сначала выбери турнир, за который начисляются TJ.';
+    return;
+  }
+
+  if (!boxes.length) {
+    msg.textContent = 'Выбери хотя бы одно достижение.';
+    return;
+  }
+
+  const total = boxes.reduce((sum, x) => sum + Number(x.value), 0);
+  const deduction = selectedAwardPenalty?.deduction || 0;
+
+  const playerLabel =
+    player.selectedOptions[0]?.textContent || player.value;
+
+  const tournamentId = tournamentSelect.value;
+
+  const tournamentLabel =
+    tournamentSelect.selectedOptions[0]?.textContent || 'выбранный турнир';
+
+  const achievementIds = boxes.map(x => Number(x.dataset.id));
+
+  const netTotal = total - deduction;
+
+  const confirmText =
+    'Начислить TJ игроку ' + playerLabel +
+    ' за турнир «' + tournamentLabel + '»?\n\n' +
+    'Начислено по достижениям: ' + total + ' TJ\n' +
+    'Погашение штрафа: ' + deduction + ' TJ\n' +
+    'Итоговое начисление: ' + netTotal + ' TJ';
+
+  if (!window.confirm(confirmText)) return;
+
+  btn.disabled = true;
+  btn.textContent = 'ОТПРАВКА НА СЕРВЕР…';
+  msg.textContent = 'Сохраняем начисление…';
+
+  try {
+    const data = await apiRequest('/api/achievements/award', {
+      method: 'POST',
+      body: JSON.stringify({
+        telegramId: player.value,
+        achievementIds,
+        tournamentId,
+        penaltyId: selectedAwardPenalty?.id || null,
+        penaltyDeductionTj: deduction
+      })
+    });
+
+    selectedAwardPenalty = null;
+
+    document.querySelectorAll(
+      '#adminAchievementChoices input:checked'
+    ).forEach(x => x.checked = false);
+
+    updateTokenTotal();
+
+    await loadSharedData();
+    await loadAwardPlayers();
+    await loadAwardPlayerPenalties();
+
+    msg.textContent =
+      'Сервер подтвердил начисление: +' +
+      Number(data.reward_tj || 0) +
+      ' TJ. Погашено штрафа: ' +
+      Number(data.penalty_deducted_tj || 0) +
+      ' TJ. Новый баланс: ' +
+      Number(data.balance_tj) + ' TJ.';
+
+  } catch (e) {
+    msg.textContent = 'Ошибка сервера: ' + e.message;
+    console.error('TJ award failed:', e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'ПОДТВЕРДИТЬ НАЧИСЛЕНИЕ TJ';
+  }
 }
-
-document.getElementById('admStartTime').addEventListener('change',updateStartTime);
-document.getElementById('resultTournament')?.addEventListener('change',applyResultTournamentSelection);
-document.getElementById('admAddonEnabled').addEventListener('change',()=>{document.getElementById('addonSettingsFields').style.display=document.getElementById('admAddonEnabled').value==='yes'?'block':'none';});document.getElementById('resultPlayer').addEventListener('change',updateSelectedPlayerProfile);
- document.getElementById('resultPlayer')
-  .addEventListener('change',loadResultPlayerPenalties);
-
 
 function populateResultPlayers(players) {
   const select = document.getElementById('resultPlayer');
