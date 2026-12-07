@@ -1330,10 +1330,34 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div class="panel" id="homeLeaderboardList">   <div class="sub">Загрузка рейтинга…</div> </div>
 </section>
 <section class="view" id="rating"><div class="eyebrow">Общий рейтинг игроков</div><div class="welcome">Общий <span style="color:var(--gold2)">рейтинг</span></div><div class="sub">Единый рейтинг участников клуба.</div><div class="panel" id="leaderboardList" style="margin-top:20px"><div class="sub">Загрузка рейтинга…</div></div></section>
-<section class="view" id="events"><div class="eyebrow">Турниры POKEREZA</div><div class="welcome">Турниры <span style="color:var(--gold2)">POKEREZA</span></div>
+<section class="view" id="events">
 
-<div id="finishedTournamentHistory"></div>
-<div id="myResultsList"></div></section>
+  <div class="eyebrow">Турниры POKEREZA</div>
+
+  <div class="welcome">
+    Турниры <span style="color:var(--gold2)">POKEREZA</span>
+  </div>
+
+  <div class="tournament-switch">
+    <button
+      type="button"
+      class="active"
+      id="myTournamentsTab"
+      onclick="switchTournamentTab('my')"
+    >Мои</button>
+
+    <button
+      type="button"
+      id="allTournamentsTab"
+      onclick="switchTournamentTab('all')"
+    >Все</button>
+  </div>
+
+  <div id="myTournamentsContent"></div>
+
+  <div id="allTournamentsContent" hidden></div>
+
+</section>
 <section class="view" id="profile">
 <div class="eyebrow">Профиль игрока</div>
 <div class="welcome">Профиль <span style="color:var(--gold2)">игрока</span></div>
