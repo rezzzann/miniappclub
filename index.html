@@ -2543,10 +2543,34 @@ meta.append(dateRow,participantsRow,secondaryRow);
   status.textContent='Регистрация открыта до начала турнира.';
  }
 
- document.getElementById('tournamentDetailsDescription').textContent=
-  t.description||'Описание турнира не добавлено.';
+  document.getElementById('tournamentDetailsDescription').textContent =
+  t.description || 'Описание турнира не добавлено.';
 
- document.getElementById('tournamentDetailsModal').hidden=false;
+ const registered = Array.isArray(t.registeredNicknames)
+  ? t.registeredNicknames
+  : [];
+
+ const waitlist = Array.isArray(t.waitlistNicknames)
+  ? t.waitlistNicknames
+  : [];
+
+ const playersBlock = document.getElementById('tournamentDetailsPlayers');
+ const waitlistColumn = document.getElementById('tournamentDetailsWaitlistColumn');
+
+ renderTournamentPlayerList(
+  document.getElementById('tournamentDetailsRegistered'),
+  registered
+ );
+
+ renderTournamentPlayerList(
+  document.getElementById('tournamentDetailsWaitlist'),
+  waitlist
+ );
+
+ waitlistColumn.hidden = waitlist.length === 0;
+ playersBlock.hidden = registered.length === 0 && waitlist.length === 0;
+
+ document.getElementById('tournamentDetailsModal').hidden = false;
 }
 
 function closeTournamentDetails(){
