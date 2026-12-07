@@ -2451,16 +2451,6 @@ if (!deletedSettlement.rowCount) {
 });
 
 app.use('/api', (req,res)=>res.status(404).json({ok:false,error:'API endpoint not found.'}));
-
-// Главное постоянное меню Telegram.
-// Регистрация и демо-игра временно скрыты; их код сохранён.
-const MAIN_MENU = Markup.keyboard([
-  [Markup.button.webApp('📘 Обучение игре', TRAINING_URL)],
-  ['ℹ️ О Pokereza']
-])
-  .resize()
-  .persistent();
-
 function shuffle(array) {
   for (let i = array.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
