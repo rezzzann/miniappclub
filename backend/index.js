@@ -654,6 +654,24 @@ app.get('/api/tournaments', telegramAuth, async (req,res) => {
       COUNT(r.id) FILTER (WHERE r.status='waitlist')::int AS waitlist_count,
       mine.status AS my_registration_status,
       mine.queue_position AS my_queue_position
+            COALESCE((
+        SELECT json_agg(
+          COALESCE(NULLIF(BTRIM(u.nickname), ''), 'Игрок')
+          ORDER BY rr.registered_at ASC, rr.id ASC
+        )
+        FROM pokereza_tournament_registrations rr
+        JOIN pokereza_users u ON u.telegram_id=rr.telegram_id
+        WHERE rr.tournament_id=t.id AND rr.status='registered'
+      ), '[]'::json) AS registered_nicknames,
+      COALESCE((
+        SELECT json_agg(
+          COALESCE(NULLIF(BTRIM(u.nickname), ''), 'Игрок')
+          ORDER BY rr.queue_position ASC, rr.registered_at ASC, rr.id ASC
+        )
+        FROM pokereza_tournament_registrations rr
+        JOIN pokereza_users u ON u.telegram_id=rr.telegram_id
+        WHERE rr.tournament_id=t.id AND rr.status='waitlist'
+      ), '[]'::json) AS waitlist_nicknames
     FROM pokereza_tournaments t
     LEFT JOIN pokereza_tournament_registrations r ON r.tournament_id=t.id
     LEFT JOIN pokereza_tournament_registrations mine
