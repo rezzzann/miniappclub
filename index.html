@@ -3446,9 +3446,10 @@ document.addEventListener('keydown', e => {
 });
 function renderMyResults(results) {
   const host = document.getElementById('myResultsList');
-  if (!host) return;
 
-  host.innerHTML = '';
+  if (host) {
+    host.innerHTML = '';
+  }
 
   const wins = Number(currentPokerezaUser?.wins ?? results.filter(r => Number(r.place) === 1).length);
   const top3 = results.filter(r => Number(r.place) <= 3).length;
