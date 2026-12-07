@@ -378,6 +378,60 @@ window.addEventListener('load',()=>{
 .keyboard-done.visible {
   display: block;
 }
+ .description-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100001;
+  height: var(--description-viewport-height, 100dvh);
+  background: #090a0b;
+  padding: max(16px, env(safe-area-inset-top)) 14px 14px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.description-modal.visible {
+  display: flex;
+}
+
+.description-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.description-modal-title {
+  color: var(--gold2);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.description-modal-done {
+  border: 0;
+  border-radius: 12px;
+  background: var(--gold);
+  color: #17120a;
+  padding: 12px 22px;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+#admDescEditor {
+  flex: 1;
+  width: 100%;
+  min-height: 100px;
+  resize: none;
+  border: 1px solid #d9ad5855;
+  border-radius: 12px;
+  background: #111315;
+  color: #f5f1e8;
+  padding: 15px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  outline: none;
+}
 :root{--bg:#090a0b;--panel:#111315;--panel2:#17191b;--gold:#d9ad58;--gold2:#f5d58b;--muted:#8d9094;--line:rgba(217,173,88,.19);--green:#1d6b4c}
 *{box-sizing:border-box}html,
 body {
