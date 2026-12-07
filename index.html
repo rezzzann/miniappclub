@@ -2181,6 +2181,32 @@ keyboardDone.className = 'keyboard-done';
 keyboardDone.textContent = 'ГОТОВО';
 document.body.appendChild(keyboardDone);
 
+ function openDescriptionEditor() {
+  const source = document.getElementById('admDesc');
+  const editor = document.getElementById('admDescEditor');
+  const modal = document.getElementById('descriptionModal');
+
+  editor.value = source.value;
+  modal.classList.add('visible');
+  keyboardDone.classList.remove('visible');
+
+  requestAnimationFrame(() => {
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  });
+}
+
+function closeDescriptionEditor() {
+  const source = document.getElementById('admDesc');
+  const editor = document.getElementById('admDescEditor');
+
+  source.value = editor.value;
+  editor.blur();
+  document.getElementById('descriptionModal').classList.remove('visible');
+  keyboardDone.classList.remove('visible');
+
+  applyTournament();
+}
 function hideMobileKeyboard() {
   if (document.activeElement &&
       document.activeElement.matches('input, textarea, select')) {
