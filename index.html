@@ -4354,5 +4354,215 @@ renderTournamentSections();
 }
 
  </script>
+ <script>
+/* ===== ВОПРОСЫ И ОТВЕТЫ ===== */
+
+const pokerezaFaq = [
+  {
+    id: 'tj',
+    q: 'Что такое TJ?',
+    a: 'TJ (Tournament Jetons) — внутренние турнирные жетоны клуба. Они хранятся на балансе профиля и используются для оплаты отдельных турнирных опций.'
+  },
+  {
+    id: 'tj-spend',
+    q: 'На что можно потратить турнирные жетоны (TJ)?',
+    a: 'Жетоны TJ можно потратить на <strong>Re-entry</strong> и <strong>Add-on</strong> во время турнира, если эти опции предусмотрены его условиями.'
+  },
+  {
+    id: 'nickname',
+    q: 'Как изменить никнейм?',
+    a: 'Изменить никнейм можно в профиле. Первая установка никнейма бесплатна, последующая смена стоит <strong>1000 TJ</strong>.'
+  },
+  {
+    id: 'devices',
+    q: 'Можно ли участвовать с одного аккаунта на разных устройствах?',
+    a: 'Да. Профиль привязан к Telegram ID. Чтобы открыть свой аккаунт на другом устройстве, войди в тот же Telegram-аккаунт.'
+  },
+  {
+    id: 'history',
+    q: 'Где посмотреть историю результатов?',
+    a: 'История выступлений и результаты турниров доступны в профиле игрока в разделе личной статистики.'
+  },
+  {
+    id: 'achievements',
+    q: 'Что такое достижения?',
+    a: 'Достижения — награды за выполнение определённых условий и активность в турнирах. За некоторые достижения начисляются жетоны TJ. Условия и награды зависят от настроек достижения.'
+  },
+  {
+    id: 'achievement-get',
+    q: 'Как получить достижение?',
+    a: 'Выполни условие достижения. После его подтверждения организатором оно появится в твоём профиле. Если у достижения предусмотрена награда, начисление TJ будет указано в его карточке.'
+  },
+  {
+    id: 'rating-calc',
+    q: 'Как начисляются очки рейтинга?',
+    a: 'Количество очков зависит от занятого места, количества участников и коэффициента турнира. Формула начисления: <strong>PTS = округление(B × Kt × Kf)</strong>, где B — базовые очки за место, Kt — коэффициент турнира, Kf — коэффициент поля.'
+  },
+  {
+    id: 'rating-time',
+    q: 'Когда начисляются очки?',
+    a: 'Очки начисляются после того, как организатор внесёт результаты завершённого турнира в систему.'
+  },
+  {
+    id: 'rating-loss',
+    q: 'Можно ли потерять рейтинговые очки?',
+    a: 'Обычное участие в турнирах не уменьшает рейтинг. Однако при применении предусмотренного системой штрафа организатором количество очков может быть скорректировано.'
+  },
+  {
+    id: 'tournament-coeff',
+    q: 'Что такое коэффициент турнира?',
+    a: 'Коэффициент турнира (Kt) — множитель, который задаётся организатором для конкретного турнира. Он влияет на количество рейтинговых очков, начисляемых за результат.'
+  },
+  {
+    id: 'field-coeff',
+    q: 'Что такое коэффициент поля?',
+    a: 'Коэффициент поля (Kf) зависит от количества участников турнира. В системе используются следующие значения:',
+    list: [
+      '4–5 игроков — 1,00',
+      '6 игроков — 1,20',
+      '7 игроков — 1,35',
+      '8 игроков — 1,50',
+      '9 игроков — 1,75',
+      '10 игроков — 2,00'
+    ]
+  },
+  {
+    id: 'registration',
+    q: 'Как записаться на турнир?',
+    a: 'Открой вкладку «Турниры», выбери подходящий опубликованный турнир и воспользуйся кнопкой записи. После успешной регистрации информация о твоём участии отобразится в списке турнира.'
+  },
+  {
+    id: 'waitlist',
+    q: 'Что такое лист ожидания?',
+    a: 'Если все места на турнире заняты, можно записаться в лист ожидания. Участники в нём располагаются по очереди. Когда основное место освобождается, первый игрок из очереди автоматически переводится в список зарегистрированных.'
+  },
+  {
+    id: 'cancel-registration',
+    q: 'Можно ли отказаться от участия после регистрации?',
+    a: 'Да, отменить запись можно до начала турнира. Если ты занимал основное место, освободившееся место автоматически передаётся первому участнику из листа ожидания.'
+  },
+  {
+    id: 'reentry-addon',
+    q: 'Что такое Re-entry и Add-on?',
+    a: '<strong>Re-entry</strong> — повторная регистрация в турнире после вылета, если она разрешена условиями турнира. <strong>Add-on</strong> — возможность докупить дополнительные фишки в установленный организатором момент. Доступность, стоимость и условия этих опций определяются отдельно для каждого турнира.'
+  },
+  {
+    id: 'formats',
+    q: 'Чем отличаются Regular, Turbo, Deep Stack, Short Stack и Bounty?',
+    a: '<strong>Regular</strong> — стандартная структура турнира.<br><strong>Turbo</strong> — ускоренный рост блайндов и более быстрый темп игры.<br><strong>Deep Stack</strong> — увеличенный стартовый стек, больше пространства для игры.<br><strong>Short Stack</strong> — уменьшенный стартовый стек, более динамичная игра.<br><strong>Bounty</strong> — формат с наградой за выбивание соперников. Конкретные параметры турнира указываются в его условиях.'
+  }
+];
+
+function renderPokerezaFaq(targetId, questions, title) {
+  const target = document.getElementById(targetId);
+  if (!target) return;
+
+  target.innerHTML = `
+    <section class="faq-section">
+      <div class="faq-heading">
+        <h2>${title}</h2>
+        <span>СПРАВКА</span>
+      </div>
+      <div class="faq-list">
+        ${questions.map(item => `
+          <div class="faq-item">
+            <button
+              class="faq-question"
+              type="button"
+              aria-expanded="false"
+            >${item.q}</button>
+            <div class="faq-answer">
+              ${item.a}
+              ${item.list ? `
+                <ul>${item.list.map(line => `<li>${line}</li>`).join('')}</ul>
+              ` : ''}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+
+  const items = target.querySelectorAll('.faq-item');
+
+  items.forEach(item => {
+    const button = item.querySelector('.faq-question');
+
+    button.addEventListener('click', () => {
+      const wasOpen = item.classList.contains('open');
+
+      items.forEach(other => {
+        other.classList.remove('open');
+        other.querySelector('.faq-question').setAttribute('aria-expanded', 'false');
+      });
+
+      if (!wasOpen) {
+        item.classList.add('open');
+        button.setAttribute('aria-expanded', 'true');
+      }
+    });
+  });
+}
+
+function initPokerezaFaq() {
+  renderPokerezaFaq(
+    'faq-rating',
+    pokerezaFaq.filter(item =>
+      ['rating-calc', 'rating-time', 'rating-loss'].includes(item.id)
+    ),
+    'Вопросы о рейтинге'
+  );
+
+  renderPokerezaFaq(
+    'faq-events',
+    pokerezaFaq.filter(item =>
+      [
+        'tournament-coeff',
+        'field-coeff',
+        'registration',
+        'waitlist',
+        'cancel-registration',
+        'reentry-addon',
+        'formats'
+      ].includes(item.id)
+    ),
+    'Вопросы о турнирах'
+  );
+
+  renderPokerezaFaq(
+    'faq-achievements',
+    pokerezaFaq.filter(item =>
+      ['achievements', 'achievement-get'].includes(item.id)
+    ),
+    'Вопросы о достижениях'
+  );
+
+  renderPokerezaFaq(
+    'faq-full',
+    pokerezaFaq,
+    'Вопросы и ответы'
+  );
+}
+
+function openFullFaq() {
+  goView('profile');
+
+  const faq = document.getElementById('faq-full');
+  if (faq) {
+    setTimeout(() => {
+      faq.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }, 100);
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initPokerezaFaq);
+} else {
+  initPokerezaFaq();
+}
+</script>
 </body>
 </html>
