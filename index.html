@@ -3492,10 +3492,12 @@ if (last) {
   }
 }
 
-  if (!results.length) {
-    host.innerHTML = '<div class="panel empty"><div class="empty-icon">♠</div><div><strong>Результатов пока нет</strong><p>Здесь появятся твои завершённые турниры.</p></div></div>';
-    return;
-  }
+  if (!host) return;
+
+if (!results.length) {
+  host.innerHTML = '<div class="panel empty"><div class="empty-icon">♠</div><div><strong>Результатов пока нет</strong><p>Здесь появятся твои завершённые турниры.</p></div></div>';
+  return;
+}
 
   results.forEach(r => {
     const card = document.createElement('div');
