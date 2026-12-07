@@ -2214,7 +2214,7 @@ function openTournament(id){
  document.getElementById('admName').value=selectedTournament.name;
  document.getElementById('admStartTime').value=localDateTimeValue(new Date(selectedTournament.startTime));
  document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admAddonEnabled').value=selectedTournament.addonEnabled?'yes':'no';document.getElementById('admAddonCost').value=selectedTournament.addonCost||0;document.getElementById('admAddonChips').value=selectedTournament.addonChips||0;document.getElementById('admAddonLevel').value=selectedTournament.addonLevel||4;document.getElementById('admAddonWindow').value=selectedTournament.addonWindow||5;
- document.getElementById('admTourK').value=selectedTournament.tourK.toFixed(2);document.getElementById('admPlayers').value=selectedTournament.players;
+ document.getElementById('admTourK').value=String(Number(selectedTournament.tourK)||1);document.getElementById('admPlayers').value=selectedTournament.players;
  document.getElementById('admDesc').value=selectedTournament.description;document.getElementById('liveReMax').value=selectedTournament.reMax;document.getElementById('liveReCost').value=selectedTournament.reCost;
  document.getElementById('liveReMsg').textContent='Текущие условия: '+reentryLabel(selectedTournament.reMax)+' · '+selectedTournament.reCost+' TJ';
  syncFieldCoefficient();applyTournament();document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
