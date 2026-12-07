@@ -2539,6 +2539,7 @@ function refreshTournamentStatus(){
  upcoming.forEach(t=>upHost.append(makePublicEventCard(t)));
  const t=selectedTournament,status=document.getElementById('adminTournamentStatus');if(status){const active=!!t&&t.published&&!t.finished&&now>=t.startTime;status.textContent=!t?'—':t.finished?'Завершён':!t.published?'Черновик · не опубликован':active?'Идёт':'Опубликован · ожидает начала';status.style.color=active?'#8ce0ae':'var(--gold2)';document.getElementById('adminTournamentStartLabel').textContent=t?formatLocalDate(new Date(t.startTime)):'—';document.getElementById('adminTournamentElapsed').textContent=active?formatDuration(now-t.startTime):'—';document.getElementById('finishTournamentBtn').disabled=!active;}
  renderPublicAchievements();
+renderTournamentSections();
 }
  function updateTournamentClocks(){
  const now = Date.now();
