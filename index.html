@@ -2218,6 +2218,10 @@ function hideMobileKeyboard() {
 
 document.addEventListener('focusin', (e) => {
   if (e.target.matches('input, textarea, select')) {
+    if (e.target.id === 'admDescEditor') {
+      keyboardDone.classList.remove('visible');
+      return;
+    }
     keyboardDone.classList.add('visible');
   }
 });
