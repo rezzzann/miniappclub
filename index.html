@@ -2562,7 +2562,18 @@ function refreshTournamentStatus(){
   document.getElementById('homeLiveElapsed').textContent =
    formatDuration(now - live.startTime);
  }
+document.querySelectorAll('.section-live-elapsed').forEach(el => {
+  const card = el.closest('.event-card');
+  const id = card?.dataset.tournamentId;
 
+  const tournament = tournaments.find(
+    t => String(t.id) === String(id)
+  );
+
+  if(tournament){
+    el.textContent = formatDuration(now - tournament.startTime);
+  }
+});
  // Локальное обновление времени в панели организатора.
  const t = selectedTournament;
  if(t){
