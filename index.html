@@ -1499,6 +1499,66 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   color: var(--gold2);
   font-size: 20px;
 }
+ .tournament-details-players {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 15px;
+  border-top: 1px solid #d9ad5840;
+  text-align: left;
+}
+
+.tournament-details-players[hidden],
+.tournament-details-player-column[hidden] {
+  display: none !important;
+}
+
+.tournament-details-player-column {
+  min-width: 0;
+}
+
+.tournament-details-player-heading {
+  margin-bottom: 10px;
+  color: var(--gold2);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .8px;
+}
+
+.tournament-details-player {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 0;
+  border-bottom: 1px solid #ffffff10;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.tournament-details-player-number {
+  flex: none;
+  color: var(--gold2);
+  font-weight: 700;
+}
+
+.tournament-details-player-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #eee8dc;
+}
+
+.tournament-details-players-empty {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media(max-width:390px) {
+  .tournament-details-players {
+    gap: 9px;
+  }
+}
 </style>
 </head>
 <body>
