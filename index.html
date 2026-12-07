@@ -1920,7 +1920,26 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </button>
 <button class="action" onclick="saveTournament()">СОХРАНИТЬ ИЗМЕНЕНИЯ</button>
 <p class="muted-note" id="admSaveMsg">Изменения отобразятся в предпросмотре.</p>
-<div class="event-card" style="margin-top:12px"><div class="eyebrow">Предпросмотр карточки турнира</div><div class="event-title" id="previewName">POKEREZA FRIDAY #01</div><div class="sub" id="previewDate">Укажите дату и время</div><div class="event-meta" id="previewMeta"><span id="previewK">Коэффициент турнира: ×1,00</span><span id="previewFieldK">Коэффициент поля: ×1,20</span></div><div class="sub" id="previewDesc">Турнирный формат. Вход бесплатный. Реэнтри оплачивается жетонами TJ.</div></div>
+<div class="event-card preview-card" id="previewCard"
+     style="margin-top:12px"
+     onclick="togglePreviewCard()">
+
+  <div class="eyebrow">Предпросмотр карточки турнира · НАЖМИТЕ ДЛЯ ПОДРОБНОСТЕЙ</div>
+
+  <div class="event-title" id="previewName">POKEREZA FRIDAY #01</div>
+
+  <div class="sub" id="previewDate">Укажите дату и время</div>
+
+  <div class="event-meta" id="previewMeta">
+    <span id="previewK">Коэффициент турнира: ×1,00</span>
+    <span id="previewFieldK">Коэффициент поля: ×1,20</span>
+  </div>
+
+  <div class="sub preview-details" id="previewDesc">
+    Турнирный формат. Вход бесплатный. Реэнтри оплачивается жетонами TJ.
+  </div>
+
+</div>
 </div>
 
 </div>
