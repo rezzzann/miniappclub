@@ -1375,7 +1375,53 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 .faq-link span:last-child {
   font-size: 17px;
 }
+.training-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 11px 14px;
+  border: 1px solid rgba(217,173,88,.28);
+  border-radius: 14px;
+  background: linear-gradient(110deg, #252016, #141514);
+  color: #f5f1e8;
+  text-decoration: none;
+  box-shadow: inset 0 1px #ffffff08;
+}
 
+.training-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid rgba(217,173,88,.4);
+  border-radius: 10px;
+  color: var(--gold2);
+  font-size: 19px;
+}
+
+.training-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.training-info strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.training-info small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.training-arrow {
+  color: var(--gold2);
+  font-size: 20px;
+}
 </style>
 </head>
 <body>
@@ -1467,7 +1513,14 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <header><div class="brand"><div class="brandmark">♠</div><div class="brandname">POKEREZA<span>TOURNAMENT</span></div></div><div class="status">● ТУРНИРНЫЙ КЛУБ</div></header>
 <main>
 <section class="view active" id="home">
-<div class="sub home-tagline">Единая система результатов живых турниров POKEREZA.</div>
+<a class="training-card" href="https://rezzzann.github.io/-/" target="_blank" rel="noopener">
+  <span class="training-icon">♠</span>
+  <span class="training-info">
+    <strong>Обучение игре</strong>
+    <small>Изучи правила и основы покера</small>
+  </span>
+  <span class="training-arrow">→</span>
+</a>
 <div class="hero home-account"><div class="home-profile-row"><div class="avatar" id="homeAvatar"><div class="robot"></div></div><div class="home-profile-info"><div class="home-nickname" id="homeNickname">Гость</div><div class="account-values"><div><div class="points-label">Текущий рейтинг</div><div class="points" id="homeRating">— <small>PTS</small></div></div><div class="token-balance"><span>Баланс жетонов</span><strong id="homeTokens">— TJ</strong></div></div></div></div></div>
 <div id="homeCurrentTournament" class="event-card live-event" style="display:none">
 <div class="eyebrow"><span class="live-dot"></span> Текущий турнир</div>
