@@ -2696,19 +2696,6 @@ bot.command('join', async ctx => {
 
 // Mini App Club и обучение открываются кнопками Web App.
 
-// Информация о проекте
-bot.hears('ℹ️ О Pokereza', async ctx => {
-  return ctx.reply(
-    '♠️ POKEREZA\n\n' +
-    'Покерный проект с турнирами, автоматической рассадкой ' +
-    'и обучением игре.\n\n' +
-    '📘 Обучение доступно в Telegram Mini App.\n' +
-    '🚀 Мы развиваем новое приложение Mini App Club. ' +
-    'Открыть его можно через кнопку «ЗАПИСЬ» в главном меню.',
-    MAIN_MENU
-  );
-});
-
 // Первоначальное создание мест
 bot.command('initseats', async ctx => {
   if (!isAdmin(ctx)) {
