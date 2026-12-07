@@ -2344,7 +2344,66 @@ function makeFinishedTournamentCard(t, place = null){
 
   return card;
 }
+function makeLiveTournamentCard(t){
+  const card = document.createElement('div');
+  card.className = 'event-card live-event';
+  card.dataset.tournamentId = String(t.id);
 
+  const label = document.createElement('div');
+  label.className = 'eyebrow';
+  label.innerHTML = '<span class="live-dot"></span> Текущий турнир';
+
+  const title = document.createElement('div');
+  title.className = 'event-title';
+  title.textContent = t.name;
+
+  const start = document.createElement('div');
+  start.className = 'sub';
+  start.textContent = 'Начало: ' + formatLocalDate(new Date(t.startTime));
+
+  const duration = document.createElement('div');
+  duration.className = 'live-duration';
+
+  const durationLabel = document.createElement('span');
+  durationLabel.textContent = 'Турнир идёт';
+
+  const elapsed = document.createElement('strong');
+  elapsed.className = 'section-live-elapsed';
+  elapsed.textContent = formatDuration(Date.now() - t.startTime);
+
+  duration.append(durationLabel, elapsed);
+
+  const meta = document.createElement('div');
+  meta.className = 'event-meta';
+
+  if(Number(t.reMax) !== 0){
+    const reentry = document.createElement('span');
+    reentry.textContent = 'Реэнтри: ' + t.reCost + ' TJ · ' + reentryLabel(t.reMax);
+    meta.append(reentry);
+  }
+
+  if(t.addonEnabled){
+    const addon = document.createElement('span');
+    addon.textContent = 'Аддон: ' + t.addonChips + ' фишек · ' + t.addonCost + ' TJ';
+    meta.append(addon);
+  }
+
+  const participants = document.createElement('span');
+  participants.textContent = 'Участников: ' + t.players;
+  meta.append(participants);
+
+  const description = document.createElement('div');
+  description.className = 'sub';
+  description.textContent = t.description || 'Турнир проходит прямо сейчас.';
+
+  card.append(label, title, start, duration, meta, description);
+
+  card.addEventListener('click', () => {
+    openTournamentDetails(t.id);
+  });
+
+  return card;
+}
 function renderTournamentSections(){
   const myHost = document.getElementById('myTournamentsContent');
   const allHost = document.getElementById('allTournamentsContent');
