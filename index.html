@@ -811,6 +811,49 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 }
 
 .result-line{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #ffffff10;font-size:11px}
+ .home-last-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.home-last-result-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.home-last-result-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.home-last-result-place {
+  flex-shrink: 0;
+  color: var(--gold2);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.home-last-result-pts {
+  flex-shrink: 0;
+  color: var(--gold2);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: right;
+}
 .result-line:last-child{border:0}
 
 
