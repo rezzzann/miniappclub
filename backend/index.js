@@ -653,7 +653,7 @@ app.get('/api/tournaments', telegramAuth, async (req,res) => {
       COUNT(r.id) FILTER (WHERE r.status='registered')::int AS registered_count,
       COUNT(r.id) FILTER (WHERE r.status='waitlist')::int AS waitlist_count,
       mine.status AS my_registration_status,
-      mine.queue_position AS my_queue_position
+      mine.queue_position AS my_queue_position,
             COALESCE((
         SELECT json_agg(
           COALESCE(NULLIF(BTRIM(u.nickname), ''), 'Игрок')
