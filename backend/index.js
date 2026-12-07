@@ -2523,16 +2523,14 @@ bot.start(async ctx => {
     }
 
     return ctx.replyWithPhoto(WELCOME_PHOTO, {
-      caption: message,
-      ...MAIN_MENU
+      caption: message
     });
   } catch (e) {
     console.error('/start:', e);
 
     return ctx.reply(
       '♠️ Добро пожаловать в Pokereza Poker!\n\n' +
-      'Выбирай нужный раздел.',
-      MAIN_MENU
+      'Выбирай нужный раздел.'
     );
   }
 });
@@ -2558,15 +2556,13 @@ async function registerParticipant(ctx) {
 
     if (existing) {
       return ctx.reply(
-        `Ты уже записан!\n\nТвоё место: ${existing.seat} из ${TOTAL_SEATS}.`,
-        MAIN_MENU
+        `Ты уже записан!\n\nТвоё место: ${existing.seat} из ${TOTAL_SEATS}.`
       );
     }
 
     if (!(await isDrawEnabled())) {
       return ctx.reply(
-        'Регистрация пока закрыта.\nДождись объявления организатора.',
-        MAIN_MENU
+        'Регистрация пока закрыта.\nДождись объявления организатора.'
       );
     }
 
@@ -2574,8 +2570,7 @@ async function registerParticipant(ctx) {
 
     if (!allSlots.length) {
       return ctx.reply(
-        'Места ещё не настроены. Обратись к организатору.',
-        MAIN_MENU
+        'Места ещё не настроены. Обратись к организатору.'
       );
     }
 
@@ -2601,8 +2596,7 @@ async function registerParticipant(ctx) {
 
     if (seat === null) {
       return ctx.reply(
-        'Все 8 мест уже заняты.',
-        MAIN_MENU
+        'Все 8 мест уже заняты.'
       );
     }
 
@@ -2625,8 +2619,7 @@ async function registerParticipant(ctx) {
 
         if (saved) {
           return ctx.reply(
-            `Ты уже записан! Твоё место: ${saved.seat}.`,
-            MAIN_MENU
+            `Ты уже записан! Твоё место: ${saved.seat}.`
           );
         }
       }
@@ -2638,16 +2631,14 @@ async function registerParticipant(ctx) {
       await ctx.replyWithPhoto(SEAT_PHOTOS[seat], {
         caption:
           `✅ Ты записан на турнир!\n\n` +
-          `Твоё место: ${seat} из ${TOTAL_SEATS}.`,
-        ...MAIN_MENU
+          `Твоё место: ${seat} из ${TOTAL_SEATS}.`
       });
     } catch (e) {
       console.error('Отправка фото:', e);
 
       await ctx.reply(
         `✅ Ты записан на турнир!\n\n` +
-        `Твоё место: ${seat} из ${TOTAL_SEATS}.`,
-        MAIN_MENU
+        `Твоё место: ${seat} из ${TOTAL_SEATS}.`
       );
     }
 
@@ -2678,8 +2669,7 @@ async function registerParticipant(ctx) {
     console.error('Регистрация участника:', e);
 
     return ctx.reply(
-      'Не удалось выполнить регистрацию. Попробуй позже.',
-      MAIN_MENU
+      'Не удалось выполнить регистрацию. Попробуй позже.'
     );
   }
 }
@@ -2898,8 +2888,7 @@ bot.command('help', async ctx => {
     '/initseats — первоначальное создание мест\n' +
     '/clearplaces — очистить рассадку\n\n' +
     'Дополнительно:\n' +
-    'Отправь фотографию боту — он вернёт FILE_ID.',
-    MAIN_MENU
+    'Отправь фотографию боту — он вернёт FILE_ID.'
   );
 });
 
