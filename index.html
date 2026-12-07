@@ -2235,7 +2235,18 @@ document.addEventListener('focusout', (e) => {
     }, 100);
   }
 });
+if (window.visualViewport) {
+  const updateDescriptionViewport = () => {
+    document.documentElement.style.setProperty(
+      '--description-viewport-height',
+      window.visualViewport.height + 'px'
+    );
+  };
 
+  window.visualViewport.addEventListener('resize', updateDescriptionViewport);
+  window.visualViewport.addEventListener('scroll', updateDescriptionViewport);
+  updateDescriptionViewport();
+}
 keyboardDone.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   hideMobileKeyboard();
