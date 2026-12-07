@@ -4123,13 +4123,29 @@ async function renderPenaltyNotifications(notifications) {
 }
 
 async function loadSharedData() {
+
 const [tData, aData, lData, rData, meData] = await Promise.all([
   apiRequest('/api/tournaments'),
   apiRequest('/api/achievements'),
   apiRequest('/api/leaderboard'),
-  apiRequest('/api/my-results'),
+  apiRequest('/api/my-results').catch(error => {
+    console.error('[MY-RESULTS ERROR]', error);
+    return {
+      ok: false,
+      results: [],
+      diagnosticError: error.message || String(error)
+    };
+  }),
   apiRequest('/api/me')
 ]);
+
+console.log('[MY-RESULTS DIAGNOSTIC]', {
+  ok: rData.ok,
+  count: rData.results?.length,
+  results: rData.results,
+  error: rData.diagnosticError || null
+});
+
   showTelegramProfile(meData.user);
   if (!meData.user.nickname) {
     showNicknameModal(meData.user);
@@ -4179,9 +4195,27 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     const rp = document.getElementById('resultPlayer');
     if(rp) { rp.innerHTML = '<option value="">Сначала выбери турнир</option>'; rp.disabled = true; }
   }
-  myTournamentResults = rData.results || [];
+  
+myTournamentResults = rData.results || [];
+
+const diagnosticHost = document.getElementById('homeLastResult');
+
+if (diagnosticHost && rData.diagnosticError) {
+  diagnosticHost.textContent =
+    'Ошибка загрузки результатов: ' + rData.diagnosticError;
+} else if (diagnosticHost) {
+  diagnosticHost.dataset.diagnostic =
+    'Запрос успешен. Получено результатов: ' +
+    myTournamentResults.length;
+  console.log(
+    '[MY-RESULTS RECEIVED]',
+    myTournamentResults.length,
+    myTournamentResults
+  );
+}
 
 renderMyResults(myTournamentResults);
+
 renderTournamentSections();
  try {   const nData = await apiRequest('/api/my-notifications');   await renderPenaltyNotifications(nData.notifications || []); } catch (error) {   console.warn('Не удалось загрузить уведомления о штрафах:', error); }
 
