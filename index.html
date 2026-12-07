@@ -2213,6 +2213,232 @@ meta.append(primaryRow,secondaryRow);
 
  return card;
 }
+let activeTournamentTab = 'my';
+let myTournamentResults = [];
+
+function switchTournamentTab(tab){
+  activeTournamentTab = tab;
+
+  const myContent = document.getElementById('myTournamentsContent');
+  const allContent = document.getElementById('allTournamentsContent');
+
+  const myButton = document.getElementById('myTournamentsTab');
+  const allButton = document.getElementById('allTournamentsTab');
+
+  const isMy = tab === 'my';
+
+  myContent.hidden = !isMy;
+  allContent.hidden = isMy;
+
+  myButton.classList.toggle('active', isMy);
+  allButton.classList.toggle('active', !isMy);
+}
+
+function createTournamentGroup(host, title, items, emptyText, renderer){
+  const group = document.createElement('div');
+  group.className = 'tournament-group';
+
+  const heading = document.createElement('div');
+  heading.className = 'tournament-group-title';
+  heading.textContent = title;
+
+  group.append(heading);
+
+  if(!items.length){
+    const empty = document.createElement('div');
+    empty.className = 'panel empty';
+
+    const icon = document.createElement('div');
+    icon.className = 'empty-icon';
+    icon.textContent = '♠';
+
+    const content = document.createElement('div');
+    const strong = document.createElement('strong');
+    strong.textContent = 'Турниров нет';
+
+    const description = document.createElement('p');
+    description.textContent = emptyText;
+
+    content.append(strong, description);
+    empty.append(icon, content);
+    group.append(empty);
+  }else{
+    items.forEach(item => {
+      group.append(renderer(item));
+    });
+  }
+
+  host.append(group);
+}
+
+function makeFinishedTournamentCard(t, place = null){
+  const card = document.createElement('div');
+  card.className = 'event-card';
+  card.dataset.tournamentId = String(t.id);
+
+  const label = document.createElement('div');
+  label.className = 'eyebrow';
+  label.textContent = 'Прошедший турнир';
+
+  const title = document.createElement('div');
+  title.className = 'event-title';
+  title.textContent = t.name;
+
+  const date = document.createElement('div');
+  date.className = 'sub';
+  date.textContent = formatLocalDate(new Date(t.startTime));
+
+  const meta = document.createElement('div');
+  meta.className = 'event-meta';
+
+  const participants = document.createElement('span');
+  participants.className = 'event-meta-highlight';
+  participants.textContent =
+    Number(t.registeredCount || 0) + '/' + Number(t.players || 0);
+
+  const primary = document.createElement('div');
+  primary.className = 'event-meta-primary';
+  primary.append(participants);
+  meta.append(primary);
+
+  const secondary = document.createElement('div');
+  secondary.className = 'event-meta-secondary';
+
+  const items = [];
+
+  if(Number(t.reMax) !== 0){
+    items.push('Реэнтри: ' + t.reCost + ' TJ · ' + reentryLabel(t.reMax));
+  }
+
+  if(t.addonEnabled){
+    items.push('Аддон: ' + t.addonChips + ' фишек за ' + t.addonCost + ' TJ');
+  }
+
+  items.push(
+    'Коэффициент турнира: ×' + Number(t.tourK).toFixed(2),
+    'Коэффициент поля: ×' + getFieldCoefficient(t.players).toFixed(2)
+  );
+
+  items.forEach(value => {
+    const span = document.createElement('span');
+    span.textContent = value;
+    secondary.append(span);
+  });
+
+  meta.append(secondary);
+  card.append(label, title, date, meta);
+
+  if(place !== null && place !== undefined){
+    card.classList.add('has-place');
+
+    const placeBadge = document.createElement('div');
+    placeBadge.className = 'tournament-place';
+    placeBadge.textContent = '№' + place;
+
+    card.append(placeBadge);
+  }
+
+  card.addEventListener('click', () => {
+    openTournamentDetails(t.id);
+  });
+
+  return card;
+}
+
+function renderTournamentSections(){
+  const myHost = document.getElementById('myTournamentsContent');
+  const allHost = document.getElementById('allTournamentsContent');
+
+  if(!myHost || !allHost) return;
+
+  myHost.innerHTML = '';
+  allHost.innerHTML = '';
+
+  const now = Date.now();
+
+  const published = tournaments.filter(t => t.published);
+
+  const current = published.filter(t =>
+    !t.finished && now >= t.startTime
+  );
+
+  const upcoming = published.filter(t =>
+    !t.finished && now < t.startTime
+  ).sort((a,b) => a.startTime - b.startTime);
+
+  const finished = published.filter(t => t.finished)
+    .sort((a,b) => (b.finishedAt || b.startTime) - (a.finishedAt || a.startTime));
+
+  const resultsByTournament = new Map(
+    myTournamentResults.map(r => [
+      String(r.tournament_id),
+      Number(r.place)
+    ])
+  );
+
+  // Все турниры, в которых игрок зарегистрирован,
+  // находится в очереди или имеет сохранённый результат.
+  const myTournaments = published.filter(t =>
+    t.myRegistrationStatus === 'registered' ||
+    t.myRegistrationStatus === 'waitlist' ||
+    resultsByTournament.has(String(t.id))
+  );
+
+  const myCurrent = current.filter(t => myTournaments.includes(t));
+  const myUpcoming = upcoming.filter(t => myTournaments.includes(t));
+  const myFinished = finished.filter(t => myTournaments.includes(t));
+
+  createTournamentGroup(
+    myHost,
+    'Текущий турнир',
+    myCurrent,
+    'Ты сейчас не участвуешь в текущих турнирах.',
+    t => makeLiveTournamentCard(t)
+  );
+
+  createTournamentGroup(
+    myHost,
+    'Предстоящий турнир',
+    myUpcoming,
+    'Ты пока не записан на предстоящие турниры.',
+    t => makePublicEventCard(t)
+  );
+
+  createTournamentGroup(
+    myHost,
+    'Прошедшие турниры',
+    myFinished,
+    'У тебя пока нет завершённых турниров.',
+    t => makeFinishedTournamentCard(
+      t,
+      resultsByTournament.get(String(t.id))
+    )
+  );
+
+  createTournamentGroup(
+    allHost,
+    'Текущий турнир',
+    current,
+    'Сейчас активных турниров нет.',
+    t => makeLiveTournamentCard(t)
+  );
+
+  createTournamentGroup(
+    allHost,
+    'Предстоящий турнир',
+    upcoming,
+    'Предстоящих турниров пока нет.',
+    t => makePublicEventCard(t)
+  );
+
+  createTournamentGroup(
+    allHost,
+    'Прошедшие турниры',
+    finished,
+    'Завершённых турниров пока нет.',
+    t => makeFinishedTournamentCard(t)
+  );
+}
  function setTournamentRegistrationMessage(id,text){
  document.querySelectorAll('.event-card[data-tournament-id="'+String(id)+'"] .registration-message').forEach(el=>{el.textContent=text;});
 }
