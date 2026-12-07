@@ -4196,25 +4196,30 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     if(rp) { rp.innerHTML = '<option value="">Сначала выбери турнир</option>'; rp.disabled = true; }
   }
   
+
 myTournamentResults = rData.results || [];
+
+renderMyResults(myTournamentResults);
 
 const diagnosticHost = document.getElementById('homeLastResult');
 
-if (diagnosticHost && rData.diagnosticError) {
-  diagnosticHost.textContent =
-    'Ошибка загрузки результатов: ' + rData.diagnosticError;
-} else if (diagnosticHost) {
-  diagnosticHost.dataset.diagnostic =
-    'Запрос успешен. Получено результатов: ' +
-    myTournamentResults.length;
-  console.log(
-    '[MY-RESULTS RECEIVED]',
-    myTournamentResults.length,
-    myTournamentResults
-  );
+if (diagnosticHost) {
+  const diagnostic = document.createElement('div');
+  diagnostic.style.cssText =
+    'margin-top:10px;padding:10px;background:#332b18;' +
+    'color:#ffd76a;font-size:11px;white-space:normal;' +
+    'overflow-wrap:anywhere;border-radius:8px;';
+
+  diagnostic.textContent = rData.diagnosticError
+    ? 'ОШИБКА API: ' + rData.diagnosticError
+    : 'API my-results: успешно. Получено записей: ' +
+      myTournamentResults.length +
+      '. Данные: ' +
+      JSON.stringify(myTournamentResults);
+
+  diagnosticHost.append(diagnostic);
 }
 
-renderMyResults(myTournamentResults);
 
 renderTournamentSections();
  try {   const nData = await apiRequest('/api/my-notifications');   await renderPenaltyNotifications(nData.notifications || []); } catch (error) {   console.warn('Не удалось загрузить уведомления о штрафах:', error); }
