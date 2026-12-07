@@ -1256,6 +1256,126 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   color: #aaa;
   font-size: 12px;
 }
+ 
+/* ===== ВОПРОСЫ И ОТВЕТЫ ===== */
+
+.faq-section {
+  margin-top: 26px;
+}
+
+.faq-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 1px 12px;
+}
+
+.faq-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: .3px;
+}
+
+.faq-heading span {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.faq-item {
+  overflow: hidden;
+  border: 1px solid #ffffff12;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #161819, #101213);
+}
+
+.faq-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  color: #f5f1e8;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.faq-question::after {
+  content: '+';
+  flex: none;
+  color: var(--gold2);
+  font-size: 19px;
+  font-weight: 400;
+  transition: transform .2s;
+}
+
+.faq-item.open {
+  border-color: #d9ad5850;
+  background: linear-gradient(145deg, #1c1b17, #111415);
+}
+
+.faq-item.open .faq-question::after {
+  content: '−';
+}
+
+.faq-answer {
+  display: none;
+  padding: 0 14px 14px;
+  color: #b9b0a1;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.faq-item.open .faq-answer {
+  display: block;
+}
+
+.faq-answer strong {
+  color: var(--gold2);
+  font-weight: 650;
+}
+
+.faq-answer ul {
+  padding-left: 17px;
+  margin: 8px 0;
+}
+
+.faq-answer li {
+  margin: 5px 0;
+}
+
+.faq-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid #d9ad5850;
+  border-radius: 12px;
+  background: #d9ad580b;
+  color: var(--gold2);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.faq-link span:last-child {
+  font-size: 17px;
+}
+
 </style>
 </head>
 <body>
