@@ -408,6 +408,11 @@ window.addEventListener('load',()=>{
 }
 
 .description-modal-done {
+  position: fixed;
+  top: auto;
+  bottom: calc(100dvh - var(--description-viewport-height, 100dvh) + 10px);
+  right: 14px;
+  z-index: 100002;
   border: 0;
   border-radius: 12px;
   background: var(--gold);
@@ -415,6 +420,7 @@ window.addEventListener('load',()=>{
   padding: 12px 22px;
   font-weight: 800;
   font-size: 13px;
+  box-shadow: 0 4px 16px #0008;
 }
 
 #admDescEditor {
