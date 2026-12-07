@@ -3416,29 +3416,37 @@ function renderMyResults(results) {
 
   const last = document.getElementById('homeLastResult');
 
-  if (last) {
-    last.innerHTML = '';
+if (last) {
+  last.innerHTML = '';
 
-    if (results.length) {
-      const r = results[0];
+  if (results.length) {
+    const r = results[0];
 
-      const title = document.createElement('div');
-      title.className = 'eyebrow';
-      title.textContent = r.tournament_name;
+    const row = document.createElement('div');
+    row.className = 'home-last-result-row';
 
-      const place = document.createElement('div');
-      place.className = 'result-line';
-      place.innerHTML = `<span>Занятое место</span><strong>${r.place}-е из ${r.field_size}</strong>`;
+    const info = document.createElement('div');
+    info.className = 'home-last-result-info';
 
-      const pts = document.createElement('div');
-      pts.className = 'result-line';
-      pts.innerHTML = `<span>Начислено</span><strong>+${r.points_awarded} PTS</strong>`;
+    const title = document.createElement('span');
+    title.className = 'home-last-result-title';
+    title.textContent = r.tournament_name || 'Турнир';
 
-      last.append(title, place, pts);
-    } else {
-      last.innerHTML = '<div class="sub">Здесь появится твой первый результат.</div>';
-    }
+    const place = document.createElement('strong');
+    place.className = 'home-last-result-place';
+    place.textContent = `№${r.place}`;
+
+    const pts = document.createElement('strong');
+    pts.className = 'home-last-result-pts';
+    pts.textContent = `+${r.points_awarded} PTS`;
+
+    info.append(title, place);
+    row.append(info, pts);
+    last.append(row);
+  } else {
+    last.innerHTML = '<div class="sub">Здесь появится твой первый результат.</div>';
   }
+}
 
   if (!results.length) {
     host.innerHTML = '<div class="panel empty"><div class="empty-icon">♠</div><div><strong>Результатов пока нет</strong><p>Здесь появятся твои завершённые турниры.</p></div></div>';
