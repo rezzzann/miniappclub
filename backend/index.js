@@ -2947,16 +2947,6 @@ async function main() {
 
 await bot.launch();
 
-// Настройка кнопки меню Telegram для открытия Mini App
-await bot.telegram.setChatMenuButton({
-  menu_button: {
-    type: 'web_app',
-    text: 'ЗАПИСЬ',
-    web_app: {
-      url: MINI_APP_URL
-    }
-  }
-});
 
 console.log('Pokereza bot started.');
 }
