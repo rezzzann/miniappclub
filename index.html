@@ -1840,7 +1840,10 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </div>
 
 <div><label class="sub">Уникальных участников</label><input id="admPlayers" type="number" min="4" max="10" value="6" class="adm-input" oninput="syncFieldCoefficient()"></div>
-<div><label class="sub">Коэффициент поля</label><input id="admFieldK" type="number" step="0.01" value="1.20" class="adm-input" readonly></div>
+<div>
+  <label class="sub">Коэффициент поля</label>
+  <input id="admFieldK" type="text" value="1.20" class="adm-input" readonly>
+</div>
 </div>
 <div class="sub">Шкала коэффициента поля</div>
 <div class="coefficient-table">
