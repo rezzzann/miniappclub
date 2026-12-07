@@ -571,7 +571,73 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 }
 .bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b0d0ef2;backdrop-filter:blur(18px);border-top:1px solid #d9ad5825;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#777b7e;display:grid;justify-items:center;gap:5px;font-size:9px;padding:5px;cursor:pointer}.nav i{   font-style:normal;   font-size:32px;   line-height:1; }.nav.active{color:var(--gold2);text-shadow:0 0 14px #d9ad5866}
 .view{display:none;animation:fade .25s ease}.view.active{display:block}@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
-.action{width:100%;margin-top:14px;border:1px solid #d8ad5a88;border-radius:12px;background:linear-gradient(100deg,#a9792f,#e2bf75,#a9792f);color:#17120a;font-weight:850;font-size:11px;letter-spacing:1px;padding:14px;box-shadow:0 5px 22px #d9ad5820;cursor:pointer}.muted-note{font-size:9px;color:#777;margin-top:10px;text-align:center;line-height:1.5}
+/* Внутренние вкладки раздела «Турниры» */
+.tournament-switch{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+  margin:18px 0 20px;
+  padding:5px;
+  border:1px solid #d9ad5830;
+  border-radius:14px;
+  background:#111315;
+}
+
+.tournament-switch button{
+  border:1px solid transparent;
+  border-radius:10px;
+  padding:12px;
+  background:transparent;
+  color:#929292;
+  font-size:12px;
+  font-weight:800;
+  cursor:pointer;
+}
+
+.tournament-switch button.active{
+  color:#ffe2a0;
+  border-color:#d9ad5870;
+  background:linear-gradient(145deg,#49351a,#241b10);
+  box-shadow:0 0 12px #d9ad5825;
+}
+
+.tournament-group{
+  margin-top:22px;
+}
+
+.tournament-group-title{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin:0 1px 12px;
+  color:var(--gold2);
+  font-size:14px;
+  font-weight:850;
+}
+
+.tournament-group-title::after{
+  content:"";
+  height:1px;
+  flex:1;
+  background:#d9ad5830;
+}
+
+.tournament-place{
+  position:absolute;
+  right:13px;
+  bottom:12px;
+  color:#f5d58b;
+  font-size:25px;
+  line-height:1;
+  font-weight:950;
+  text-shadow:0 0 14px #d9ad5866;
+  pointer-events:none;
+}
+
+.event-card.has-place{
+  padding-bottom:45px;
+}
+ .action{width:100%;margin-top:14px;border:1px solid #d8ad5a88;border-radius:12px;background:linear-gradient(100deg,#a9792f,#e2bf75,#a9792f);color:#17120a;font-weight:850;font-size:11px;letter-spacing:1px;padding:14px;box-shadow:0 5px 22px #d9ad5820;cursor:pointer}.muted-note{font-size:9px;color:#777;margin-top:10px;text-align:center;line-height:1.5}
 .event-card{border:1px solid #d9ad5830;background:linear-gradient(145deg,#1c1a15,#111415);border-radius:15px;padding:14px;margin-bottom:10px;position:relative;overflow:hidden}
 .event-card:before{content:"";position:absolute;right:-28px;top:-35px;width:100px;height:100px;border-radius:50%;background:#d9ad5810;filter:blur(14px);pointer-events:none}
 .event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
