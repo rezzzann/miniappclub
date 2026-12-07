@@ -2344,59 +2344,56 @@ function makeFinishedTournamentCard(t, place = null){
 
   return card;
 }
+
 function makeLiveTournamentCard(t){
   const card = document.createElement('div');
   card.className = 'event-card live-event';
   card.dataset.tournamentId = String(t.id);
 
-  const label = document.createElement('div');
-  label.className = 'eyebrow';
-  label.innerHTML = '<span class="live-dot"></span> Текущий турнир';
+  card.innerHTML = `
+    <div class="eyebrow">
+      <span class="live-dot"></span> Текущий турнир
+    </div>
 
-  const title = document.createElement('div');
-  title.className = 'event-title';
-  title.textContent = t.name;
+    <div class="event-title"></div>
 
-  const start = document.createElement('div');
-  start.className = 'sub';
-  start.textContent = 'Начало: ' + formatLocalDate(new Date(t.startTime));
+    <div class="sub live-start"></div>
 
-  const duration = document.createElement('div');
-  duration.className = 'live-duration';
+    <div class="live-duration">
+      <span>Турнир идёт</span>
+      <strong class="section-live-elapsed"></strong>
+    </div>
 
-  const durationLabel = document.createElement('span');
-  durationLabel.textContent = 'Турнир идёт';
+    <div class="event-meta"></div>
 
-  const elapsed = document.createElement('strong');
-  elapsed.className = 'section-live-elapsed';
-  elapsed.textContent = formatDuration(Date.now() - t.startTime);
+    <div class="sub live-description"></div>
+  `;
 
-  duration.append(durationLabel, elapsed);
+  card.querySelector('.event-title').textContent = t.name;
 
-  const meta = document.createElement('div');
-  meta.className = 'event-meta';
+  card.querySelector('.live-start').textContent =
+    'Начало: ' + formatLocalDate(new Date(t.startTime));
 
-  if(Number(t.reMax) !== 0){
-    const reentry = document.createElement('span');
-    reentry.textContent = 'Реэнтри: ' + t.reCost + ' TJ · ' + reentryLabel(t.reMax);
-    meta.append(reentry);
-  }
+  card.querySelector('.section-live-elapsed').textContent =
+    formatDuration(Date.now() - t.startTime);
 
-  if(t.addonEnabled){
-    const addon = document.createElement('span');
-    addon.textContent = 'Аддон: ' + t.addonChips + ' фишек · ' + t.addonCost + ' TJ';
-    meta.append(addon);
-  }
+  const meta = card.querySelector('.event-meta');
 
-  const participants = document.createElement('span');
-  participants.textContent = 'Участников: ' + t.players;
-  meta.append(participants);
+  meta.innerHTML =
+    (Number(t.reMax) !== 0
+      ? '<span>Реэнтри: ' + t.reCost + ' TJ · ' +
+        reentryLabel(t.reMax) + '</span>'
+      : '') +
 
-  const description = document.createElement('div');
-  description.className = 'sub';
-  description.textContent = t.description || 'Турнир проходит прямо сейчас.';
+    (t.addonEnabled
+      ? '<span>Аддон: ' + t.addonChips + ' фишек · ' +
+        t.addonCost + ' TJ</span>'
+      : '') +
 
-  card.append(label, title, start, duration, meta, description);
+    '<span>Участников: ' + t.players + '</span>';
+
+  card.querySelector('.live-description').textContent =
+    t.description || 'Турнир проходит прямо сейчас.';
 
   card.addEventListener('click', () => {
     openTournamentDetails(t.id);
@@ -2404,6 +2401,7 @@ function makeLiveTournamentCard(t){
 
   return card;
 }
+
 function renderTournamentSections(){
   const myHost = document.getElementById('myTournamentsContent');
   const allHost = document.getElementById('allTournamentsContent');
