@@ -4560,6 +4560,12 @@ console.log('[MY-RESULTS DIAGNOSTIC]', {
 waitlistCount: Number(t.waitlist_count || 0),
 myRegistrationStatus: t.my_registration_status || null,
 myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position),
+       registeredNicknames: Array.isArray(t.registered_nicknames)
+      ? t.registered_nicknames
+      : [],
+    waitlistNicknames: Array.isArray(t.waitlist_nicknames)
+      ? t.waitlist_nicknames
+      : [],
     description: t.description || '',
     published: t.published,
     finished: t.finished,
