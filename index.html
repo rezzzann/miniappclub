@@ -2427,11 +2427,18 @@ function renderTournamentSections(){
     .sort((a,b) => (b.finishedAt || b.startTime) - (a.finishedAt || a.startTime));
 
   const resultsByTournament = new Map(
-    myTournamentResults.map(r => [
+  myTournamentResults
+    .filter(r =>
+      r.place !== null &&
+      r.place !== undefined &&
+      Number.isFinite(Number(r.place)) &&
+      Number(r.place) > 0
+    )
+    .map(r => [
       String(r.tournament_id),
       Number(r.place)
     ])
-  );
+);
 
   // Все турниры, в которых игрок зарегистрирован,
   // находится в очереди или имеет сохранённый результат.
@@ -2493,7 +2500,10 @@ function renderTournamentSections(){
     'Прошедшие турниры',
     finished,
     'Завершённых турниров пока нет.',
-    t => makeFinishedTournamentCard(t)
+    t => makeFinishedTournamentCard(
+      t,
+      resultsByTournament.get(String(t.id))
+    )
   );
 }
  function setTournamentRegistrationMessage(id,text){
