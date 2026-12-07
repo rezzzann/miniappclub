@@ -721,7 +721,24 @@ header{display:flex;align-items:center;justify-content:space-between;margin:2px 
 .event-card .action{margin-top:0;padding:11px}
  .event-card{cursor:pointer;transition:border-color .2s,transform .2s}
 .event-card:active{transform:scale(.99);border-color:#d9ad58a0}
+/* Раскрытие предпросмотра турнира */
+.preview-card {
+  cursor: pointer;
+}
 
+.preview-card .preview-details {
+  display: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #d9ad5840;
+}
+
+.preview-card.preview-expanded .preview-details {
+  display: block;
+}
 
 /* Подробная информация о турнире */
 .tournament-details-card{
