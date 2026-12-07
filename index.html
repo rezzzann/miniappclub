@@ -2437,7 +2437,33 @@ async function deleteTournament(id){
 }
 async function changeLiveReentry(){if(!selectedTournament)return;selectedTournament.reMax=Math.max(0,Number(document.getElementById('liveReMax').value)||0);selectedTournament.reCost=Math.max(0,Number(document.getElementById('liveReCost').value)||0);document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admReCost').value=selectedTournament.reCost;applyTournament();await saveTournament();document.getElementById('liveReMsg').textContent='Условия сохранены на сервере. Уже совершённые реэнтри не пересчитываются.';}
 function updateStartTime(){if(selectedTournament){const v=document.getElementById('admStartTime').value;if(v){selectedTournament.startTime=new Date(v).getTime();refreshTournamentStatus();}}}
-function openTournamentDetails(id){
+function renderTournamentPlayerList(host, nicknames) {
+  host.replaceChildren();
+
+  nicknames.forEach((nickname, index) => {
+    const row = document.createElement('div');
+    row.className = 'tournament-details-player';
+
+    const number = document.createElement('span');
+    number.className = 'tournament-details-player-number';
+    number.textContent = String(index + 1) + '.';
+
+    const name = document.createElement('span');
+    name.className = 'tournament-details-player-name';
+    name.textContent = nickname || 'Игрок';
+
+    row.append(number, name);
+    host.append(row);
+  });
+
+  if (!nicknames.length) {
+    const empty = document.createElement('div');
+    empty.className = 'tournament-details-players-empty';
+    empty.textContent = 'Пока никто не записался';
+    host.append(empty);
+  }
+}
+ function openTournamentDetails(id){
  const t=tournaments.find(x=>String(x.id)===String(id));
  if(!t)return;
 
