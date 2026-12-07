@@ -2102,7 +2102,17 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <div class="tournament-details-status" id="tournamentDetailsStatus"></div>
 
   <div class="tournament-details-description" id="tournamentDetailsDescription"></div>
+<div class="tournament-details-players" id="tournamentDetailsPlayers" hidden>
+  <div class="tournament-details-player-column">
+    <div class="tournament-details-player-heading">УЧАСТНИКИ</div>
+    <div class="tournament-details-player-list" id="tournamentDetailsRegistered"></div>
+  </div>
 
+  <div class="tournament-details-player-column" id="tournamentDetailsWaitlistColumn" hidden>
+    <div class="tournament-details-player-heading">ЛИСТ ОЖИДАНИЯ</div>
+    <div class="tournament-details-player-list" id="tournamentDetailsWaitlist"></div>
+  </div>
+</div>
   <button
    type="button"
    class="tournament-details-close"
