@@ -12,7 +12,7 @@ const MINI_APP_URL = 'https://rezzzann.github.io/miniappclub/';
 const FULLGAME_URL = 'https://rezzzann.github.io/FULLGAME/';
 
 const WELCOME_PHOTO =
-  'AgACAgIAAxkBAAICNGrd5WSY_MptyUmm5jZ9STRg0-1WAALFHmsbUZPpSkmco4KXvJPnAQADAgADeQADPQQ';
+  'AgACAgIAAxkBAAICeWsWh0vzlI4wsLXDgTeruNpxV4EWAAJ-I2sb_gOxSMpDdiGExZlnAQADAgADeQADPQQ';
 
 if (!BOT_TOKEN || !MONGODB_URI) {
   throw new Error('Нужно настроить BOT_TOKEN и MONGODB_URI.');
