@@ -4113,7 +4113,10 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     const rp = document.getElementById('resultPlayer');
     if(rp) { rp.innerHTML = '<option value="">Сначала выбери турнир</option>'; rp.disabled = true; }
   }
-  renderMyResults(rData.results || []);
+  myTournamentResults = rData.results || [];
+
+renderMyResults(myTournamentResults);
+renderTournamentSections();
  try {   const nData = await apiRequest('/api/my-notifications');   await renderPenaltyNotifications(nData.notifications || []); } catch (error) {   console.warn('Не удалось загрузить уведомления о штрафах:', error); }
 
   // Основной интерфейс готов. Административные данные не блокируют его показ.
