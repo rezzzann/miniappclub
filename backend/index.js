@@ -2873,7 +2873,7 @@ bot.command('help', async ctx => {
     '/help — список команд';
 
   if (!isAdmin(ctx)) {
-    return ctx.reply(userCommands, MAIN_MENU);
+    return ctx.reply(userCommands);
   }
 
   return ctx.reply(
