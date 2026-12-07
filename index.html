@@ -1905,7 +1905,13 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div>7 игроков <b>×1,35</b></div><div>8 игроков <b>×1,50</b></div>
 <div>9 игроков <b>×1,75</b></div><div>10 игроков <b>×2,00</b></div>
 </div>
-<label class="sub">Описание и условия</label><textarea id="admDesc" class="adm-input" rows="3">Турнирный формат. Вход бесплатный. Реэнтри оплачивается жетонами TJ.</textarea>
+<label class="sub">Описание и условия</label>
+<textarea id="admDesc" class="adm-input" rows="2" readonly
+  onclick="openDescriptionEditor()"
+  placeholder="Нажми, чтобы редактировать описание"></textarea>
+<button type="button" class="action" onclick="openDescriptionEditor()">
+  РЕДАКТИРОВАТЬ ОПИСАНИЕ
+</button>
 <button class="action" onclick="saveTournament()">СОХРАНИТЬ ИЗМЕНЕНИЯ</button>
 <p class="muted-note" id="admSaveMsg">Изменения отобразятся в предпросмотре.</p>
 <div class="event-card" style="margin-top:12px"><div class="eyebrow">Предпросмотр карточки турнира</div><div class="event-title" id="previewName">POKEREZA FRIDAY #01</div><div class="sub" id="previewDate">Укажите дату и время</div><div class="event-meta" id="previewMeta"><span id="previewK">Коэффициент турнира: ×1,00</span><span id="previewFieldK">Коэффициент поля: ×1,20</span></div><div class="sub" id="previewDesc">Турнирный формат. Вход бесплатный. Реэнтри оплачивается жетонами TJ.</div></div>
