@@ -2384,7 +2384,11 @@ async function createTournament(){
 function reentryLabel(max){return Number(max)===0?'Реэнтри запрещено':Number(max)<0?'Реэнтри без ограничений':'Лимит: до '+max+' повторных входов';}
 function syncFieldCoefficient(){document.getElementById('admFieldK').value=getFieldCoefficient(document.getElementById('admPlayers').value).toFixed(2);}
 function syncResultCoefficient(){document.getElementById('resultFieldK').value=getFieldCoefficient(document.getElementById('resultField').value).toFixed(2);}
-function applyTournament(){
+function togglePreviewCard() {
+  document.getElementById('previewCard')
+    .classList.toggle('preview-expanded');
+}
+ function applyTournament(){
  if(!selectedTournament)return;
  const name=document.getElementById('admName').value.trim()||'Новый турнир';
  const re=Math.max(0,Number(document.getElementById('admReCost').value)||0),max=Math.max(0,Number(document.getElementById('admReMax').value)||0),k=Number(document.getElementById('admTourK').value)||1;
