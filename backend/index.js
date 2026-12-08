@@ -140,8 +140,23 @@ async function telegramAuth(req, res, next) {
 ]);
     req.tgUser = tgUser;
     req.profile = result.rows[0];
-    const winsResult = await pgPool.query(`   SELECT     COALESCE(       u.wins_override,       COUNT(r.id) FILTER (WHERE r.place = 1)::int     )::int AS wins,     u.wins_override   FROM pokereza_users u   LEFT JOIN pokereza_results r ON r.telegram_id = u.telegram_id   WHERE u.telegram_id = $1   GROUP BY u.telegram_id `, [String(tgUser.id)]);  req.profile.wins = Number(winsResult.rows[0]?.wins || 0); req.profile.wins_override = winsResult.rows[0]?.wins_override ?? null;
-    req.profile.wins = Number(winsResult.rows[0]?.wins || 0);
+    const winsResult = await pgPool.query(`
+  SELECT
+    COALESCE(
+      u.wins_override,
+      COUNT(r.id) FILTER (WHERE r.place = 1)::int
+    )::int AS wins,
+    u.wins_override
+  FROM pokereza_users u
+  LEFT JOIN pokereza_results r
+    ON r.telegram_id = u.telegram_id
+  WHERE u.telegram_id = $1
+  GROUP BY u.telegram_id
+`, [String(tgUser.id)]);
+
+req.profile.wins = Number(winsResult.rows[0]?.wins || 0);
+req.profile.wins_override =
+  winsResult.rows[0]?.wins_override ?? null;
     req.isAppAdmin = req.profile.role === 'admin';
     next();
   } catch (e) { res.status(401).json({ ok:false, error:e.message || 'Ошибка авторизации Telegram.' }); }
