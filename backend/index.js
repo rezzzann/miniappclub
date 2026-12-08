@@ -367,7 +367,21 @@ tournament_name TEXT NOT NULL DEFAULT 'Турнир не указан',
     ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rolled_back_by TEXT;
     ALTER TABLE pokereza_audit_log ADD COLUMN IF NOT EXISTS rollback_of BIGINT REFERENCES pokereza_audit_log(id);
     CREATE INDEX IF NOT EXISTS pokereza_audit_rollback_idx ON pokereza_audit_log(rollback_of);`);
+  // Настройки приложения, сохраняемые между перезапусками сервера.
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS pokereza_app_settings (
+      key TEXT PRIMARY KEY,
+      value JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT
+    );
+  `);
 
+  await pgPool.query(`
+    INSERT INTO pokereza_app_settings (key, value)
+    VALUES ('maintenance', '{"enabled":false}'::jsonb)
+    ON CONFLICT (key) DO NOTHING;
+  `);
   const count = await pgPool.query('SELECT COUNT(*)::int AS n FROM pokereza_achievements');
   if (!count.rows[0].n) {
     await pgPool.query(`INSERT INTO pokereza_achievements(name,reward_tj) VALUES
@@ -391,7 +405,68 @@ function calculateAwardedPoints(place, fieldSize, tourK) {
   if(!Number.isInteger(p)||p<1||p>f||!Number.isFinite(multiplier)||multiplier<=0) return 0;
   return Math.round((base[p]||0)*fk*multiplier);
 }
+// Публичная проверка режима технических работ.
+// Не требует Telegram-авторизации: вызывается до запуска Mini App.
+app.get('/api/maintenance/status', async (req, res) => {
+  try {
+    const result = await pgPool.query(`
+      SELECT value
+      FROM pokereza_app_settings
+      WHERE key = 'maintenance'
+      LIMIT 1
+    `);
 
+    const enabled = result.rows[0]?.value?.enabled === true;
+
+    return res.json({
+      ok: true,
+      maintenance: enabled
+    });
+  } catch (e) {
+    console.error('Maintenance status:', e);
+    return res.status(503).json({
+      ok: false,
+      error: 'Не удалось получить статус приложения.'
+    });
+  }
+});
+
+// Управление режимом — только для организатора.
+app.put('/api/admin/maintenance', telegramAuth, requireAppAdmin, async (req, res) => {
+  const enabled = req.body?.enabled;
+
+  if (typeof enabled !== 'boolean') {
+    return res.status(400).json({
+      ok: false,
+      error: 'Некорректное значение режима.'
+    });
+  }
+
+  try {
+    await pgPool.query(`
+      INSERT INTO pokereza_app_settings (key, value, updated_at, updated_by)
+      VALUES ('maintenance', $1::jsonb, NOW(), $2)
+      ON CONFLICT (key) DO UPDATE SET
+        value = EXCLUDED.value,
+        updated_at = NOW(),
+        updated_by = EXCLUDED.updated_by
+    `, [
+      JSON.stringify({ enabled }),
+      String(req.tgUser.id)
+    ]);
+
+    return res.json({
+      ok: true,
+      maintenance: enabled
+    });
+  } catch (e) {
+    console.error('Maintenance update:', e);
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось изменить режим технических работ.'
+    });
+  }
+});
 app.get('/api/health', async (req,res) => {
   try { await pgPool.query('SELECT 1'); res.json({ok:true,service:'pokereza-api',database:'connected'}); }
   catch(e) { res.status(503).json({ok:false,database:'disconnected'}); }
