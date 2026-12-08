@@ -5,6 +5,36 @@
  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 const POKEREZA_API_URL = 'https://pokerezabot-rezan.mia0.amvera.tech';
+ // Сразу разворачиваем Telegram Mini App до любых проверок и запросов.
+function initializeTelegramViewport() {
+  const tg = window.Telegram?.WebApp;
+  if (!tg) return;
+
+  try {
+    tg.ready();
+    tg.expand();
+    tg.setHeaderColor('#090a0b');
+
+    if (
+      tg.isVersionAtLeast('8.0') &&
+      typeof tg.requestFullscreen === 'function'
+    ) {
+      const fullscreenRequest = tg.requestFullscreen();
+
+      if (fullscreenRequest?.catch) {
+        fullscreenRequest.catch(error => {
+          console.warn('Полноэкранный режим недоступен:', error);
+          tg.expand();
+        });
+      }
+    }
+  } catch (error) {
+    console.warn('Не удалось развернуть приложение:', error);
+    tg.expand();
+  }
+}
+
+initializeTelegramViewport();
 let currentPokerezaUser = null;
 let pokerezaInitialLoadComplete = false;
 function setPokerezaLoading(message,isError=false){
@@ -239,22 +269,6 @@ async function authenticateTelegram(){
 
   tg.ready();
   setPokerezaLoading('Подключаем Telegram и загружаем профиль…');
-
-  try{
-    tg.setHeaderColor('#090a0b');
-
-    if(
-      tg.isVersionAtLeast('8.0') &&
-      typeof tg.requestFullscreen==='function'
-    ){
-      tg.requestFullscreen();
-    }else{
-      tg.expand();
-    }
-  }catch(error){
-    console.warn('Fullscreen недоступен:',error);
-    tg.expand();
-  }
 
   if(!tg.initData){
     setAuthStatus('Открой Mini App через Telegram.','error');
