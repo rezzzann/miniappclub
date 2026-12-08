@@ -2509,7 +2509,7 @@ async function deleteTournament(id){
  try{await apiRequest('/api/tournaments/'+id,{method:'DELETE'});if(selectedTournament&&selectedTournament.id===String(id)){selectedTournament=null;backToTournamentList();}await loadSharedData();alert('Турнир и связанные данные удалены с сервера.');}
  catch(e){alert('Не удалось удалить турнир: '+e.message);}
 }
-async function changeLiveReentry(){if(!selectedTournament)return;selectedTournament.reMax=Math.max(0,Number(document.getElementById('liveReMax').value)||0);selectedTournament.reCost=Math.max(0,Number(document.getElementById('liveReCost').value)||0);document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admReCost').value=selectedTournament.reCost;applyTournament();await saveTournament();document.getElementById('liveReMsg').textContent='Условия сохранены на сервере. Уже совершённые реэнтри не пересчитываются.';}
+async function changeLiveReentry() {   await saveReentryValues(     'liveReMax',     'liveReCost',     'liveReMsg',     'Новые условия реэнтри сохранены. Уже совершённые реэнтри не пересчитываются.'   ); }
 async function saveReentryValues(maxId, costId, messageId, successText) {
   if (!selectedTournament) return;
 
