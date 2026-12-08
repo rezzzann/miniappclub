@@ -210,11 +210,57 @@ async function initPostgres() {
       UNIQUE(tournament_id, telegram_id),
       CHECK ((status='registered' AND queue_position IS NULL) OR (status='waitlist' AND queue_position IS NOT NULL))
     );
+    CREATE TABLE IF NOT EXISTS pokereza_tournament_player_limits (
+  tournament_id BIGINT NOT NULL REFERENCES pokereza_tournaments(id),
+  telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id),
+  reentry_limit INTEGER NOT NULL DEFAULT 0 CHECK (reentry_limit >= 0),
+  addon_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (tournament_id, telegram_id)
+);
+
+CREATE TABLE IF NOT EXISTS pokereza_tournament_purchases (
+  id BIGSERIAL PRIMARY KEY,
+  tournament_id BIGINT NOT NULL REFERENCES pokereza_tournaments(id),
+  telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id),
+  purchase_type TEXT NOT NULL CHECK (purchase_type IN ('reentry','addon')),
+  cost_tj INTEGER NOT NULL CHECK (cost_tj > 0),
+  idempotency_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active','rolled_back')),
+  actor_telegram_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rolled_back_at TIMESTAMPTZ,
+  rolled_back_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_history_idx
+  ON pokereza_tournament_purchases(tournament_id, created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
+  ON pokereza_tournament_purchases(tournament_id, telegram_id, purchase_type, status);
     CREATE INDEX IF NOT EXISTS pokereza_users_rating_idx ON pokereza_users(rating_pts DESC);
     CREATE INDEX IF NOT EXISTS pokereza_tournaments_start_idx ON pokereza_tournaments(start_time);
     CREATE INDEX IF NOT EXISTS pokereza_results_user_idx ON pokereza_results(telegram_id);
     CREATE INDEX IF NOT EXISTS pokereza_reg_tournament_status_idx ON pokereza_tournament_registrations(tournament_id,status,queue_position,registered_at);
   `);
+  await pgPool.query(`
+  INSERT INTO pokereza_tournament_player_limits
+    (tournament_id,telegram_id,reentry_limit,addon_allowed)
+  SELECT
+    r.tournament_id,
+    r.telegram_id,
+    CASE WHEN t.re_cost > 0 THEN GREATEST(0,t.re_max) ELSE 0 END,
+    (t.addon_enabled=TRUE AND t.addon_cost > 0)
+  FROM pokereza_tournament_registrations r
+  JOIN pokereza_tournaments t ON t.id=r.tournament_id
+  WHERE r.status='registered'
+  ON CONFLICT (tournament_id,telegram_id)
+  DO UPDATE SET
+    reentry_limit=EXCLUDED.reentry_limit,
+    addon_allowed=EXCLUDED.addon_allowed,
+    updated_at=NOW()
+`);
   await pgPool.query(`ALTER TABLE pokereza_results ADD COLUMN IF NOT EXISTS tour_k NUMERIC(6,2) NOT NULL DEFAULT 1`);
 
   // Для старых результатов исходная сумма равна фактически начисленной.
@@ -388,7 +434,27 @@ tournament_name TEXT NOT NULL DEFAULT 'Турнир не указан',
       ('Попадание в топ-3',100),('Победа в турнире',200),('Первое участие в сезоне',100),('Пять турниров за сезон',150)`);
   }
 }
-
+async function syncTournamentPlayerLimits(db, tournamentId) {
+  await db.query(`
+    INSERT INTO pokereza_tournament_player_limits
+      (tournament_id, telegram_id, reentry_limit, addon_allowed, updated_at)
+    SELECT
+      r.tournament_id,
+      r.telegram_id,
+      CASE WHEN t.re_cost > 0 THEN GREATEST(0, t.re_max) ELSE 0 END,
+      (t.addon_enabled = TRUE AND t.addon_cost > 0),
+      NOW()
+    FROM pokereza_tournament_registrations r
+    JOIN pokereza_tournaments t ON t.id = r.tournament_id
+    WHERE r.tournament_id = $1
+      AND r.status = 'registered'
+    ON CONFLICT (tournament_id, telegram_id)
+    DO UPDATE SET
+      reentry_limit = EXCLUDED.reentry_limit,
+      addon_allowed = EXCLUDED.addon_allowed,
+      updated_at = NOW()
+  `, [tournamentId]);
+}
 async function writeAudit(db, actor, action, entityType, entityId, targetTelegramId, details={}) {
   const result=await db.query(`INSERT INTO pokereza_audit_log
     (actor_telegram_id,action,entity_type,entity_id,target_telegram_id,details)
@@ -793,6 +859,9 @@ app.post('/api/tournaments/:id/register', telegramAuth, async (req,res) => {
     await writeAudit(c,req.tgUser.id,'registration.created','registration',tournament.id,String(req.tgUser.id),{
       tournament_id:tournament.id,tournament_name:tournament.name,registration_id:Number(created.rows[0].id),status,queue_position:queuePosition
     });
+    if (status === 'registered') {
+  await syncTournamentPlayerLimits(c, tournament.id);
+}
     const updated=await c.query(`SELECT
       COUNT(*) FILTER(WHERE status='registered')::int AS registered_count,
       COUNT(*) FILTER(WHERE status='waitlist')::int AS waitlist_count
@@ -902,7 +971,9 @@ app.post('/api/admin/tournaments/:id/registrations', telegramAuth, requireAppAdm
         queue_position: queuePosition
       }
     );
-
+if (status === 'registered') {
+  await syncTournamentPlayerLimits(c, tournament.id);
+}
     await c.query('COMMIT');
 
     res.status(201).json({
@@ -939,6 +1010,21 @@ app.delete('/api/tournaments/:id/registration', telegramAuth, async (req,res) =>
       WHERE tournament_id=$1 AND telegram_id=$2 FOR UPDATE`,[tournament.id,String(req.tgUser.id)]);
     if(!mine.rowCount) throw new Error('У тебя нет записи на этот турнир.');
     const wasMain=mine.rows[0].status==='registered';
+    if (wasMain) {
+  const purchases = await c.query(`
+    SELECT id
+    FROM pokereza_tournament_purchases
+    WHERE tournament_id=$1
+      AND telegram_id=$2
+    LIMIT 1
+  `, [tournament.id,String(req.tgUser.id)]);
+
+  if (purchases.rowCount) {
+    throw new Error(
+      'Нельзя отменить регистрацию: у игрока уже есть операции по реэнтри или аддону. Сначала организатор должен отменить покупки.'
+    );
+  }
+}
     await c.query('DELETE FROM pokereza_tournament_registrations WHERE id=$1',[mine.rows[0].id]);
     let promoted=null;
     if(wasMain){
@@ -949,6 +1035,7 @@ app.delete('/api/tournaments/:id/registration', telegramAuth, async (req,res) =>
       if(next.rowCount){
         await c.query(`UPDATE pokereza_tournament_registrations
           SET status='registered',queue_position=NULL,updated_at=NOW() WHERE id=$1`,[next.rows[0].id]);
+        await syncTournamentPlayerLimits(c, tournament.id);
         promoted=next.rows[0].telegram_id;
         await writeAudit(c,req.tgUser.id,'registration.promoted','registration',tournament.id,promoted,{
           tournament_id:tournament.id,tournament_name:tournament.name,reason:'Освободилось место'
@@ -992,6 +1079,396 @@ app.get('/api/admin/tournaments/:id/participants', telegramAuth, requireAppAdmin
     ORDER BY r.registered_at ASC,r.id ASC`,[req.params.id]);
   res.json({ok:true,players:q.rows});
 });
+// Список участников, доступных покупок и журнал операций.
+app.get('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, async (req,res) => {
+  const tournamentId = String(req.params.id);
+
+  try {
+    const tournament = await pgPool.query(`
+      SELECT re_cost, re_max, addon_enabled, addon_cost
+      FROM pokereza_tournaments
+      WHERE id=$1
+    `, [tournamentId]);
+
+    if (!tournament.rowCount) {
+      throw new Error('Турнир не найден.');
+    }
+
+    const players = await pgPool.query(`
+      SELECT
+        r.telegram_id,
+        COALESCE(NULLIF(u.nickname,''), NULLIF(BTRIM(CONCAT_WS(' ',u.first_name,u.last_name)),''),'Игрок') AS nickname,
+        u.balance_tj,
+        COALESCE(l.reentry_limit,0) AS reentry_limit,
+        COALESCE((
+          SELECT COUNT(*)::int
+          FROM pokereza_tournament_purchases p
+          WHERE p.tournament_id=r.tournament_id
+            AND p.telegram_id=r.telegram_id
+            AND p.purchase_type='reentry'
+            AND p.status='active'
+        ),0) AS reentry_used,
+        COALESCE(l.addon_allowed,FALSE) AS addon_allowed,
+        EXISTS (
+          SELECT 1
+          FROM pokereza_tournament_purchases p
+          WHERE p.tournament_id=r.tournament_id
+            AND p.telegram_id=r.telegram_id
+            AND p.purchase_type='addon'
+            AND p.status='active'
+        ) AS addon_used
+      FROM pokereza_tournament_registrations r
+      JOIN pokereza_users u ON u.telegram_id=r.telegram_id
+      LEFT JOIN pokereza_tournament_player_limits l
+        ON l.tournament_id=r.tournament_id
+        AND l.telegram_id=r.telegram_id
+      WHERE r.tournament_id=$1
+        AND r.status='registered'
+      ORDER BY r.registered_at ASC,r.id ASC
+    `, [tournamentId]);
+
+    const history = await pgPool.query(`
+      SELECT
+        p.id,
+        p.telegram_id,
+        COALESCE(NULLIF(u.nickname,''), 'Игрок') AS nickname,
+        p.purchase_type,
+        p.cost_tj,
+        p.status,
+        COALESCE(NULLIF(actor.nickname,''), 'Организатор') AS actor_nickname,
+        p.created_at,
+        p.rolled_back_at,
+        COALESCE(NULLIF(rollback_actor.nickname,''), 'Организатор') AS rolled_back_by_nickname
+      FROM pokereza_tournament_purchases p
+      LEFT JOIN pokereza_users u ON u.telegram_id=p.telegram_id
+      LEFT JOIN pokereza_users actor ON actor.telegram_id=p.actor_telegram_id
+      LEFT JOIN pokereza_users rollback_actor ON rollback_actor.telegram_id=p.rolled_back_by
+      WHERE p.tournament_id=$1
+      ORDER BY p.created_at DESC,p.id DESC
+    `, [tournamentId]);
+
+    const t = tournament.rows[0];
+
+    res.json({
+      ok:true,
+      settings:{
+        re_cost:Number(t.re_cost),
+        re_max:Number(t.re_max),
+        addon_enabled:!!t.addon_enabled,
+        addon_cost:Number(t.addon_cost)
+      },
+      players:players.rows.map(p => ({
+        telegram_id:p.telegram_id,
+        nickname:p.nickname,
+        balance_tj:Number(p.balance_tj),
+        reentry_limit:Number(p.reentry_limit),
+        reentry_used:Number(p.reentry_used),
+        reentry_remaining:Math.max(0,Number(p.reentry_limit)-Number(p.reentry_used)),
+        addon_allowed:!!p.addon_allowed,
+        addon_used:!!p.addon_used
+      })),
+      history:history.rows.map(p => ({
+        id:Number(p.id),
+        telegram_id:p.telegram_id,
+        nickname:p.nickname,
+        purchase_type:p.purchase_type,
+        cost_tj:Number(p.cost_tj),
+        status:p.status,
+        actor_nickname:p.actor_nickname,
+        created_at:p.created_at,
+        rolled_back_at:p.rolled_back_at,
+        rolled_back_by_nickname:p.rolled_back_by_nickname
+      }))
+    });
+
+  } catch(e) {
+    res.status(400).json({ok:false,error:e.message});
+  }
+});
+
+
+// Списание TJ и регистрация покупки — одна транзакция PostgreSQL.
+app.post('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, async (req,res) => {
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const tournamentId = String(req.params.id);
+    const targetId = String(req.body?.telegramId || '').trim();
+    const type = String(req.body?.type || '');
+    const key = String(req.body?.idempotencyKey || '').trim();
+
+    if (!/^\\d+$/.test(targetId)) {
+      throw new Error('Не выбран участник.');
+    }
+
+    if (!['reentry','addon'].includes(type)) {
+      throw new Error('Неизвестный тип покупки.');
+    }
+
+    if (key.length < 8 || key.length > 100) {
+      throw new Error('Некорректный ключ операции.');
+    }
+
+    const tq = await c.query(
+      'SELECT * FROM pokereza_tournaments WHERE id=$1 FOR UPDATE',
+      [tournamentId]
+    );
+
+    if (!tq.rowCount) {
+      throw new Error('Турнир не найден.');
+    }
+
+    const t = tq.rows[0];
+
+    if (t.finished) {
+      throw new Error('Завершённый турнир не принимает покупки.');
+    }
+
+    // Повтор запроса с тем же ключом не приводит к повторному списанию.
+    const repeated = await c.query(`
+      SELECT id,cost_tj
+      FROM pokereza_tournament_purchases
+      WHERE idempotency_key=$1
+    `, [key]);
+
+    if (repeated.rowCount) {
+      if (
+        Number(repeated.rows[0].id) &&
+        String(repeated.rows[0].id)
+      ) {
+        await c.query('COMMIT');
+        return res.json({
+          ok:true,
+          duplicate:true,
+          purchase_id:Number(repeated.rows[0].id)
+        });
+      }
+    }
+
+    const registration = await c.query(`
+      SELECT id
+      FROM pokereza_tournament_registrations
+      WHERE tournament_id=$1
+        AND telegram_id=$2
+        AND status='registered'
+      FOR UPDATE
+    `, [tournamentId,targetId]);
+
+    if (!registration.rowCount) {
+      throw new Error('Игрок не числится участником турнира.');
+    }
+
+    const limit = await c.query(`
+      SELECT *
+      FROM pokereza_tournament_player_limits
+      WHERE tournament_id=$1 AND telegram_id=$2
+      FOR UPDATE
+    `, [tournamentId,targetId]);
+
+    if (!limit.rowCount) {
+      throw new Error('Для игрока не найдены лимиты покупок.');
+    }
+
+    const player = await c.query(`
+      SELECT balance_tj
+      FROM pokereza_users
+      WHERE telegram_id=$1
+      FOR UPDATE
+    `, [targetId]);
+
+    if (!player.rowCount) {
+      throw new Error('Игрок не найден.');
+    }
+
+    const price = type === 'reentry'
+      ? Number(t.re_cost)
+      : Number(t.addon_cost);
+
+    if (!Number.isInteger(price) || price <= 0) {
+      throw new Error('Стоимость покупки не настроена.');
+    }
+
+    if (type === 'reentry') {
+      const used = await c.query(`
+        SELECT COUNT(*)::int AS n
+        FROM pokereza_tournament_purchases
+        WHERE tournament_id=$1
+          AND telegram_id=$2
+          AND purchase_type='reentry'
+          AND status='active'
+      `, [tournamentId,targetId]);
+
+      if (Number(used.rows[0].n) >= Number(limit.rows[0].reentry_limit)) {
+        throw new Error('Лимит реэнтри исчерпан.');
+      }
+    } else {
+      if (!t.addon_enabled || !limit.rows[0].addon_allowed) {
+        throw new Error('Аддон не предусмотрен условиями турнира.');
+      }
+
+      const used = await c.query(`
+        SELECT id
+        FROM pokereza_tournament_purchases
+        WHERE tournament_id=$1
+          AND telegram_id=$2
+          AND purchase_type='addon'
+          AND status='active'
+        LIMIT 1
+      `, [tournamentId,targetId]);
+
+      if (used.rowCount) {
+        throw new Error('Аддон уже использован.');
+      }
+    }
+
+    if (Number(player.rows[0].balance_tj) < price) {
+      throw new Error(
+        'Недостаточно TJ. Доступно: ' +
+        Number(player.rows[0].balance_tj) + ' TJ.'
+      );
+    }
+
+    const debit = await c.query(`
+      UPDATE pokereza_users
+      SET balance_tj=balance_tj-$1,updated_at=NOW()
+      WHERE telegram_id=$2 AND balance_tj >= $1
+      RETURNING balance_tj
+    `, [price,targetId]);
+
+    if (!debit.rowCount) {
+      throw new Error('Недостаточно TJ.');
+    }
+
+    const created = await c.query(`
+      INSERT INTO pokereza_tournament_purchases
+        (tournament_id,telegram_id,purchase_type,cost_tj,idempotency_key,actor_telegram_id)
+      VALUES($1,$2,$3,$4,$5,$6)
+      RETURNING id,created_at
+    `, [
+      tournamentId,
+      targetId,
+      type,
+      price,
+      key,
+      String(req.tgUser.id)
+    ]);
+
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'tournament.purchase.created',
+      'tournament_purchase',
+      created.rows[0].id,
+      targetId,
+      {
+        tournament_id:Number(tournamentId),
+        purchase_type:type,
+        cost_tj:price
+      }
+    );
+
+    await c.query('COMMIT');
+
+    res.status(201).json({
+      ok:true,
+      purchase_id:Number(created.rows[0].id),
+      balance_tj:Number(debit.rows[0].balance_tj)
+    });
+
+  } catch(e) {
+    await c.query('ROLLBACK');
+    res.status(400).json({ok:false,error:e.message});
+  } finally {
+    c.release();
+  }
+});
+
+
+// Отмена покупки: возврат TJ и перевод операции в rolled_back.
+app.post('/api/admin/tournaments/:tournamentId/purchases/:purchaseId/rollback', telegramAuth, requireAppAdmin, async (req,res) => {
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const tournamentId = String(req.params.tournamentId);
+    const purchaseId = String(req.params.purchaseId);
+
+    const purchase = await c.query(`
+      SELECT *
+      FROM pokereza_tournament_purchases
+      WHERE id=$1 AND tournament_id=$2
+      FOR UPDATE
+    `, [purchaseId,tournamentId]);
+
+    if (!purchase.rowCount) {
+      throw new Error('Покупка не найдена.');
+    }
+
+    const p = purchase.rows[0];
+
+    if (p.status !== 'active') {
+      throw new Error('Эта покупка уже отменена.');
+    }
+
+    const user = await c.query(`
+      SELECT telegram_id
+      FROM pokereza_users
+      WHERE telegram_id=$1
+      FOR UPDATE
+    `, [p.telegram_id]);
+
+    if (!user.rowCount) {
+      throw new Error('Профиль игрока не найден.');
+    }
+
+    // Счётчик использованных покупок рассчитывается по активным операциям.
+    // После смены статуса на rolled_back лимит автоматически восстанавливается.
+    const credit = await c.query(`
+      UPDATE pokereza_users
+      SET balance_tj=balance_tj+$1,updated_at=NOW()
+      WHERE telegram_id=$2
+      RETURNING balance_tj
+    `, [Number(p.cost_tj),p.telegram_id]);
+
+    await c.query(`
+      UPDATE pokereza_tournament_purchases
+      SET status='rolled_back',
+          rolled_back_at=NOW(),
+          rolled_back_by=$1
+      WHERE id=$2
+    `, [String(req.tgUser.id),purchaseId]);
+
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'tournament.purchase.rolled_back',
+      'tournament_purchase',
+      purchaseId,
+      p.telegram_id,
+      {
+        tournament_id:Number(tournamentId),
+        purchase_type:p.purchase_type,
+        cost_tj:Number(p.cost_tj)
+      }
+    );
+
+    await c.query('COMMIT');
+
+    res.json({
+      ok:true,
+      balance_tj:Number(credit.rows[0].balance_tj)
+    });
+
+  } catch(e) {
+    await c.query('ROLLBACK');
+    res.status(400).json({ok:false,error:e.message});
+  } finally {
+    c.release();
+  }
+});
 app.post('/api/tournaments', telegramAuth, requireAppAdmin, async (req,res) => {
   const t=req.body||{}; if(!String(t.name||'').trim()) return res.status(400).json({ok:false,error:'Укажи название турнира.'});
   const q=await pgPool.query(`INSERT INTO pokereza_tournaments(name,date_label,start_time,re_cost,re_max,addon_enabled,addon_cost,addon_chips,addon_level,addon_window,tour_k,players,description,created_by)
@@ -1001,9 +1478,79 @@ app.post('/api/tournaments', telegramAuth, requireAppAdmin, async (req,res) => {
   res.status(201).json({ok:true,tournament:q.rows[0]});
 });
 app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res) => {
-  const t=req.body||{}; const q=await pgPool.query(`UPDATE pokereza_tournaments SET name=$1,date_label=$2,start_time=$3,re_cost=$4,re_max=$5,addon_enabled=$6,addon_cost=$7,addon_chips=$8,addon_level=$9,addon_window=$10,tour_k=$11,players=$12,description=$13 WHERE id=$14 RETURNING *`,
-    [t.name,t.date||'',new Date(t.startTime||Date.now()),t.reCost||0,t.reMax||0,!!t.addonEnabled,t.addonCost||0,t.addonChips||0,t.addonLevel||4,t.addonWindow||5,t.tourK||1,t.players||6,t.description||'',req.params.id]);
-  if(!q.rowCount) return res.status(404).json({ok:false,error:'Турнир не найден.'}); await writeAudit(pgPool,req.tgUser.id,'tournament.updated','tournament',req.params.id,null,{name:q.rows[0].name}); res.json({ok:true,tournament:q.rows[0]});
+  const t = req.body || {};
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const q = await c.query(`
+      UPDATE pokereza_tournaments
+      SET
+        name=$1,
+        date_label=$2,
+        start_time=$3,
+        re_cost=$4,
+        re_max=$5,
+        addon_enabled=$6,
+        addon_cost=$7,
+        addon_chips=$8,
+        addon_level=$9,
+        addon_window=$10,
+        tour_k=$11,
+        players=$12,
+        description=$13
+      WHERE id=$14
+      RETURNING *
+    `, [
+      t.name,
+      t.date || '',
+      new Date(t.startTime || Date.now()),
+      t.reCost || 0,
+      t.reMax || 0,
+      !!t.addonEnabled,
+      t.addonCost || 0,
+      t.addonChips || 0,
+      t.addonLevel || 4,
+      t.addonWindow || 5,
+      t.tourK || 1,
+      t.players || 6,
+      t.description || '',
+      req.params.id
+    ]);
+
+    if (!q.rowCount) {
+      throw new Error('Турнир не найден.');
+    }
+
+    await syncTournamentPlayerLimits(c, req.params.id);
+
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'tournament.updated',
+      'tournament',
+      req.params.id,
+      null,
+      {
+        name: q.rows[0].name,
+        re_cost: q.rows[0].re_cost,
+        re_max: q.rows[0].re_max,
+        addon_enabled: q.rows[0].addon_enabled,
+        addon_cost: q.rows[0].addon_cost
+      }
+    );
+
+    await c.query('COMMIT');
+
+    res.json({ok:true,tournament:q.rows[0]});
+
+  } catch(e) {
+    await c.query('ROLLBACK');
+    res.status(400).json({ok:false,error:e.message});
+  } finally {
+    c.release();
+  }
 });
 app.post('/api/tournaments/:id/publish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET published=TRUE WHERE id=$1 RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(404).json({ok:false,error:'Турнир не найден.'});await writeAudit(pgPool,req.tgUser.id,'tournament.published','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
 app.post('/api/tournaments/:id/finish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET finished=TRUE,finished_at=NOW() WHERE id=$1 AND published=TRUE RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(400).json({ok:false,error:'Нельзя завершить неопубликованный или отсутствующий турнир.'});await writeAudit(pgPool,req.tgUser.id,'tournament.finished','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
@@ -1083,6 +1630,7 @@ app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, asyn
           if(next.rowCount){
             await c.query(`UPDATE pokereza_tournament_registrations
               SET status='registered',queue_position=NULL,updated_at=NOW() WHERE id=$1`,[next.rows[0].id]);
+            await syncTournamentPlayerLimits(c, tournament.id);
           }
         }
       }
