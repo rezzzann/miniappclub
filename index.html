@@ -354,18 +354,20 @@ function closeBalanceHistory() {
   document.getElementById('balanceHistoryModal').hidden = true;
 }
 
-document.getElementById('balanceHistoryShowAll')
-  ?.addEventListener('click', openBalanceHistory);
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('balanceHistoryShowAll')
+    ?.addEventListener('click', openBalanceHistory);
 
-document.getElementById('balanceHistoryClose')
-  ?.addEventListener('click', closeBalanceHistory);
+  document.getElementById('balanceHistoryClose')
+    ?.addEventListener('click', closeBalanceHistory);
 
-document.getElementById('balanceHistoryModal')
-  ?.addEventListener('click', event => {
-    if (event.target.id === 'balanceHistoryModal') {
-      closeBalanceHistory();
-    }
-  });
+  document.getElementById('balanceHistoryModal')
+    ?.addEventListener('click', event => {
+      if (event.target.id === 'balanceHistoryModal') {
+        closeBalanceHistory();
+      }
+    });
+});
 function showWelcomeScreen(){
   const screen=document.getElementById('welcomeScreen');
   if(screen) screen.hidden=false;
