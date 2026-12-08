@@ -335,6 +335,81 @@ for (const player of missingPublicIds.rows) {
     CREATE INDEX IF NOT EXISTS pokereza_audit_created_idx ON pokereza_audit_log(created_at DESC);
     CREATE INDEX IF NOT EXISTS pokereza_audit_target_idx ON pokereza_audit_log(target_telegram_id, created_at DESC);
   `);
+  
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS pokereza_balance_history (
+      id BIGSERIAL PRIMARY KEY,
+      telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id) ON DELETE CASCADE,
+      currency TEXT NOT NULL CHECK (currency IN ('PTS','TJ')),
+      amount BIGINT NOT NULL CHECK (amount <> 0),
+      description TEXT NOT NULL DEFAULT 'Изменение баланса',
+      tournament_id BIGINT,
+      tournament_name TEXT,
+      place INTEGER,
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_balance_history_player_idx
+      ON pokereza_balance_history(telegram_id, created_at DESC, id DESC);
+
+    CREATE OR REPLACE FUNCTION pokereza_capture_balance_history()
+    RETURNS TRIGGER AS $$
+    DECLARE
+      v_description TEXT;
+      v_details JSONB;
+      v_tournament_id BIGINT;
+      v_tournament_name TEXT;
+      v_place INTEGER;
+    BEGIN
+      v_description := COALESCE(
+        NULLIF(current_setting('pokereza.balance_description', true), ''),
+        'Изменение баланса'
+      );
+
+      v_details := COALESCE(
+        NULLIF(current_setting('pokereza.balance_details', true), '')::jsonb,
+        '{}'::jsonb
+      );
+
+      v_tournament_id :=
+        NULLIF(current_setting('pokereza.balance_tournament_id', true), '')::BIGINT;
+
+      v_tournament_name :=
+        NULLIF(current_setting('pokereza.balance_tournament_name', true), '');
+
+      v_place :=
+        NULLIF(current_setting('pokereza.balance_place', true), '')::INTEGER;
+
+      IF NEW.rating_pts IS DISTINCT FROM OLD.rating_pts THEN
+        INSERT INTO pokereza_balance_history
+          (telegram_id,currency,amount,description,tournament_id,tournament_name,place,details)
+        VALUES
+          (NEW.telegram_id,'PTS',NEW.rating_pts-OLD.rating_pts,
+           v_description,v_tournament_id,v_tournament_name,v_place,v_details);
+      END IF;
+
+      IF NEW.balance_tj IS DISTINCT FROM OLD.balance_tj THEN
+        INSERT INTO pokereza_balance_history
+          (telegram_id,currency,amount,description,tournament_id,tournament_name,place,details)
+        VALUES
+          (NEW.telegram_id,'TJ',NEW.balance_tj-OLD.balance_tj,
+           v_description,v_tournament_id,v_tournament_name,v_place,v_details);
+      END IF;
+
+      RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql;
+
+    DROP TRIGGER IF EXISTS pokereza_users_balance_history_trigger
+      ON pokereza_users;
+
+    CREATE TRIGGER pokereza_users_balance_history_trigger
+      AFTER UPDATE OF rating_pts,balance_tj ON pokereza_users
+      FOR EACH ROW
+      EXECUTE FUNCTION pokereza_capture_balance_history();
+  `);
+
   await pgPool.query(`
     CREATE TABLE IF NOT EXISTS pokereza_penalties (
       id BIGSERIAL PRIMARY KEY,
@@ -461,6 +536,31 @@ async function syncTournamentPlayerLimits(db, tournamentId) {
       updated_at = NOW()
   `, [tournamentId]);
 }
+
+async function setBalanceHistoryContext(db, {
+  description = 'Изменение баланса',
+  tournamentId = null,
+  tournamentName = null,
+  place = null,
+  details = {}
+} = {}) {
+  await db.query(
+    `SELECT
+      set_config('pokereza.balance_description',$1,true),
+      set_config('pokereza.balance_tournament_id',$2,true),
+      set_config('pokereza.balance_tournament_name',$3,true),
+      set_config('pokereza.balance_place',$4,true),
+      set_config('pokereza.balance_details',$5,true)`,
+    [
+      String(description),
+      tournamentId == null ? '' : String(tournamentId),
+      tournamentName == null ? '' : String(tournamentName),
+      place == null ? '' : String(place),
+      JSON.stringify(details || {})
+    ]
+  );
+}
+
 async function writeAudit(db, actor, action, entityType, entityId, targetTelegramId, details={}) {
   const result=await db.query(`INSERT INTO pokereza_audit_log
     (actor_telegram_id,action,entity_type,entity_id,target_telegram_id,details)
@@ -566,6 +666,47 @@ app.post('/api/auth/telegram/check', async (req,res) => {
 });
 app.post('/api/auth/telegram', telegramAuth, (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
 app.get('/api/me', telegramAuth, async (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
+
+app.get('/api/profile/balance-history', telegramAuth, async (req,res) => {
+  try {
+    const limitRaw = Number(req.query?.limit || 3);
+    const limit = Math.max(
+      1,
+      Math.min(500, Number.isInteger(limitRaw) ? limitRaw : 3)
+    );
+
+    const result = await pgPool.query(`
+      SELECT
+        id,currency,amount,description,
+        tournament_id,tournament_name,place,
+        details,created_at
+      FROM pokereza_balance_history
+      WHERE telegram_id=$1
+      ORDER BY created_at DESC,id DESC
+      LIMIT $2
+    `, [String(req.tgUser.id),limit]);
+
+    res.json({
+      ok:true,
+      history:result.rows.map(row => ({
+        ...row,
+        id:Number(row.id),
+        amount:Number(row.amount),
+        tournament_id:row.tournament_id == null
+          ? null : Number(row.tournament_id),
+        place:row.place == null ? null : Number(row.place)
+      }))
+    });
+
+  } catch(e) {
+    console.error('Balance history:',e);
+    res.status(500).json({
+      ok:false,
+      error:'Не удалось загрузить историю баланса.'
+    });
+  }
+});
+
 app.post('/api/profile/nickname', telegramAuth, async (req, res) => {
   const nickname = String(req.body?.nickname || '').trim();
 
