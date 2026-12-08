@@ -2102,8 +2102,27 @@ app.put('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) => {
     const tourK=Number(old.rows[0].tournament_tour_k)||Number(old.rows[0].tour_k)||1;
     const points=calculateAwardedPoints(place,fieldSize,tourK);
     if(!points) throw new Error('Некорректное место, количество игроков или коэффициент.');
-    const before=old.rows[0],delta=points-Number(before.points_awarded);
-    await c.query('UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts+$1),updated_at=NOW() WHERE telegram_id=$2',[delta,before.telegram_id]);
+   const before=old.rows[0],delta=points-Number(before.points_awarded);
+
+await setBalanceHistoryContext(c, {
+  description: `Корректировка результата турнира: ${before.tournament_name}`,
+  tournamentId: Number(before.tournament_id),
+  tournamentName: before.tournament_name,
+  place: Number(place),
+  details: {
+    operation: 'result_edited',
+    previous_place: Number(before.place),
+    new_place: Number(place),
+    previous_points: Number(before.points_awarded),
+    new_points: points,
+    delta_points: delta
+  }
+});
+
+await c.query(
+  'UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts+$1),updated_at=NOW() WHERE telegram_id=$2',
+  [delta,before.telegram_id]
+);
     const updated=await c.query(`UPDATE pokereza_results SET place=$1,field_size=$2,tour_k=$3,points_awarded=$4,created_by=$5,created_at=NOW() WHERE id=$6 RETURNING *`,[Number(place),Number(fieldSize),Number(tourK),points,req.tgUser.id,id]);
     await writeAudit(c,req.tgUser.id,'result.updated','result',id,before.telegram_id,{tournament_id:before.tournament_id,tournament_name:before.tournament_name,before:{id:before.id,tournament_id:before.tournament_id,telegram_id:before.telegram_id,place:before.place,field_size:before.field_size,tour_k:Number(before.tour_k),points_awarded:Number(before.points_awarded),created_by:before.created_by},after:{id:Number(id),tournament_id:before.tournament_id,telegram_id:before.telegram_id,place:Number(place),field_size:Number(fieldSize),tour_k:Number(tourK),points_awarded:points,created_by:String(req.tgUser.id)}});
     await c.query('COMMIT'); res.json({ok:true,result:updated.rows[0]});
@@ -2163,8 +2182,24 @@ app.delete('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) =>
         [settlement.id]
       );
     }
-    const r=old.rows[0];
-    await c.query('UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',[r.points_awarded,r.telegram_id]);
+const r=old.rows[0];
+
+await setBalanceHistoryContext(c, {
+  description: `Отмена результата турнира: ${r.tournament_name}`,
+  tournamentId: Number(r.tournament_id),
+  tournamentName: r.tournament_name,
+  place: Number(r.place),
+  details: {
+    operation: 'result_deleted',
+    previous_place: Number(r.place),
+    removed_points: Number(r.points_awarded)
+  }
+});
+
+await c.query(
+  'UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',
+  [r.points_awarded,r.telegram_id]
+);
     await writeAudit(c,req.tgUser.id,'result.deleted','result',id,r.telegram_id,{tournament_id:r.tournament_id,tournament_name:r.tournament_name,place:r.place,field_size:r.field_size,points_awarded:Number(r.points_awarded),before:{...r,points_awarded:Number(r.points_awarded),tour_k:Number(r.tour_k)}});
     await c.query('DELETE FROM pokereza_results WHERE id=$1',[id]);
     await c.query('COMMIT'); res.json({ok:true});
@@ -2302,7 +2337,20 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
       }
 
       const delta = grossPoints - Number(before.points_awarded);
-
+await setBalanceHistoryContext(c, {
+  description: `Изменение результата турнира: ${t.rows[0].name}`,
+  tournamentId: Number(tournamentId),
+  tournamentName: t.rows[0].name,
+  place: Number(place),
+  details: {
+    operation: 'result_updated',
+    previous_place: Number(before.place),
+    new_place: Number(place),
+    previous_points: Number(before.points_awarded),
+    new_points: grossPoints,
+    delta_points: delta
+  }
+});
       await c.query(`
         UPDATE pokereza_users
         SET rating_pts=GREATEST(0,rating_pts+$1),
