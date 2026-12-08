@@ -2617,7 +2617,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <div class="admin-grid">
     <div><label class="sub" for="adminPlayerPts">Рейтинг PTS</label><input class="adm-input" id="adminPlayerPts" type="number" min="0" step="1" inputmode="numeric"></div>
     <div><label class="sub" for="adminPlayerTj">Баланс TJ</label><input class="adm-input" id="adminPlayerTj" type="number" min="0" step="1" inputmode="numeric"></div>
-    <div><label class="sub" for="adminPlayerWins">Количество побед</label><input class="adm-input" id="adminPlayerWins" type="number" min="0" step="1" inputmode="numeric"></div>
+    <div>   <label class="sub" for="adminPlayerWins">Количество побед</label>   <input class="adm-input" id="adminPlayerWins" type="number" min="0" step="1" inputmode="numeric" placeholder="Автоматически">   <button class="back-admin" id="adminPlayerWinsReset" type="button" style="margin-top:7px;width:100%">     СБРОСИТЬ К АВТОПОДСЧЁТУ   </button>   <div class="sub" id="adminPlayerWinsHint" style="margin-top:6px"></div> </div>
   </div>
   <div class="sub" style="margin-top:8px">Значения задаются целиком и сохраняются на сервере.</div>
   <div class="editor-actions"><button class="action" id="adminPlayerStatsSave" type="button">СОХРАНИТЬ ИЗМЕНЕНИЯ</button><button class="back-admin" id="adminPlayerStatsCancel" type="button">ОТМЕНА</button></div>
@@ -5669,8 +5669,19 @@ async function showAdminPlayer(id) {
     document.getElementById('adminPlayerTj').value =
       Number(p.balance_tj) || 0;
 
-    document.getElementById('adminPlayerWins').value =
-      Number(p.wins) || 0;
+   const winsInput = document.getElementById('adminPlayerWins');
+
+winsInput.value =
+  p.wins_override === null || p.wins_override === undefined
+    ? ''
+    : Number(p.wins_override);
+
+winsInput.placeholder = 'Автоматически';
+
+document.getElementById('adminPlayerWinsHint').textContent =
+  p.wins_override === null || p.wins_override === undefined
+    ? 'Автоподсчёт: ' + Number(p.wins || 0) + ' побед по результатам турниров.'
+    : 'Ручная корректировка активна. Сейчас отображается: ' + Number(p.wins) + ' побед.';
 
     document.getElementById('adminPlayerStatsMessage').textContent = '';
 
@@ -5803,27 +5814,74 @@ async function deleteAdminPlayer(telegramId, playerLabel) {
   }
 }
 
-async function saveAdminPlayerStats(){
- if(!adminEditingPlayerId)return;
- const rating_pts=Number(document.getElementById('adminPlayerPts').value);
- const balance_tj=Number(document.getElementById('adminPlayerTj').value);
- const wins=Number(document.getElementById('adminPlayerWins').value);
- const msg=document.getElementById('adminPlayerStatsMessage');
- if(!Number.isSafeInteger(rating_pts)||rating_pts<0||!Number.isSafeInteger(balance_tj)||balance_tj<0||!Number.isSafeInteger(wins)||wins<0){msg.textContent='Укажи целые неотрицательные значения PTS, TJ и побед.';return;}
- const label=document.getElementById('adminPlayerEditorInfo').textContent;
- if(!window.confirm('Подтвердить сохранение изменений для '+label+'? Новые значения PTS, TJ и побед будут записаны на сервер.'))return;
- const btn=document.getElementById('adminPlayerStatsSave');btn.disabled=true;btn.textContent='СОХРАНЕНИЕ…';msg.textContent='Отправляем изменения на сервер…';
- try{
-  await apiRequest('/api/admin/players/'+encodeURIComponent(adminEditingPlayerId)+'/stats',{method:'PUT',body:JSON.stringify({rating_pts,balance_tj,wins})});
-  await loadSharedData();await loadAdminConsole();
-  await showAdminPlayer(adminEditingPlayerId);
-  msg.textContent='Изменения сохранены на сервере. Балансы и статистика обновлены.';
- }catch(e){msg.textContent='Ошибка сохранения: '+e.message;}
- finally{btn.disabled=false;btn.textContent='СОХРАНИТЬ ИЗМЕНЕНИЯ';}
+async function saveAdminPlayerStats() {
+  if (!adminEditingPlayerId) return;
+
+  const rating_pts = Number(document.getElementById('adminPlayerPts').value);
+  const balance_tj = Number(document.getElementById('adminPlayerTj').value);
+
+  const winsValue = document.getElementById('adminPlayerWins').value.trim();
+  const wins = winsValue === '' ? null : Number(winsValue);
+
+  const msg = document.getElementById('adminPlayerStatsMessage');
+
+  if (
+    !Number.isSafeInteger(rating_pts) || rating_pts < 0 ||
+    !Number.isSafeInteger(balance_tj) || balance_tj < 0 ||
+    (wins !== null && (!Number.isSafeInteger(wins) || wins < 0))
+  ) {
+    msg.textContent = 'Укажи целые неотрицательные значения PTS, TJ и побед.';
+    return;
+  }
+
+  const label = document.getElementById('adminPlayerEditorInfo').textContent;
+
+  const winsDescription = wins === null
+    ? 'Количество побед снова будет рассчитываться автоматически по результатам турниров.'
+    : 'Будет установлено ручное значение побед: ' + wins + '.';
+
+  if (!window.confirm(
+    'Подтвердить сохранение изменений для ' + label + '?\n\n' +
+    'PTS и TJ будут сохранены.\n' + winsDescription
+  )) return;
+
+  const btn = document.getElementById('adminPlayerStatsSave');
+  btn.disabled = true;
+  btn.textContent = 'СОХРАНЕНИЕ…';
+  msg.textContent = 'Отправляем изменения на сервер…';
+
+  try {
+    await apiRequest(
+      '/api/admin/players/' + encodeURIComponent(adminEditingPlayerId) + '/stats',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ rating_pts, balance_tj, wins })
+      }
+    );
+
+    await loadSharedData();
+    await loadAdminConsole();
+    await showAdminPlayer(adminEditingPlayerId);
+
+    msg.textContent = 'Изменения сохранены. Статистика обновлена.';
+  } catch (e) {
+    msg.textContent = 'Ошибка сохранения: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'СОХРАНИТЬ ИЗМЕНЕНИЯ';
+  }
 }
-document.getElementById('adminPlayerStatsSave')?.addEventListener('click',saveAdminPlayerStats);
-document.getElementById('adminPlayerStatsCancel')?.addEventListener('click',()=>{document.getElementById('adminPlayerEditor').hidden=true;adminEditingPlayerId=null;});
-let adminEditingResult=null;
+ document.getElementById('adminPlayerStatsSave')?.addEventListener('click',saveAdminPlayerStats);
+
+document.getElementById('adminPlayerWinsReset')?.addEventListener('click', () => {
+  document.getElementById('adminPlayerWins').value = '';
+  saveAdminPlayerStats();
+});
+
+document.getElementById('adminPlayerStatsCancel')?.addEventListener('click',()=>{
+  document.getElementById('adminPlayerEditor').hidden=true;
+  adminEditingPlayerId=null;
+});
 function editAdminResult(r){
  adminEditingResult=r;
  const editor=document.getElementById('adminResultEditor');editor.hidden=false;
