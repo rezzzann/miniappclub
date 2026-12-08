@@ -140,7 +140,7 @@ async function telegramAuth(req, res, next) {
 ]);
     req.tgUser = tgUser;
     req.profile = result.rows[0];
-    const winsResult = await pgPool.query(`SELECT COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id WHERE u.telegram_id=$1 GROUP BY u.telegram_id`, [String(tgUser.id)]);
+    const winsResult = await pgPool.query(`   SELECT     COALESCE(       u.wins_override,       COUNT(r.id) FILTER (WHERE r.place = 1)::int     )::int AS wins,     u.wins_override   FROM pokereza_users u   LEFT JOIN pokereza_results r ON r.telegram_id = u.telegram_id   WHERE u.telegram_id = $1   GROUP BY u.telegram_id `, [String(tgUser.id)]);  req.profile.wins = Number(winsResult.rows[0]?.wins || 0); req.profile.wins_override = winsResult.rows[0]?.wins_override ?? null;
     req.profile.wins = Number(winsResult.rows[0]?.wins || 0);
     req.isAppAdmin = req.profile.role === 'admin';
     next();
@@ -1845,7 +1845,7 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res) =
 });
 app.post('/api/tournaments/:id/publish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET published=TRUE WHERE id=$1 RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(404).json({ok:false,error:'Турнир не найден.'});await writeAudit(pgPool,req.tgUser.id,'tournament.published','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
 app.post('/api/tournaments/:id/finish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET finished=TRUE,finished_at=NOW() WHERE id=$1 AND published=TRUE RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(400).json({ok:false,error:'Нельзя завершить неопубликованный или отсутствующий турнир.'});await writeAudit(pgPool,req.tgUser.id,'tournament.finished','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
-app.get('/api/admin/players', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.rating_pts,u.balance_tj,COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id GROUP BY u.telegram_id ORDER BY u.first_name NULLS LAST,u.username NULLS LAST`);res.json({ok:true,players:q.rows.map(r=>({...r,rating_pts:Number(r.rating_pts),balance_tj:Number(r.balance_tj),wins:Number(r.wins)}))}); });
+app.get('/api/admin/players', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.rating_pts,u.balance_tj,u.wins_override,COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id GROUP BY u.telegram_id ORDER BY u.first_name NULLS LAST,u.username NULLS LAST`);res.json({ok:true,players:q.rows.map(r=>({...r,rating_pts:Number(r.rating_pts),balance_tj:Number(r.balance_tj),wins:Number(r.wins)}))}); });
 // Полное удаление профиля Mini App. MongoDB старого Telegram-бота рассадки не затрагивается.
 app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, async (req,res) => {
   const targetId=String(req.params.telegramId||'').trim();
@@ -1960,8 +1960,16 @@ app.put('/api/admin/players/:telegramId/stats', telegramAuth, requireAppAdmin, a
   const id=String(req.params.telegramId);
   const ratingPts=Number(req.body?.rating_pts);
   const balanceTj=Number(req.body?.balance_tj);
-  const wins=Number(req.body?.wins);
-  if(!Number.isSafeInteger(ratingPts)||ratingPts<0||!Number.isSafeInteger(balanceTj)||balanceTj<0||!Number.isSafeInteger(wins)||wins<0)
+ const winsRaw = req.body?.wins;
+const wins = winsRaw === null || winsRaw === ''
+  ? null
+  : Number(winsRaw);
+
+if (
+  !Number.isSafeInteger(ratingPts) || ratingPts < 0 ||
+  !Number.isSafeInteger(balanceTj) || balanceTj < 0 ||
+  (wins !== null && (!Number.isSafeInteger(wins) || wins < 0))
+)
     return res.status(400).json({ok:false,error:'PTS, TJ и количество побед должны быть целыми неотрицательными числами.'});
   const c=await pgPool.connect();
   try {
@@ -1983,10 +1991,14 @@ await setBalanceHistoryContext(c, {
   }
 });
 
-const updated=await c.query(`UPDATE pokereza_users SET rating_pts=$1,balance_tj=$2,wins_override=$3,updated_at=NOW() WHERE telegram_id=$4 RETURNING telegram_id,rating_pts,balance_tj,wins_override`,[ratingPts,balanceTj,wins,id]);
+const updated = await c.query(`   UPDATE pokereza_users   SET rating_pts=$1,       balance_tj=$2,       wins_override=$3,       updated_at=NOW()   WHERE telegram_id=$4   RETURNING telegram_id,rating_pts,balance_tj,wins_override `, [ratingPts, balanceTj, wins, id]);
     await writeAudit(c,req.tgUser.id,'player.stats.updated','player',id,id,{
       before:{rating_pts:Number(before.rating_pts),balance_tj:Number(before.balance_tj),wins_override:before.wins_override},
-      after:{rating_pts:ratingPts,balance_tj:balanceTj,wins_override:wins}
+      after: {
+  rating_pts: ratingPts,
+  balance_tj: balanceTj,
+  wins_override: wins
+}
     });
     await c.query('COMMIT');
     res.json({ok:true,player:{...updated.rows[0],rating_pts:Number(updated.rows[0].rating_pts),balance_tj:Number(updated.rows[0].balance_tj),wins}});
@@ -1997,7 +2009,7 @@ const updated=await c.query(`UPDATE pokereza_users SET rating_pts=$1,balance_tj=
 app.get('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, async (req,res) => {
   const id=String(req.params.telegramId);
   const [u,r,a]=await Promise.all([
-    pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.photo_url,u.rating_pts,u.balance_tj,u.created_at,
+    pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.photo_url,u.rating_pts,u.balance_tj,u.wins_override,u.created_at,
       COUNT(pr.id)::int AS tournaments,COALESCE(u.wins_override,COUNT(pr.id) FILTER(WHERE pr.place=1)::int)::int AS wins,
       COUNT(pr.id) FILTER(WHERE pr.place<=3)::int AS top3
       FROM pokereza_users u LEFT JOIN pokereza_results pr ON pr.telegram_id=u.telegram_id
