@@ -771,7 +771,16 @@ app.post('/api/profile/nickname', telegramAuth, async (req, res) => {
     if (balance < cost) {
       throw new Error('Для смены никнейма необходимо 1000 TJ. Недостаточно жетонов.');
     }
-
+if (cost > 0) {
+  await setBalanceHistoryContext(c, {
+    description: 'Смена никнейма',
+    details: {
+      old_nickname: oldNickname,
+      new_nickname: nickname,
+      cost_tj: cost
+    }
+  });
+}
     const updated = await c.query(
       `UPDATE pokereza_users
        SET nickname = $1,
@@ -1478,6 +1487,17 @@ app.post('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, 
       );
     }
 const balanceBefore = Number(player.rows[0].balance_tj);
+    await setBalanceHistoryContext(c, {
+  description: type === 'reentry'
+    ? 'Покупка реэнтри'
+    : 'Покупка аддона',
+  tournamentId: Number(tournamentId),
+  tournamentName: t.name,
+  details: {
+    purchase_type: type,
+    cost_tj: price
+  }
+});
     const debit = await c.query(`
       UPDATE pokereza_users
       SET balance_tj=balance_tj-$1,updated_at=NOW()
@@ -1657,7 +1677,19 @@ const laterOperations = await c.query(`
           'Баланс TJ изменился после покупки. Автоматический возврат запрещён, чтобы не затронуть другие операции.'
         );
       }
-
+await setBalanceHistoryContext(c, {
+  description: p.purchase_type === 'reentry'
+    ? 'Возврат за отмену реэнтри'
+    : 'Возврат за отмену аддона',
+  tournamentId: Number(tournamentId),
+  tournamentName: p.tournament_name || 'Турнир',
+  details: {
+    purchase_id: Number(p.id),
+    purchase_type: p.purchase_type,
+    cost_tj: Number(p.cost_tj),
+    rollback: true
+  }
+});
       // Возвращаем исходный баланс, а не просто прибавляем стоимость.
       const restored = await c.query(`
         UPDATE pokereza_users
@@ -2356,7 +2388,18 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
 
         appliedPenalty = p;
       }
-
+await setBalanceHistoryContext(c, {
+  description: `Результат турнира: ${t.rows[0].name}`,
+  tournamentId: Number(tournamentId),
+  tournamentName: t.rows[0].name,
+  place: Number(place),
+  details: {
+    place: Number(place),
+    gross_points: grossPoints,
+    penalty_deduction: deduction,
+    net_points: netPoints
+  }
+});
       await c.query(`
         UPDATE pokereza_users
         SET rating_pts=rating_pts+$1,
@@ -2551,7 +2594,17 @@ const deductedTj = Math.min(tjBefore, amountTj);
 
 const unpaidPts = amountPts - deductedPts;
 const unpaidTj = amountTj - deductedTj;
-
+await setBalanceHistoryContext(c, {
+  description: `Штраф: ${reason}`,
+  tournamentId: Number(tournamentId),
+  tournamentName,
+  details: {
+    penalty: true,
+    reason,
+    amount_pts: deductedPts,
+    amount_tj: deductedTj
+  }
+});
 await c.query(`
   UPDATE pokereza_users
   SET rating_pts=rating_pts-$1,
