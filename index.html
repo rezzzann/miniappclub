@@ -3458,7 +3458,7 @@ async function tournamentPayload(t){return {name:t.name,date:t.date||'',startTim
 async function saveTournament(){
  if(!selectedTournament)return;
  applyTournament();
- try{const payload=await tournamentPayload(selectedTournament);const data=await apiRequest('/api/tournaments/'+selectedTournament.id,{method:'PUT',body:JSON.stringify(payload)});document.getElementById('admSaveMsg').textContent='Изменения сохранены на сервере.';await loadSharedData();await loadTournamentPurchases();selectedTournament=tournaments.find(t=>t.id===String(data.tournament.id))||selectedTournament;document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';}
+ try{const payload=await tournamentPayload(selectedTournament);const data=await apiRequest('/api/tournaments/'+selectedTournament.id,{method:'PUT',body:JSON.stringify(payload)});document.getElementById('admSaveMsg').textContent='Изменения сохранены на сервере.';await loadSharedData();selectedTournament=tournaments.find(t=>t.id===String(data.tournament.id))||selectedTournament;await loadTournamentPurchases();document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';}
  catch(e){document.getElementById('admSaveMsg').textContent='Ошибка сохранения: '+e.message;alert('Не удалось сохранить турнир: '+e.message);}
 }
 async function publishTournament(id){
@@ -3505,9 +3505,9 @@ async function savePreTournamentReentry() {
     });
 
     await loadSharedData();
-await loadTournamentPurchases();
     selectedTournament =
       tournaments.find(t => t.id === tournamentId) || selectedTournament;
+   await loadTournamentPurchases();
 
     document.getElementById('admReMax').value = selectedTournament.reMax;
     document.getElementById('admReCost').value = selectedTournament.reCost;
