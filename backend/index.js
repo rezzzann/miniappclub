@@ -1968,8 +1968,22 @@ app.put('/api/admin/players/:telegramId/stats', telegramAuth, requireAppAdmin, a
     await c.query('BEGIN');
     const old=await c.query('SELECT rating_pts,balance_tj,wins_override FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',[id]);
     if(!old.rowCount) throw new Error('Игрок не найден.');
-    const before=old.rows[0];
-    const updated=await c.query(`UPDATE pokereza_users SET rating_pts=$1,balance_tj=$2,wins_override=$3,updated_at=NOW() WHERE telegram_id=$4 RETURNING telegram_id,rating_pts,balance_tj,wins_override`,[ratingPts,balanceTj,wins,id]);
+   const before=old.rows[0];
+
+await setBalanceHistoryContext(c, {
+  description: 'Ручная корректировка баланса организатором',
+  details: {
+    operation: 'manual_balance_adjustment',
+    previous_pts: Number(before.rating_pts),
+    new_pts: ratingPts,
+    delta_pts: ratingPts - Number(before.rating_pts),
+    previous_tj: Number(before.balance_tj),
+    new_tj: balanceTj,
+    delta_tj: balanceTj - Number(before.balance_tj)
+  }
+});
+
+const updated=await c.query(`UPDATE pokereza_users SET rating_pts=$1,balance_tj=$2,wins_override=$3,updated_at=NOW() WHERE telegram_id=$4 RETURNING telegram_id,rating_pts,balance_tj,wins_override`,[ratingPts,balanceTj,wins,id]);
     await writeAudit(c,req.tgUser.id,'player.stats.updated','player',id,id,{
       before:{rating_pts:Number(before.rating_pts),balance_tj:Number(before.balance_tj),wins_override:before.wins_override},
       after:{rating_pts:ratingPts,balance_tj:balanceTj,wins_override:wins}
@@ -2028,10 +2042,51 @@ if (penalties.rowCount) {
     'Нельзя удалить турнир, к которому привязаны штрафы. Сначала необходимо отдельно обработать их историю.'
   );
 }
-    const results=await c.query('SELECT telegram_id,SUM(points_awarded)::bigint AS points FROM pokereza_results WHERE tournament_id=$1 GROUP BY telegram_id',[id]);
-    for(const row of results.rows) await c.query('UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',[Number(row.points),row.telegram_id]);
-    const awards=await c.query('SELECT telegram_id,SUM(reward_tj)::bigint AS reward FROM pokereza_user_achievements WHERE tournament_id=$1 GROUP BY telegram_id',[id]);
-    for(const row of awards.rows) await c.query('UPDATE pokereza_users SET balance_tj=GREATEST(0,balance_tj-$1),updated_at=NOW() WHERE telegram_id=$2',[Number(row.reward),row.telegram_id]);
+    const results=await c.query(
+  'SELECT telegram_id,SUM(points_awarded)::bigint AS points FROM pokereza_results WHERE tournament_id=$1 GROUP BY telegram_id',
+  [id]
+);
+
+for(const row of results.rows) {
+  await setBalanceHistoryContext(c, {
+    description: `Списание PTS при удалении турнира: ${t.rows[0].name}`,
+    tournamentId: Number(id),
+    tournamentName: t.rows[0].name,
+    details: {
+      operation: 'tournament_deleted',
+      currency: 'PTS',
+      amount: Number(row.points)
+    }
+  });
+
+  await c.query(
+    'UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',
+    [Number(row.points),row.telegram_id]
+  );
+}
+
+const awards=await c.query(
+  'SELECT telegram_id,SUM(reward_tj)::bigint AS reward FROM pokereza_user_achievements WHERE tournament_id=$1 GROUP BY telegram_id',
+  [id]
+);
+
+for(const row of awards.rows) {
+  await setBalanceHistoryContext(c, {
+    description: `Списание TJ при удалении турнира: ${t.rows[0].name}`,
+    tournamentId: Number(id),
+    tournamentName: t.rows[0].name,
+    details: {
+      operation: 'tournament_deleted',
+      currency: 'TJ',
+      amount: Number(row.reward)
+    }
+  });
+
+  await c.query(
+    'UPDATE pokereza_users SET balance_tj=GREATEST(0,balance_tj-$1),updated_at=NOW() WHERE telegram_id=$2',
+    [Number(row.reward),row.telegram_id]
+  );
+}
     
 // Удаляем покупки и лимиты, привязанные к этому турниру.
 // Общий журнал pokereza_audit_log сохраняем.
@@ -2789,7 +2844,17 @@ app.post('/api/admin/penalties/:id/settle',
       const actual = Math.min(amount,unpaid,balance);
 
       if (actual <= 0) throw new Error('На балансе игрока недостаточно средств.');
-
+await setBalanceHistoryContext(c, {
+  description: `Погашение штрафа: ${p.reason || 'без указания причины'}`,
+  tournamentId: p.tournament_id == null ? null : Number(p.tournament_id),
+  tournamentName: p.tournament_name || null,
+  details: {
+    operation: 'penalty_settled',
+    penalty_id: Number(p.id),
+    currency,
+    amount: actual
+  }
+});
       await c.query(`
         UPDATE pokereza_users
         SET ${balanceField}=${balanceField}-$1,updated_at=NOW()
@@ -3012,8 +3077,25 @@ const tournamentName = tournament.rows[0]?.name || null;
 
     const netReward = total - deduction;
 
-    const updated = await c.query(`
-      UPDATE pokereza_users
+await setBalanceHistoryContext(c, {
+  description: deduction > 0
+    ? 'Награда за достижения за вычетом погашения штрафа'
+    : 'Награда за достижения',
+  tournamentId: linkedTournament == null ? null : Number(linkedTournament),
+  tournamentName,
+  details: {
+    operation: 'achievements_awarded',
+    achievement_ids: ids,
+    achievement_names: achievementNames,
+    gross_reward_tj: total,
+    penalty_deduction_tj: deduction,
+    net_reward_tj: netReward,
+    penalty_id: appliedPenalty ? Number(appliedPenalty.id) : null
+  }
+});
+
+const updated = await c.query(`
+  UPDATE pokereza_users
       SET balance_tj=balance_tj+$1,
           updated_at=NOW()
       WHERE telegram_id=$2
