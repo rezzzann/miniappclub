@@ -1858,10 +1858,50 @@ if (penalties.rowCount) {
     for(const row of results.rows) await c.query('UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',[Number(row.points),row.telegram_id]);
     const awards=await c.query('SELECT telegram_id,SUM(reward_tj)::bigint AS reward FROM pokereza_user_achievements WHERE tournament_id=$1 GROUP BY telegram_id',[id]);
     for(const row of awards.rows) await c.query('UPDATE pokereza_users SET balance_tj=GREATEST(0,balance_tj-$1),updated_at=NOW() WHERE telegram_id=$2',[Number(row.reward),row.telegram_id]);
-    await c.query('DELETE FROM pokereza_results WHERE tournament_id=$1',[id]);
-    await c.query('DELETE FROM pokereza_user_achievements WHERE tournament_id=$1',[id]);
-    await writeAudit(c,req.tgUser.id,'tournament.deleted','tournament',id,null,{name:t.rows[0].name,removedResults:results.rowCount,removedAchievementAwards:awards.rowCount});
-    await c.query('DELETE FROM pokereza_tournaments WHERE id=$1',[id]);
+    
+// Удаляем покупки и лимиты, привязанные к этому турниру.
+// Общий журнал pokereza_audit_log сохраняем.
+await c.query(
+  'DELETE FROM pokereza_tournament_purchases WHERE tournament_id=$1',
+  [id]
+);
+
+await c.query(
+  'DELETE FROM pokereza_tournament_player_limits WHERE tournament_id=$1',
+  [id]
+);
+
+// Удаляем результаты и достижения турнира.
+await c.query(
+  'DELETE FROM pokereza_results WHERE tournament_id=$1',
+  [id]
+);
+
+await c.query(
+  'DELETE FROM pokereza_user_achievements WHERE tournament_id=$1',
+  [id]
+);
+
+await writeAudit(
+  c,
+  req.tgUser.id,
+  'tournament.deleted',
+  'tournament',
+  id,
+  null,
+  {
+    name:t.rows[0].name,
+    removedResults:results.rowCount,
+    removedAchievementAwards:awards.rowCount
+  }
+);
+
+// Удаляем сам турнир.
+await c.query(
+  'DELETE FROM pokereza_tournaments WHERE id=$1',
+  [id]
+);
+
     await c.query('COMMIT'); res.json({ok:true});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
