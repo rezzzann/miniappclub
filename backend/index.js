@@ -1588,11 +1588,14 @@ app.post(
       const tournamentId = String(req.params.tournamentId);
       const purchaseId = String(req.params.purchaseId);
 
-      const purchase = await c.query(`
-        SELECT *
-        FROM pokereza_tournament_purchases
-        WHERE id=$1 AND tournament_id=$2
-        FOR UPDATE
+     const purchase = await c.query(`
+        SELECT
+          p.*,
+          t.name AS tournament_name
+        FROM pokereza_tournament_purchases p
+        JOIN pokereza_tournaments t ON t.id=p.tournament_id
+        WHERE p.id=$1 AND p.tournament_id=$2
+        FOR UPDATE OF p
       `, [purchaseId,tournamentId]);
 
       if (!purchase.rowCount) {
