@@ -1841,7 +1841,91 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   line-height: 1.6;
   margin-bottom: 22px;
 }
- 
+ .purchase-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(92px,auto) minmax(92px,auto);
+  gap: 8px;
+  align-items: center;
+}
+
+.purchase-heading {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.purchase-price {
+  display: block;
+  color: var(--gold2);
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.purchase-player {
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.purchase-button {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 5px;
+  border: 1px solid #d9ad5866;
+  border-radius: 9px;
+  background: linear-gradient(120deg,#302516,#514126);
+  color: var(--gold2);
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.purchase-button:disabled {
+  opacity: .35;
+  filter: grayscale(1);
+}
+
+.purchase-empty {
+  padding: 14px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.purchase-history-entry {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.purchase-history-entry strong {
+  color: var(--gold2);
+}
+
+.purchase-rollback {
+  margin-top: 7px;
+  padding: 7px 12px;
+  border: 1px solid #a34a4a66;
+  border-radius: 8px;
+  background: #351b1b;
+  color: #f0aaaa;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+@media(max-width:360px) {
+  .purchase-grid {
+    grid-template-columns: minmax(0,1fr) 82px 82px;
+    gap: 5px;
+  }
+  .purchase-button {
+    font-size: 9px;
+  }
+}
 </style>
 </head>
 <body>
@@ -2301,7 +2385,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div id="adminEditor" style="display:none">
 <button class="back-admin" onclick="backToTournamentList()">← К СПИСКУ ТУРНИРОВ</button>
 <div class="section-head"><h2 id="editorHeading">Настройки турнира</h2><span id="editorState">ЧЕРНОВИК</span></div>
-<div class="admin-tabs">   <button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button>   <button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Реэнтри и аддон</button>   <button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button> </div>
+<div class="admin-tabs">   <button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button>   <button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Реэнтри и аддон</button>   <button class="admin-tab" id="purchasesTabButton" onclick="showAdminTab('purchasesTab',this)" disabled>Докуп</button>   <button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button> </div>
 <div class="admin-tab-panel" id="cardTab"><div class="panel">
 <label class="sub">Название турнира</label><input id="admName" value="POKEREZA FRIDAY #01" class="adm-input">
 <div class="admin-grid">
@@ -2452,7 +2536,44 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
   </div>
 </div>
+<div class="admin-tab-panel" id="purchasesTab" style="display:none">
 
+  <div class="section-head">
+    <h2>Докуп</h2>
+    <span>УПРАВЛЕНИЕ ПОКУПКАМИ</span>
+  </div>
+
+  <div class="panel">
+
+    <div id="purchaseUnavailable" class="muted-note">
+      Для этого турнира не настроены покупки реэнтри или аддона.
+    </div>
+
+    <div id="purchasePlayers" style="display:none"></div>
+
+    <div id="purchaseMessage" class="sub" style="margin-top:12px"></div>
+
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+
+    <div class="section-head">
+      <h2>Журнал покупок</h2>
+      <span>ИСТОРИЯ ОПЕРАЦИЙ</span>
+    </div>
+
+    <button
+      type="button"
+      class="action"
+      id="purchaseHistoryToggle"
+      onclick="togglePurchaseHistory()"
+    >ПОКАЗАТЬ ЖУРНАЛ</button>
+
+    <div id="purchaseHistory" style="display:none;margin-top:12px"></div>
+
+  </div>
+
+</div>
 <div class="admin-tab-panel" id="statusTab" style="display:none"><div class="section-head"><h2>Статус турнира</h2><span>АВТОМАТИЧЕСКИ ПО ВРЕМЕНИ</span></div>
 <div class="panel">
 <div class="result-line"><span>Текущий статус</span><strong id="adminTournamentStatus">Ожидание времени начала</strong></div>
@@ -2794,9 +2915,354 @@ function goView(id){
 }
 document.querySelectorAll('.nav').forEach(btn=>btn.addEventListener('click',()=>goView(btn.dataset.view)));
 function openAdmin(){if(!isOrganizer())return;goView('admin');backToTournamentList();const first=document.querySelector('#organizerMainTabs .admin-tab');if(first)showOrganizerMainTab('adminMainPanel',first);}
+let tournamentPurchaseData = null;
+let purchaseHistoryVisible = false;
+
+async function loadTournamentPurchases() {
+  const button = document.getElementById('purchasesTabButton');
+  const host = document.getElementById('purchasePlayers');
+  const unavailable = document.getElementById('purchaseUnavailable');
+  const message = document.getElementById('purchaseMessage');
+
+  if (!selectedTournament || !button || !host) return;
+
+  button.disabled = true;
+  if (message) message.textContent = 'Загрузка данных…';
+
+  try {
+    const data = await apiRequest(
+      '/api/admin/tournaments/' + selectedTournament.id + '/purchases'
+    );
+
+    tournamentPurchaseData = data;
+
+    const reentryEnabled =
+      data.settings.re_cost > 0 && data.settings.re_max > 0;
+
+    const addonEnabled =
+      data.settings.addon_enabled && data.settings.addon_cost > 0;
+
+    const hasPurchases = reentryEnabled || addonEnabled;
+
+    button.disabled = !hasPurchases;
+
+    if (!hasPurchases) {
+      host.style.display = 'none';
+      unavailable.style.display = 'block';
+      if (message) message.textContent = '';
+      renderPurchaseHistory(data.history || []);
+      return;
+    }
+
+    unavailable.style.display = 'none';
+    host.style.display = 'block';
+
+    renderTournamentPurchases(data);
+    renderPurchaseHistory(data.history || []);
+
+    if (message) message.textContent = '';
+
+  } catch (e) {
+    button.disabled = true;
+    if (message) message.textContent =
+      'Не удалось загрузить покупки: ' + e.message;
+  }
+}
+
+function renderTournamentPurchases(data) {
+  const host = document.getElementById('purchasePlayers');
+  const reentryEnabled =
+    data.settings.re_cost > 0 && data.settings.re_max > 0;
+
+  const addonEnabled =
+    data.settings.addon_enabled && data.settings.addon_cost > 0;
+
+  host.replaceChildren();
+
+  const grid = document.createElement('div');
+  grid.className = 'purchase-grid';
+
+  const nameHeading = document.createElement('div');
+  nameHeading.className = 'purchase-heading';
+  nameHeading.textContent = 'УЧАСТНИК';
+
+  const reHeading = document.createElement('div');
+  reHeading.className = 'purchase-heading';
+
+  if (reentryEnabled) {
+    const price = document.createElement('span');
+    price.className = 'purchase-price';
+    price.textContent = data.settings.re_cost + ' TJ';
+    reHeading.append(price, document.createTextNode('РЕЭНТРИ'));
+  }
+
+  const addonHeading = document.createElement('div');
+  addonHeading.className = 'purchase-heading';
+
+  if (addonEnabled) {
+    const price = document.createElement('span');
+    price.className = 'purchase-price';
+    price.textContent = data.settings.addon_cost + ' TJ';
+    addonHeading.append(price, document.createTextNode('АДДОН'));
+  }
+
+  grid.append(nameHeading);
+
+  if (reentryEnabled) grid.append(reHeading);
+  if (addonEnabled) grid.append(addonHeading);
+
+  // Колонки остаются строго выровненными даже при отключении одного типа.
+  if (!reentryEnabled || !addonEnabled) {
+    grid.style.gridTemplateColumns = 'minmax(0,1fr) minmax(92px,auto)';
+  }
+
+  host.append(grid);
+
+  if (!data.players.length) {
+    const empty = document.createElement('div');
+    empty.className = 'purchase-empty';
+    empty.textContent = 'Участников турнира пока нет.';
+    host.append(empty);
+    return;
+  }
+
+  data.players.forEach(player => {
+    const row = document.createElement('div');
+    row.className = 'purchase-grid';
+
+    if (!reentryEnabled || !addonEnabled) {
+      row.style.gridTemplateColumns =
+        'minmax(0,1fr) minmax(92px,auto)';
+    }
+
+    const name = document.createElement('div');
+    name.className = 'purchase-player';
+    name.textContent = player.nickname || 'Игрок';
+    row.append(name);
+
+    if (reentryEnabled) {
+      const reentry = document.createElement('button');
+      reentry.type = 'button';
+      reentry.className = 'purchase-button';
+      reentry.textContent = 'РЕЭНТРИ: ' + player.reentry_remaining;
+      reentry.disabled = player.reentry_remaining <= 0;
+
+      reentry.onclick = () =>
+        makeTournamentPurchase(player, 'reentry');
+
+      row.append(reentry);
+    }
+
+    if (addonEnabled) {
+      const addon = document.createElement('button');
+      addon.type = 'button';
+      addon.className = 'purchase-button';
+      addon.textContent = 'АДДОН';
+      addon.disabled =
+        !player.addon_allowed || player.addon_used;
+
+      addon.onclick = () =>
+        makeTournamentPurchase(player, 'addon');
+
+      row.append(addon);
+    }
+
+    host.append(row);
+  });
+}
+
+async function makeTournamentPurchase(player, type) {
+  if (!selectedTournament || !tournamentPurchaseData) return;
+
+  const settings = tournamentPurchaseData.settings;
+
+  const price = type === 'reentry'
+    ? settings.re_cost
+    : settings.addon_cost;
+
+  const title = type === 'reentry' ? 'Реэнтри' : 'Аддон';
+
+  const remaining = type === 'reentry'
+    ? player.reentry_remaining
+    : 1;
+
+  const confirmation =
+    'Подтвердить покупку?\n\n' +
+    'Игрок: ' + player.nickname + '\n' +
+    'Покупка: ' + title + '\n' +
+    'Стоимость: ' + price + ' TJ\n' +
+    'Баланс игрока: ' + player.balance_tj + ' TJ\n' +
+    'Остаток лимита до покупки: ' + remaining + '\n\n' +
+    'Списать TJ с баланса игрока?';
+
+  if (!confirm(confirmation)) return;
+
+  const message = document.getElementById('purchaseMessage');
+  message.textContent = 'Обрабатываем покупку…';
+
+  try {
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : 'purchase-' + Date.now() + '-' +
+          Math.random().toString(36).slice(2);
+
+    await apiRequest(
+      '/api/admin/tournaments/' + selectedTournament.id + '/purchases',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          telegramId: player.telegram_id,
+          type,
+          idempotencyKey
+        })
+      }
+    );
+
+    message.textContent = 'Покупка успешно оформлена.';
+
+    await loadTournamentPurchases();
+    await loadSharedData();
+
+  } catch (e) {
+    message.textContent = 'Ошибка покупки: ' + e.message;
+  }
+}
+
+function togglePurchaseHistory() {
+  purchaseHistoryVisible = !purchaseHistoryVisible;
+
+  document.getElementById('purchaseHistory').style.display =
+    purchaseHistoryVisible ? 'block' : 'none';
+
+  document.getElementById('purchaseHistoryToggle').textContent =
+    purchaseHistoryVisible ? 'СКРЫТЬ ЖУРНАЛ' : 'ПОКАЗАТЬ ЖУРНАЛ';
+}
+
+function renderPurchaseHistory(history) {
+  const host = document.getElementById('purchaseHistory');
+  if (!host) return;
+
+  host.replaceChildren();
+
+  if (!history.length) {
+    const empty = document.createElement('div');
+    empty.className = 'purchase-empty';
+    empty.textContent = 'Покупок пока нет.';
+    host.append(empty);
+    return;
+  }
+
+  history.forEach(item => {
+    const entry = document.createElement('div');
+    entry.className = 'purchase-history-entry';
+
+    const date = new Date(item.created_at);
+    const dateLabel = Number.isNaN(date.getTime())
+      ? 'Дата не указана'
+      : date.toLocaleString('ru-RU', {
+          day:'2-digit',
+          month:'2-digit',
+          year:'numeric',
+          hour:'2-digit',
+          minute:'2-digit'
+        });
+
+    const typeLabel =
+      item.purchase_type === 'reentry' ? 'Реэнтри' : 'Аддон';
+
+    const statusLabel =
+      item.status === 'active' ? 'Активна' : 'Отменена';
+
+    const description = document.createElement('div');
+    description.textContent =
+      dateLabel + ' · ' + item.nickname + ' · ' + typeLabel;
+
+    const amount = document.createElement('strong');
+    amount.textContent =
+      '−' + item.cost_tj + ' TJ · ' + statusLabel;
+
+    const actor = document.createElement('div');
+    actor.className = 'sub';
+    actor.textContent = 'Операцию выполнил: ' +
+      (item.actor_nickname || 'Организатор');
+
+    entry.append(description, amount, actor);
+
+    if (item.status === 'rolled_back' && item.rolled_back_at) {
+      const rollbackInfo = document.createElement('div');
+      rollbackInfo.className = 'sub';
+
+      const rollbackDate = new Date(item.rolled_back_at);
+      rollbackInfo.textContent =
+        'Отмена: ' +
+        (Number.isNaN(rollbackDate.getTime())
+          ? 'дата не указана'
+          : rollbackDate.toLocaleString('ru-RU')) +
+        ' · ' + (item.rolled_back_by_nickname || 'Организатор');
+
+      entry.append(rollbackInfo);
+    }
+
+    if (item.status === 'active') {
+      const rollback = document.createElement('button');
+      rollback.type = 'button';
+      rollback.className = 'purchase-rollback';
+      rollback.textContent = 'ОТМЕНИТЬ ПОКУПКУ';
+
+      rollback.onclick = () => rollbackTournamentPurchase(item);
+
+      entry.append(rollback);
+    }
+
+    host.append(entry);
+  });
+}
+
+async function rollbackTournamentPurchase(item) {
+  if (!selectedTournament) return;
+
+  const confirmed = confirm(
+    'Отменить покупку?\n\n' +
+    'Игрок: ' + item.nickname + '\n' +
+    'Тип: ' +
+      (item.purchase_type === 'reentry' ? 'Реэнтри' : 'Аддон') + '\n' +
+    'Вернуть игроку: ' + item.cost_tj + ' TJ\n\n' +
+    'Лимит покупки будет восстановлен.'
+  );
+
+  if (!confirmed) return;
+
+  const message = document.getElementById('purchaseMessage');
+  message.textContent = 'Отменяем операцию…';
+
+  try {
+    await apiRequest(
+      '/api/admin/tournaments/' + selectedTournament.id +
+      '/purchases/' + item.id + '/rollback',
+      { method:'POST', body:JSON.stringify({}) }
+    );
+
+    message.textContent = 'Покупка отменена, TJ возвращены.';
+
+    await loadTournamentPurchases();
+    await loadSharedData();
+
+  } catch (e) {
+    message.textContent = 'Ошибка отмены: ' + e.message;
+  }
+}
 function showAdminTab(id,button){
-  document.querySelectorAll('.admin-tab-panel').forEach(p=>p.style.display=p.id===id?'block':'none');
-  document.querySelectorAll('#adminEditor .admin-tabs .admin-tab').forEach(b=>b.classList.toggle('active',b===button));
+  document.querySelectorAll('.admin-tab-panel').forEach(p=>{
+    p.style.display = p.id === id ? 'block' : 'none';
+  });
+
+  document.querySelectorAll('#adminEditor .admin-tabs .admin-tab')
+    .forEach(b=>b.classList.toggle('active',b===button));
+
+  if (id === 'purchasesTab') {
+    loadTournamentPurchases();
+  }
 }
 function showOrganizerMainTab(id,button){
   const ids=[
@@ -2948,7 +3414,7 @@ function openTournament(id){
 document.getElementById('admDesc').value=selectedTournament.description;
  syncFieldCoefficient();applyTournament();document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
  document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';
- showAdminTab('cardTab',document.querySelector('#adminEditor .admin-tabs .admin-tab'));refreshTournamentStatus();
+ showAdminTab(   'cardTab',   document.querySelector('#adminEditor .admin-tabs .admin-tab') ); refreshTournamentStatus(); loadTournamentPurchases();
 }
 function selectTournament(id){openTournament(id);}
 function backToTournamentList(){document.getElementById('adminEditor').style.display='none';document.getElementById('adminTournamentList').style.display='block';renderAdminList();}
@@ -2992,7 +3458,7 @@ async function tournamentPayload(t){return {name:t.name,date:t.date||'',startTim
 async function saveTournament(){
  if(!selectedTournament)return;
  applyTournament();
- try{const payload=await tournamentPayload(selectedTournament);const data=await apiRequest('/api/tournaments/'+selectedTournament.id,{method:'PUT',body:JSON.stringify(payload)});document.getElementById('admSaveMsg').textContent='Изменения сохранены на сервере.';await loadSharedData();selectedTournament=tournaments.find(t=>t.id===String(data.tournament.id))||selectedTournament;document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';}
+ try{const payload=await tournamentPayload(selectedTournament);const data=await apiRequest('/api/tournaments/'+selectedTournament.id,{method:'PUT',body:JSON.stringify(payload)});document.getElementById('admSaveMsg').textContent='Изменения сохранены на сервере.';await loadSharedData();await loadTournamentPurchases();selectedTournament=tournaments.find(t=>t.id===String(data.tournament.id))||selectedTournament;document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';}
  catch(e){document.getElementById('admSaveMsg').textContent='Ошибка сохранения: '+e.message;alert('Не удалось сохранить турнир: '+e.message);}
 }
 async function publishTournament(id){
@@ -3039,7 +3505,7 @@ async function savePreTournamentReentry() {
     });
 
     await loadSharedData();
-
+await loadTournamentPurchases();
     selectedTournament =
       tournaments.find(t => t.id === tournamentId) || selectedTournament;
 
