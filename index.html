@@ -367,11 +367,11 @@ function startPokerezaApplication() {
 function showMaintenanceScreen(message) {
   const screen = document.getElementById('maintenanceScreen');
   const text = document.getElementById('maintenanceMessage');
+  const loading = document.getElementById('pokerezaLoading');
 
   if (text) text.textContent = message;
   if (screen) screen.hidden = false;
-
-  finishPokerezaLoading();
+  if (loading) loading.hidden = true;
 }
 
 async function checkMaintenanceStatus() {
