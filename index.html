@@ -329,8 +329,8 @@ function initializePokerezaStartupHandlers(){
     welcomeButton.addEventListener('click',authenticateTelegram);
   }
 
-  if(retryButton){
-  retryButton.addEventListener('click',checkMaintenanceStatus);
+ if(retryButton){
+  retryButton.addEventListener('click',checkTelegramAccountAndStart);
 }
 
   document.getElementById('nicknameSaveButton')
