@@ -910,6 +910,7 @@ app.post('/api/admin/tournaments/:id/registrations', telegramAuth, requireAppAdm
 
     const targetId = String(req.body?.telegramId || '').trim();
 
+    
     if (!/^\d+$/.test(targetId)) {
       throw new Error('Выбери корректного игрока.');
     }
