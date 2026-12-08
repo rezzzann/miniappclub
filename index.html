@@ -2301,7 +2301,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div id="adminEditor" style="display:none">
 <button class="back-admin" onclick="backToTournamentList()">← К СПИСКУ ТУРНИРОВ</button>
 <div class="section-head"><h2 id="editorHeading">Настройки турнира</h2><span id="editorState">ЧЕРНОВИК</span></div>
-<div class="admin-tabs"><button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button><button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Реэнтри</button><button class="admin-tab" onclick="showAdminTab('addonTab',this)">Аддон</button><button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button></div>
+<div class="admin-tabs">   <button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button>   <button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Реэнтри и аддон</button>   <button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button> </div>
 <div class="admin-tab-panel" id="cardTab"><div class="panel">
 <label class="sub">Название турнира</label><input id="admName" value="POKEREZA FRIDAY #01" class="adm-input">
 <div class="admin-grid">
@@ -2361,18 +2361,27 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </div>
 
 </div>
+
 <div class="admin-tab-panel" id="reentryTab" style="display:none">
+
   <div class="section-head">
-    <h2>Настройки реэнтри</h2>
+    <h2>Настройки реэнтри и аддона</h2>
     <span>УСЛОВИЯ ТУРНИРА</span>
   </div>
 
   <div class="panel">
+
+    <div class="section-head">
+      <h2>Реэнтри</h2>
+      <span>ПОВТОРНЫЙ ВХОД</span>
+    </div>
+
     <div class="admin-grid">
       <div>
         <label class="sub">Стоимость реэнтри (TJ)</label>
         <input id="admReCost" type="number" min="0" value="150" class="adm-input">
       </div>
+
       <div>
         <label class="sub">Максимум реэнтри</label>
         <input id="admReMax" type="number" min="0" value="2" class="adm-input">
@@ -2380,7 +2389,8 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     </div>
 
     <p class="muted-note">
-      Укажи стоимость и максимальное количество повторных входов. Значение 0 отключает реэнтри.
+      Укажи стоимость и максимальное количество повторных входов.
+      Значение 0 отключает реэнтри.
       Условия можно изменять до начала и во время турнира.
     </p>
 
@@ -2389,19 +2399,60 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     </button>
 
     <div class="sub" id="admReMsg" style="margin-top:9px"></div>
+
+    <div class="divider" style="margin:22px 0;border-top:1px solid var(--line)"></div>
+
+    <div class="section-head">
+      <h2>Аддон</h2>
+      <span>ДОПОЛНИТЕЛЬНЫЕ ФИШКИ</span>
+    </div>
+
+    <div>
+      <label class="sub">Аддон доступен?</label>
+      <select id="admAddonEnabled" class="adm-input">
+        <option value="no">Нет</option>
+        <option value="yes">Да</option>
+      </select>
+    </div>
+
+    <div id="addonSettingsFields" style="display:none">
+      <div class="admin-grid" style="margin-top:12px">
+
+        <div>
+          <label class="sub">Стоимость аддона (TJ)</label>
+          <input id="admAddonCost" type="number" min="0" value="100" class="adm-input">
+        </div>
+
+        <div>
+          <label class="sub">Дополнительные фишки</label>
+          <input id="admAddonChips" type="number" min="0" value="2500" class="adm-input">
+        </div>
+
+        <div>
+          <label class="sub">После какого уровня блайндов</label>
+          <input id="admAddonLevel" type="number" min="1" value="4" class="adm-input">
+        </div>
+
+        <div>
+          <label class="sub">Окно покупки (минуты)</label>
+          <input id="admAddonWindow" type="number" min="1" value="5" class="adm-input">
+        </div>
+
+      </div>
+
+      <p class="muted-note">
+        Аддон — одна дополнительная закупка фишек в установленное окно,
+        без вылета из турнира.
+      </p>
+    </div>
+
+    <button class="action" onclick="saveTournament()">
+      СОХРАНИТЬ НАСТРОЙКИ АДДОНА
+    </button>
+
   </div>
 </div>
-</div>
-<div class="admin-tab-panel" id="addonTab" style="display:none"><div class="section-head"><h2>Настройки аддона</h2><span>УСЛОВИЯ ТУРНИРА</span></div>
-<div class="panel">
-<div><label class="sub">Аддон доступен?</label><select id="admAddonEnabled" class="adm-input"><option value="no">Нет</option><option value="yes">Да</option></select></div>
-<div id="addonSettingsFields" style="display:none"><div class="admin-grid" style="margin-top:12px">
-<div><label class="sub">Стоимость аддона (TJ)</label><input id="admAddonCost" type="number" min="0" value="100" class="adm-input"></div>
-<div><label class="sub">Дополнительные фишки</label><input id="admAddonChips" type="number" min="0" value="2500" class="adm-input"></div>
-<div><label class="sub">После какого уровня блайндов</label><input id="admAddonLevel" type="number" min="1" value="4" class="adm-input"></div>
-<div><label class="sub">Окно покупки (минуты)</label><input id="admAddonWindow" type="number" min="1" value="5" class="adm-input"></div>
-</div><p class="muted-note">Аддон — одна дополнительная закупка фишек в установленное окно, без вылета из турнира.</p></div><button class="action" onclick="saveTournament()">СОХРАНИТЬ НАСТРОЙКИ АДДОНА</button>
-</div></div>
+
 <div class="admin-tab-panel" id="statusTab" style="display:none"><div class="section-head"><h2>Статус турнира</h2><span>АВТОМАТИЧЕСКИ ПО ВРЕМЕНИ</span></div>
 <div class="panel">
 <div class="result-line"><span>Текущий статус</span><strong id="adminTournamentStatus">Ожидание времени начала</strong></div>
