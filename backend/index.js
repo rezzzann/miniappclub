@@ -1484,6 +1484,7 @@ app.post(
             'player.stats.updated',
             'penalty.created',
             'penalty.settled',
+            'penalty.settlement.reversed',
             'tj.awarded',
             'audit.rollback'
           )
@@ -2985,7 +2986,7 @@ if(
       if(Number(now.rating_pts)!==Number(after.rating_pts)||Number(now.balance_tj)!==Number(after.balance_tj)||Number(now.wins_override)!==Number(after.wins_override)) throw new Error('Статистика менялась после этой операции. Откат запрещён.');
       await c.query('UPDATE pokereza_users SET rating_pts=$1,balance_tj=$2,wins_override=$3,updated_at=NOW() WHERE telegram_id=$4',[d.before.rating_pts,d.before.balance_tj,d.before.wins_override,a.target_telegram_id]); description='Восстановлены прежние PTS, TJ и количество побед';
     } else if(a.action==='tj.awarded') {
-      const later=await c.query(`   SELECT id   FROM pokereza_audit_log   WHERE id>$1     AND target_telegram_id=$2     AND action IN (       'tj.awarded',       'penalty.settled',       'player.stats.updated',       'tournament.deleted',       'audit.rollback'     )   LIMIT 1 `, [a.id,String(a.target_telegram_id)]);
+      const later=await c.query(`   SELECT id   FROM pokereza_audit_log   WHERE id>$1     AND target_telegram_id=$2     AND action IN (       'tj.awarded',       'penalty.settled', 'penalty.settlement.reversed',      'player.stats.updated',       'tournament.deleted',       'audit.rollback'     )   LIMIT 1 `, [a.id,String(a.target_telegram_id)]);
       if(later.rowCount) throw new Error('После начисления были другие операции с балансом игрока. Откат TJ запрещён.');
       const q=await c.query('SELECT balance_tj FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',[a.target_telegram_id]);
       if(!q.rowCount||d.balance_after===undefined) throw new Error('Нет данных для безопасного отката начисления TJ.');
@@ -3112,6 +3113,7 @@ if (!deletedSettlement.rowCount) {
           AND action IN (
             'penalty.created',
             'penalty.settled',
+            'penalty.settlement.reversed',
             'result.created',
             'result.updated',
             'result.deleted',
