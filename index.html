@@ -351,9 +351,93 @@ if(document.readyState==='loading'){
   initializePokerezaStartupHandlers();
 }
 
-window.addEventListener('load',()=>{
+let pokerezaStartupStarted = false;
+
+function startPokerezaApplication() {
+  if (pokerezaStartupStarted) return;
+
+  pokerezaStartupStarted = true;
+
+  const screen = document.getElementById('maintenanceScreen');
+  if (screen) screen.hidden = true;
+
   checkTelegramAccountAndStart();
-},{once:true});
+}
+
+function showMaintenanceScreen(message) {
+  const screen = document.getElementById('maintenanceScreen');
+  const text = document.getElementById('maintenanceMessage');
+
+  if (text) text.textContent = message;
+  if (screen) screen.hidden = false;
+
+  finishPokerezaLoading();
+}
+
+async function checkMaintenanceStatus() {
+  const retryButton = document.getElementById('maintenanceRetryButton');
+
+  if (retryButton) {
+    retryButton.disabled = true;
+    retryButton.textContent = 'ПРОВЕРКА…';
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const response = await fetch(
+      POKEREZA_API_URL + '/api/maintenance/status',
+      {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error('Сервер временно недоступен.');
+    }
+
+    const data = await response.json();
+
+    if (data.ok !== true || typeof data.maintenance !== 'boolean') {
+      throw new Error('Не удалось получить статус приложения.');
+    }
+
+    if (data.maintenance) {
+      showMaintenanceScreen(
+        'Сейчас проводятся технические работы. Приложение временно недоступно. Попробуй проверить подключение позже.'
+      );
+      return;
+    }
+
+    startPokerezaApplication();
+
+  } catch (error) {
+    console.error('Проверка технических работ:', error);
+
+    showMaintenanceScreen(
+      'Сервер временно недоступен. Возможно, выполняется перезапуск или техническое обслуживание. Попробуй проверить подключение позже.'
+    );
+
+  } finally {
+    clearTimeout(timeout);
+
+    if (retryButton) {
+      retryButton.disabled = false;
+      retryButton.textContent = 'ПРОВЕРИТЬ СНОВА';
+    }
+  }
+}
+
+function bypassMaintenanceForTesting() {
+  startPokerezaApplication();
+}
+
+window.addEventListener('load', () => {
+  checkMaintenanceStatus();
+}, { once: true });
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#090a0b">
@@ -1559,9 +1643,121 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     gap: 9px;
   }
 }
+ #maintenanceScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 200000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 50% 20%, #3b2b14 0%, #17130d 35%, #090a0b 75%);
+}
+
+#maintenanceScreen[hidden] {
+  display: none !important;
+}
+
+.maintenance-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 30px 22px;
+  text-align: center;
+  border: 1px solid #bd914866;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #1b1a16, #101213);
+  box-shadow: 0 15px 55px #000b, inset 0 1px #ffffff0b;
+}
+
+.maintenance-mark {
+  color: var(--gold2);
+  font-size: 38px;
+  margin-bottom: 10px;
+}
+
+.maintenance-title {
+  color: var(--gold2);
+  font-size: 23px;
+  font-weight: 900;
+  letter-spacing: 4px;
+}
+
+.maintenance-subtitle {
+  margin-top: 9px;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.maintenance-spinner {
+  width: 34px;
+  height: 34px;
+  margin: 28px auto 20px;
+  border: 3px solid #d9ad5830;
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: maintenanceSpin .8s linear infinite;
+}
+
+@keyframes maintenanceSpin {
+  to { transform: rotate(360deg); }
+}
+
+.maintenance-message {
+  color: #c9c1b2;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 22px;
+}
+
+.maintenance-bypass {
+  display: block;
+  width: 100%;
+  margin-top: 13px;
+  padding: 10px;
+  border: 1px dashed #d9ad5855;
+  border-radius: 10px;
+  background: transparent;
+  color: #9c927e;
+  font-size: 10px;
+  letter-spacing: .5px;
+}
 </style>
 </head>
 <body>
+ <div id="maintenanceScreen" hidden>
+  <div class="maintenance-card">
+    <div class="maintenance-mark">♠</div>
+
+    <div class="maintenance-title">POKEREZA</div>
+    <div class="maintenance-subtitle">ТЕХНИЧЕСКИЕ РАБОТЫ</div>
+
+    <div class="maintenance-spinner"></div>
+
+    <div class="maintenance-message" id="maintenanceMessage">
+      Проверяем доступность приложения…
+    </div>
+
+    <button
+      class="action"
+      type="button"
+      id="maintenanceRetryButton"
+      onclick="checkMaintenanceStatus()"
+    >
+      ПРОВЕРИТЬ СНОВА
+    </button>
+
+    <button
+      class="maintenance-bypass"
+      type="button"
+      onclick="bypassMaintenanceForTesting()"
+    >
+      ВРЕМЕННО ОБОЙТИ ДЛЯ ТЕСТА
+    </button>
+  </div>
+</div>
 <div id="pokerezaLoading" role="status" aria-live="polite">
 <div class="pokereza-loading-card"><div class="pokereza-loading-mark">♠</div><div class="pokereza-loading-title">POKEREZA</div>
 <div class="pokereza-loading-message" id="pokerezaLoadingMessage">Получаем данные с сервера…</div>
@@ -1808,6 +2004,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <button class="admin-tab" type="button" onclick="showOrganizerMainTab('adminAwardsPanel',this)">Начисление TJ</button>
 <button class="admin-tab" type="button" onclick="showOrganizerMainTab('adminPlayersPanel',this)">Игроки</button>
 <button class="admin-tab" type="button" onclick="showOrganizerMainTab('adminAuditPanel',this)">Журнал</button>
+ <button class="admin-tab" type="button" onclick="showOrganizerMainTab('adminAppPanel',this)">Приложение</button>
 </div>
 <div id="adminMainPanel" class="organizer-panel">
 <div class="section-head"><h2>Турниры</h2><span>УПРАВЛЕНИЕ СОБЫТИЯМИ</span></div>
@@ -1955,6 +2152,39 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div id="adminAuditPanel" class="organizer-panel" style="display:none">
 <div class="section-head"><h2>Журнал операций</h2><span>ИСТОРИЯ ИЗМЕНЕНИЙ</span></div>
 <div class="panel"><div id="adminAuditLog"><div class="sub">Загрузка журнала…</div></div></div>
+</div>
+ <div id="adminAppPanel" class="organizer-panel" style="display:none">
+
+  <div class="section-head">
+    <h2>Настройки приложения</h2>
+    <span>УПРАВЛЕНИЕ ДОСТУПОМ</span>
+  </div>
+
+  <div class="panel">
+
+    <div class="result-line">
+      <span>Технические работы</span>
+      <strong id="maintenanceAdminStatus">Проверка…</strong>
+    </div>
+
+    <p class="muted-note">
+      При включении режима игроки не смогут войти в приложение.
+      Проверка выполняется до авторизации Telegram.
+      Настройка сохраняется на сервере и действует после его перезапуска.
+    </p>
+
+    <button
+      class="action"
+      id="maintenanceToggleButton"
+      type="button"
+      onclick="toggleMaintenanceMode()"
+    >
+      ЗАГРУЗКА…
+    </button>
+
+    <div class="sub" id="maintenanceAdminMessage" style="margin-top:10px"></div>
+
+  </div>
 </div>
 </div>
 <div id="adminEditor" style="display:none">
@@ -2407,12 +2637,113 @@ function showAdminTab(id,button){
   document.querySelectorAll('#adminEditor .admin-tabs .admin-tab').forEach(b=>b.classList.toggle('active',b===button));
 }
 function showOrganizerMainTab(id,button){
-  const ids=['adminMainPanel','adminResultsPanel','adminAwardsPanel','adminPlayersPanel','adminAuditPanel'];
-  for(const panelId of ids){const panel=document.getElementById(panelId);if(panel)panel.style.display=panelId===id?'block':'none';}
-  document.querySelectorAll('#organizerMainTabs .admin-tab').forEach(b=>b.classList.toggle('active',b===button));
-  if(id==='adminAwardsPanel')loadAwardPlayers().catch(e=>{const m=document.getElementById('tokenMsg');if(m)m.textContent='Не удалось загрузить игроков: '+e.message;});
+  const ids=[
+    'adminMainPanel',
+    'adminResultsPanel',
+    'adminAwardsPanel',
+    'adminPlayersPanel',
+    'adminAuditPanel',
+    'adminAppPanel'
+  ];
+
+  for(const panelId of ids){
+    const panel=document.getElementById(panelId);
+    if(panel)panel.style.display=panelId===id?'block':'none';
+  }
+
+  document.querySelectorAll('#organizerMainTabs .admin-tab')
+    .forEach(b=>b.classList.toggle('active',b===button));
+
+  if(id==='adminAwardsPanel'){
+    loadAwardPlayers().catch(e=>{
+      const m=document.getElementById('tokenMsg');
+      if(m)m.textContent='Не удалось загрузить игроков: '+e.message;
+    });
+  }
+
   if(id==='adminResultsPanel')populateResultTournamentOptions();
+
   if(id==='adminPlayersPanel'||id==='adminAuditPanel')loadAdminConsole();
+
+  if(id==='adminAppPanel')loadMaintenanceSettings();
+}
+ let currentMaintenanceMode = false;
+
+async function loadMaintenanceSettings(){
+  const status = document.getElementById('maintenanceAdminStatus');
+  const button = document.getElementById('maintenanceToggleButton');
+  const message = document.getElementById('maintenanceAdminMessage');
+
+  if(!status || !button)return;
+
+  status.textContent = 'Загрузка…';
+  button.disabled = true;
+
+  try{
+    const data = await apiRequest('/api/maintenance/status');
+
+    currentMaintenanceMode = data.maintenance === true;
+
+    status.textContent = currentMaintenanceMode
+      ? 'Включены'
+      : 'Выключены';
+
+    status.style.color = currentMaintenanceMode
+      ? '#e5a05b'
+      : '#8bc89e';
+
+    button.textContent = currentMaintenanceMode
+      ? 'ВЫКЛЮЧИТЬ ТЕХНИЧЕСКИЕ РАБОТЫ'
+      : 'ВКЛЮЧИТЬ ТЕХНИЧЕСКИЕ РАБОТЫ';
+
+    if(message)message.textContent = '';
+
+  }catch(e){
+    status.textContent = 'Не удалось загрузить';
+    button.textContent = 'ПОВТОРИТЬ ЗАГРУЗКУ';
+    if(message)message.textContent = e.message;
+  }finally{
+    button.disabled = false;
+  }
+}
+
+async function toggleMaintenanceMode(){
+  const button = document.getElementById('maintenanceToggleButton');
+  const message = document.getElementById('maintenanceAdminMessage');
+
+  const nextMode = !currentMaintenanceMode;
+
+  const confirmation = nextMode
+    ? 'Включить технические работы? Все игроки будут перенаправлены на экран обслуживания.'
+    : 'Выключить технические работы и снова открыть приложение для игроков?';
+
+  if(!confirm(confirmation))return;
+
+  button.disabled = true;
+  button.textContent = 'СОХРАНЕНИЕ…';
+  message.textContent = 'Отправляем настройку на сервер…';
+
+  try{
+    const data = await apiRequest('/api/admin/maintenance',{
+      method:'PUT',
+      body:JSON.stringify({enabled:nextMode})
+    });
+
+    currentMaintenanceMode = data.maintenance === true;
+
+    message.textContent = currentMaintenanceMode
+      ? 'Технические работы включены.'
+      : 'Технические работы выключены. Приложение доступно игрокам.';
+
+    await loadMaintenanceSettings();
+
+  }catch(e){
+    message.textContent = 'Ошибка: '+e.message;
+    button.disabled = false;
+    button.textContent = currentMaintenanceMode
+      ? 'ВЫКЛЮЧИТЬ ТЕХНИЧЕСКИЕ РАБОТЫ'
+      : 'ВКЛЮЧИТЬ ТЕХНИЧЕСКИЕ РАБОТЫ';
+  }
 }
 const fieldCoefficients={4:1,5:1,6:1.2,7:1.35,8:1.5,9:1.75,10:2};
 function getFieldCoefficient(n){return fieldCoefficients[Math.max(4,Math.min(10,Number(n)||4))]??1;}
