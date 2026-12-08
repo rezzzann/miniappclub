@@ -12,14 +12,21 @@ function isOrganizerTelegramUser() {
   return String(telegramId || '') === ORGANIZER_TELEGRAM_ID;
 }
 
-function setServerNotice(message = '') {
+function setServerNotice(status = '') {
   const notice = document.getElementById('serverNotice');
   if (!notice) return;
 
-  notice.textContent = message;
-  notice.hidden = !message;
+  notice.dataset.status = status;
+  notice.hidden = !status;
+  notice.setAttribute(
+    'aria-label',
+    status === 'offline'
+      ? 'Сервер недоступен'
+      : status === 'maintenance'
+        ? 'Ведутся технические работы'
+        : ''
+  );
 }
-
 function enterOrganizerOfflineMode() {
   const maintenanceScreen = document.getElementById('maintenanceScreen');
   const loadingScreen = document.getElementById('pokerezaLoading');
@@ -27,7 +34,7 @@ function enterOrganizerOfflineMode() {
   if (maintenanceScreen) maintenanceScreen.hidden = true;
   if (loadingScreen) loadingScreen.hidden = true;
 
-  setServerNotice('СЕРВЕР СЕЙЧАС НЕДОСТУПЕН');
+  setServerNotice('offline');
 
   console.warn(
     'Pokereza открыта в автономном режиме: сервер недоступен, серверные операции не работают.'
@@ -452,7 +459,7 @@ async function checkMaintenanceStatus() {
 
     if (data.maintenance) {
       if (isOrganizer) {
-        setServerNotice('ВЕДУТСЯ ТЕХНИЧЕСКИЕ РАБОТЫ');
+        setServerNotice('maintenance');
         startPokerezaApplication();
       } else {
         setServerNotice('');
@@ -583,7 +590,31 @@ body {
 button{font:inherit;color:inherit}.app {
   padding: 80px 17px 100px !important;
 }
-header {   display: grid;   grid-template-columns: auto minmax(0, 1fr) auto;   align-items: center;   gap: 8px;   margin: 2px 0 25px; }  .brand {   display: flex;   align-items: center;   gap: 10px;   min-width: 0; }  .brandmark {   width: 37px;   height: 37px;   border: 1px solid #b98c42;   border-radius: 11px;   display: grid;   place-items: center;   color: var(--gold2);   font-size: 19px;   box-shadow: 0 0 18px #d9ad5825, inset 0 0 12px #d9ad5814; }  .brandname {   font-weight: 900;   letter-spacing: 2.5px;   font-size: 16px; }  .brandname span {   display: block;   color: var(--gold);   font-size: 8px;   letter-spacing: 3.1px;   margin-top: 2px; }  .server-notice {   min-width: 0;   color: #ff5555;   font-size: 9px;   line-height: 1.35;   font-weight: 900;   letter-spacing: .5px;   text-align: center;   overflow-wrap: anywhere; }  .server-notice[hidden] {   display: none !important; }  .status {   border: 1px solid var(--line);   border-radius: 20px;   padding: 7px 10px;   color: var(--gold2);   font-size: 10px;   letter-spacing: 1px;   background: #d9ad580b;   white-space: nowrap; }
+header {   display: grid;   grid-template-columns: auto minmax(0, 1fr) auto;   align-items: center;   gap: 8px;   margin: 2px 0 25px; }  .brand {   display: flex;   align-items: center;   gap: 10px;   min-width: 0; }  .brandmark {   width: 37px;   height: 37px;   border: 1px solid #b98c42;   border-radius: 11px;   display: grid;   place-items: center;   color: var(--gold2);   font-size: 19px;   box-shadow: 0 0 18px #d9ad5825, inset 0 0 12px #d9ad5814; }  .brandname {   font-weight: 900;   letter-spacing: 2.5px;   font-size: 16px; }  .brandname span {   display: block;   color: var(--gold);   font-size: 8px;   letter-spacing: 3.1px;   margin-top: 2px; }  .server-notice {
+  width: 9px;
+  height: 9px;
+  min-width: 9px;
+  padding: 0;
+  border-radius: 50%;
+  justify-self: center;
+  align-self: center;
+  background: transparent;
+  box-shadow: none;
+}
+
+.server-notice[data-status="maintenance"] {
+  background: #f0a52b;
+  box-shadow: 0 0 7px #f0a52b99;
+}
+
+.server-notice[data-status="offline"] {
+  background: #ff4545;
+  box-shadow: 0 0 7px #ff454599;
+}
+
+.server-notice[hidden] {
+  display: none !important;
+}
 .eyebrow{font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:var(--gold);font-weight:700}.welcome{font-size:26px;font-weight:800;line-height:1.12;margin:8px 0 5px}.sub{color:var(--muted);font-size:12px;line-height:1.5}
 .hero{margin-top:19px;padding:19px;border:1px solid #bd91484d;border-radius:20px;background:linear-gradient(135deg,#252016 0%,#151514 52%,#101312 100%);box-shadow:0 10px 40px #0008,inset 0 1px #ffffff0b;position:relative;overflow:hidden}
 .hero:after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;right:-75px;top:-95px;background:#d9ad5818;filter:blur(20px);pointer-events:none}
