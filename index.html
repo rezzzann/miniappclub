@@ -197,6 +197,7 @@ async function checkTelegramAccountAndStart(){
       'Открой Mini App через Telegram, чтобы продолжить.',
       true
     );
+       pokerezaStartupStarted = false;
     return;
   }
 
@@ -223,6 +224,7 @@ async function checkTelegramAccountAndStart(){
     setPokerezaLoading(
       'Не удалось проверить аккаунт: '+error.message,
       true
+         pokerezaStartupStarted = false;
     );
   }
 }
@@ -328,8 +330,8 @@ function initializePokerezaStartupHandlers(){
   }
 
   if(retryButton){
-    retryButton.addEventListener('click',checkTelegramAccountAndStart);
-  }
+  retryButton.addEventListener('click',checkMaintenanceStatus);
+}
 
   document.getElementById('nicknameSaveButton')
     ?.addEventListener('click',saveNickname);
