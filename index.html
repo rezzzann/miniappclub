@@ -5,6 +5,34 @@
  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 const POKEREZA_API_URL = 'https://pokerezabot-rezan.mia0.amvera.tech';
+ const ORGANIZER_TELEGRAM_ID = '644580351';
+
+function isOrganizerTelegramUser() {
+  const telegramId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+  return String(telegramId || '') === ORGANIZER_TELEGRAM_ID;
+}
+
+function setServerNotice(message = '') {
+  const notice = document.getElementById('serverNotice');
+  if (!notice) return;
+
+  notice.textContent = message;
+  notice.hidden = !message;
+}
+
+function enterOrganizerOfflineMode() {
+  const maintenanceScreen = document.getElementById('maintenanceScreen');
+  const loadingScreen = document.getElementById('pokerezaLoading');
+
+  if (maintenanceScreen) maintenanceScreen.hidden = true;
+  if (loadingScreen) loadingScreen.hidden = true;
+
+  setServerNotice('СЕРВЕР СЕЙЧАС НЕДОСТУПЕН');
+
+  console.warn(
+    'Pokereza открыта в автономном режиме: сервер недоступен, серверные операции не работают.'
+  );
+}
  // Сразу разворачиваем Telegram Mini App до любых проверок и запросов.
 function initializeTelegramViewport() {
   const tg = window.Telegram?.WebApp;
@@ -392,6 +420,7 @@ function showMaintenanceScreen(message) {
 
 async function checkMaintenanceStatus() {
   const retryButton = document.getElementById('maintenanceRetryButton');
+  const isOrganizer = isOrganizerTelegramUser();
 
   if (retryButton) {
     retryButton.disabled = true;
@@ -422,20 +451,33 @@ async function checkMaintenanceStatus() {
     }
 
     if (data.maintenance) {
-      showMaintenanceScreen(
-        'Сейчас проводятся технические работы. Приложение временно недоступно. Попробуй проверить подключение позже.'
-      );
+      if (isOrganizer) {
+        setServerNotice('ВЕДУТСЯ ТЕХНИЧЕСКИЕ РАБОТЫ');
+        startPokerezaApplication();
+      } else {
+        setServerNotice('');
+        showMaintenanceScreen(
+          'Сейчас проводятся технические работы. Приложение временно недоступно. Попробуй проверить подключение позже.'
+        );
+      }
+
       return;
     }
 
+    setServerNotice('');
     startPokerezaApplication();
 
   } catch (error) {
     console.error('Проверка технических работ:', error);
 
-    showMaintenanceScreen(
-      'Сервер временно недоступен. Возможно, выполняется перезапуск или техническое обслуживание. Попробуй проверить подключение позже.'
-    );
+    if (isOrganizer) {
+      enterOrganizerOfflineMode();
+    } else {
+      setServerNotice('');
+      showMaintenanceScreen(
+        'Сервер временно недоступен. Возможно, выполняется перезапуск или техническое обслуживание. Попробуй проверить подключение позже.'
+      );
+    }
 
   } finally {
     clearTimeout(timeout);
@@ -446,11 +488,6 @@ async function checkMaintenanceStatus() {
     }
   }
 }
-
-function bypassMaintenanceForTesting() {
-  startPokerezaApplication();
-}
-
 window.addEventListener('load', () => {
   checkMaintenanceStatus();
 }, { once: true });
@@ -546,7 +583,7 @@ body {
 button{font:inherit;color:inherit}.app {
   padding: 80px 17px 100px !important;
 }
-header{display:flex;align-items:center;justify-content:space-between;margin:2px 0 25px}.brand{display:flex;align-items:center;gap:10px}.brandmark{width:37px;height:37px;border:1px solid #b98c42;border-radius:11px;display:grid;place-items:center;color:var(--gold2);font-size:19px;box-shadow:0 0 18px #d9ad5825,inset 0 0 12px #d9ad5814}.brandname{font-weight:900;letter-spacing:2.5px;font-size:16px}.brandname span{display:block;color:var(--gold);font-size:8px;letter-spacing:3.1px;margin-top:2px}.status{border:1px solid var(--line);border-radius:20px;padding:7px 10px;color:var(--gold2);font-size:10px;letter-spacing:1px;background:#d9ad580b}
+header {   display: grid;   grid-template-columns: auto minmax(0, 1fr) auto;   align-items: center;   gap: 8px;   margin: 2px 0 25px; }  .brand {   display: flex;   align-items: center;   gap: 10px;   min-width: 0; }  .brandmark {   width: 37px;   height: 37px;   border: 1px solid #b98c42;   border-radius: 11px;   display: grid;   place-items: center;   color: var(--gold2);   font-size: 19px;   box-shadow: 0 0 18px #d9ad5825, inset 0 0 12px #d9ad5814; }  .brandname {   font-weight: 900;   letter-spacing: 2.5px;   font-size: 16px; }  .brandname span {   display: block;   color: var(--gold);   font-size: 8px;   letter-spacing: 3.1px;   margin-top: 2px; }  .server-notice {   min-width: 0;   color: #ff5555;   font-size: 9px;   line-height: 1.35;   font-weight: 900;   letter-spacing: .5px;   text-align: center;   overflow-wrap: anywhere; }  .server-notice[hidden] {   display: none !important; }  .status {   border: 1px solid var(--line);   border-radius: 20px;   padding: 7px 10px;   color: var(--gold2);   font-size: 10px;   letter-spacing: 1px;   background: #d9ad580b;   white-space: nowrap; }
 .eyebrow{font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:var(--gold);font-weight:700}.welcome{font-size:26px;font-weight:800;line-height:1.12;margin:8px 0 5px}.sub{color:var(--muted);font-size:12px;line-height:1.5}
 .hero{margin-top:19px;padding:19px;border:1px solid #bd91484d;border-radius:20px;background:linear-gradient(135deg,#252016 0%,#151514 52%,#101312 100%);box-shadow:0 10px 40px #0008,inset 0 1px #ffffff0b;position:relative;overflow:hidden}
 .hero:after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;right:-75px;top:-95px;background:#d9ad5818;filter:blur(20px);pointer-events:none}
@@ -1727,19 +1764,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   line-height: 1.6;
   margin-bottom: 22px;
 }
-
-.maintenance-bypass {
-  display: block;
-  width: 100%;
-  margin-top: 13px;
-  padding: 10px;
-  border: 1px dashed #d9ad5855;
-  border-radius: 10px;
-  background: transparent;
-  color: #9c927e;
-  font-size: 10px;
-  letter-spacing: .5px;
-}
+ 
 </style>
 </head>
 <body>
@@ -1764,14 +1789,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     >
       ПРОВЕРИТЬ СНОВА
     </button>
-
-    <button
-      class="maintenance-bypass"
-      type="button"
-      onclick="bypassMaintenanceForTesting()"
-    >
-      ВРЕМЕННО ОБОЙТИ ДЛЯ ТЕСТА
-    </button>
+   
   </div>
 </div>
 <div id="pokerezaLoading" role="status" aria-live="polite">
@@ -1859,7 +1877,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   </div>
 </div>
 <div class="app">
-<header><div class="brand"><div class="brandmark">♠</div><div class="brandname">POKEREZA<span>TOURNAMENT</span></div></div><div class="status">● ТУРНИРНЫЙ КЛУБ</div></header>
+<header>   <div class="brand">     <div class="brandmark">♠</div>     <div class="brandname">POKEREZA<span>TOURNAMENT</span></div>   </div>    <div class="server-notice" id="serverNotice" hidden></div>    <div class="status">● ТУРНИРНЫЙ КЛУБ</div> </header>
 <main>
 <section class="view active" id="home">
 <a class="training-card" href="https://rezzzann.github.io/-/" target="_blank" rel="noopener">
