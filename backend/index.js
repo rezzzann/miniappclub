@@ -1504,8 +1504,6 @@ const laterOperations = await c.query(`
   LIMIT 1
 `, [p.audit_log_id,p.telegram_id]);
 
-      `, [p.audit_log_id,p.telegram_id]);
-
       if (laterOperations.rowCount) {
         throw new Error(
           'После покупки были другие операции с балансом TJ. Сначала необходимо разобраться с последующими операциями. Автоматический возврат запрещён.'
