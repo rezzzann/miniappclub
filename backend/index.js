@@ -1206,7 +1206,7 @@ app.post('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, 
     const type = String(req.body?.type || '');
     const key = String(req.body?.idempotencyKey || '').trim();
 
-    if (!/^\\d+$/.test(targetId)) {
+    if (!/^\d+$/.test(targetId)) {
       throw new Error('Не выбран участник.');
     }
 
