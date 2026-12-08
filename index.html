@@ -2020,30 +2020,36 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </div>
 
 </div>
-<div class="admin-tab-panel" id="reentryTab" style="display:none"><div class="section-head"><h2>Настройки реэнтри</h2><span>УСЛОВИЯ ТУРНИРА</span></div>
-<div class="panel"><div class="admin-grid">
-<div><label class="sub">Стоимость реэнтри (TJ)</label><input id="admReCost" type="number" min="0" value="150" class="adm-input"></div>
-<div><label class="sub">Максимум реэнтри</label><input id="admReMax" type="number" min="0" value="2" class="adm-input"></div>
-</div><p class="muted-note">Укажи стоимость и максимальное количество повторных входов. Значение 0 отключает реэнтри.</p>
- <button class="action" onclick="savePreTournamentReentry()">
-  СОХРАНИТЬ НАСТРОЙКИ РЕЭНТРИ
-</button>
-<div class="sub" id="admReMsg" style="margin-top:9px"></div>
-</div><div class="section-head"><h2>Изменение реэнтри во время турнира</h2><span>АКТИВНЫЙ ТУРНИР</span></div>
-<div class="panel">
-<div class="sub">Можно изменить лимит или стоимость даже после начала турнира. Уже совершённые реэнтри сохраняются.</div>
-<div class="admin-grid">
-<div><label class="sub">Новый лимит</label><input id="liveReMax" class="adm-input" type="number" min="0" value="3"></div>
-<div><label class="sub">Новая цена (TJ)</label><input id="liveReCost" class="adm-input" type="number" min="0" value="150"></div>
-</div>
-<button class="action" onclick="changeLiveReentry()">
-  ПРИМЕНИТЬ НОВЫЕ УСЛОВИЯ ВО ВРЕМЯ ТУРНИРА
-</button>
-<div class="sub" id="liveReMsg" style="margin-top:9px">
-  Текущие условия: максимум 2 реэнтри · 150 TJ
-</div>
-</div>
+<div class="admin-tab-panel" id="reentryTab" style="display:none">
+  <div class="section-head">
+    <h2>Настройки реэнтри</h2>
+    <span>УСЛОВИЯ ТУРНИРА</span>
+  </div>
 
+  <div class="panel">
+    <div class="admin-grid">
+      <div>
+        <label class="sub">Стоимость реэнтри (TJ)</label>
+        <input id="admReCost" type="number" min="0" value="150" class="adm-input">
+      </div>
+      <div>
+        <label class="sub">Максимум реэнтри</label>
+        <input id="admReMax" type="number" min="0" value="2" class="adm-input">
+      </div>
+    </div>
+
+    <p class="muted-note">
+      Укажи стоимость и максимальное количество повторных входов. Значение 0 отключает реэнтри.
+      Условия можно изменять до начала и во время турнира.
+    </p>
+
+    <button class="action" onclick="savePreTournamentReentry()">
+      СОХРАНИТЬ УСЛОВИЯ РЕЭНТРИ
+    </button>
+
+    <div class="sub" id="admReMsg" style="margin-top:9px"></div>
+  </div>
+</div>
 </div>
 <div class="admin-tab-panel" id="addonTab" style="display:none"><div class="section-head"><h2>Настройки аддона</h2><span>УСЛОВИЯ ТУРНИРА</span></div>
 <div class="panel">
@@ -2446,8 +2452,7 @@ function openTournament(id){
  document.getElementById('admStartTime').value=localDateTimeValue(new Date(selectedTournament.startTime));
  document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admAddonEnabled').value=selectedTournament.addonEnabled?'yes':'no';document.getElementById('admAddonCost').value=selectedTournament.addonCost||0;document.getElementById('admAddonChips').value=selectedTournament.addonChips||0;document.getElementById('admAddonLevel').value=selectedTournament.addonLevel||4;document.getElementById('admAddonWindow').value=selectedTournament.addonWindow||5;
  document.getElementById('admTourK').value=String(Number(selectedTournament.tourK)||1);document.getElementById('admPlayers').value=selectedTournament.players;
- document.getElementById('admDesc').value=selectedTournament.description;document.getElementById('liveReMax').value=selectedTournament.reMax;document.getElementById('liveReCost').value=selectedTournament.reCost;
- document.getElementById('liveReMsg').textContent='Текущие условия: '+reentryLabel(selectedTournament.reMax)+' · '+selectedTournament.reCost+' TJ';
+document.getElementById('admDesc').value=selectedTournament.description;
  syncFieldCoefficient();applyTournament();document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
  document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';
  showAdminTab('cardTab',document.querySelector('#adminEditor .admin-tabs .admin-tab'));refreshTournamentStatus();
@@ -2509,26 +2514,33 @@ async function deleteTournament(id){
  try{await apiRequest('/api/tournaments/'+id,{method:'DELETE'});if(selectedTournament&&selectedTournament.id===String(id)){selectedTournament=null;backToTournamentList();}await loadSharedData();alert('Турнир и связанные данные удалены с сервера.');}
  catch(e){alert('Не удалось удалить турнир: '+e.message);}
 }
-async function changeLiveReentry() {   await saveReentryValues(     'liveReMax',     'liveReCost',     'liveReMsg',     'Новые условия реэнтри сохранены. Уже совершённые реэнтри не пересчитываются.'   ); }
-async function saveReentryValues(maxId, costId, messageId, successText) {
+async function savePreTournamentReentry() {
   if (!selectedTournament) return;
 
-  const msg = document.getElementById(messageId);
+  const msg = document.getElementById('admReMsg');
   const oldMax = selectedTournament.reMax;
   const oldCost = selectedTournament.reCost;
+  const tournamentId = String(selectedTournament.id);
 
-  const newMax = Math.max(0, Number(document.getElementById(maxId).value) || 0);
-  const newCost = Math.max(0, Number(document.getElementById(costId).value) || 0);
+  const newMax = Math.max(
+    0,
+    Number(document.getElementById('admReMax').value) || 0
+  );
+
+  const newCost = Math.max(
+    0,
+    Number(document.getElementById('admReCost').value) || 0
+  );
 
   selectedTournament.reMax = newMax;
   selectedTournament.reCost = newCost;
 
-  msg.textContent = 'Сохранение настроек...';
+  msg.textContent = 'Сохранение условий реэнтри...';
 
   try {
     const payload = await tournamentPayload(selectedTournament);
 
-    await apiRequest('/api/tournaments/' + selectedTournament.id, {
+    await apiRequest('/api/tournaments/' + tournamentId, {
       method: 'PUT',
       body: JSON.stringify(payload)
     });
@@ -2536,29 +2548,18 @@ async function saveReentryValues(maxId, costId, messageId, successText) {
     await loadSharedData();
 
     selectedTournament =
-      tournaments.find(t => t.id === String(selectedTournament.id)) || selectedTournament;
+      tournaments.find(t => t.id === tournamentId) || selectedTournament;
 
     document.getElementById('admReMax').value = selectedTournament.reMax;
     document.getElementById('admReCost').value = selectedTournament.reCost;
-    document.getElementById('liveReMax').value = selectedTournament.reMax;
-    document.getElementById('liveReCost').value = selectedTournament.reCost;
 
-    msg.textContent = successText;
+    msg.textContent = 'Условия реэнтри сохранены.';
   } catch (e) {
     selectedTournament.reMax = oldMax;
     selectedTournament.reCost = oldCost;
 
     msg.textContent = 'Ошибка сохранения: ' + e.message;
   }
-}
-
-async function savePreTournamentReentry() {
-  await saveReentryValues(
-    'admReMax',
-    'admReCost',
-    'admReMsg',
-    'Настройки реэнтри до начала турнира сохранены.'
-  );
 }
  function updateStartTime(){if(selectedTournament){const v=document.getElementById('admStartTime').value;if(v){selectedTournament.startTime=new Date(v).getTime();refreshTournamentStatus();}}}
 function renderTournamentPlayerList(host, nicknames) {
