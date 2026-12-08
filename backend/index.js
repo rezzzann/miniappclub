@@ -231,9 +231,15 @@ CREATE TABLE IF NOT EXISTS pokereza_tournament_purchases (
   actor_telegram_id TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   rolled_back_at TIMESTAMPTZ,
-  rolled_back_by TEXT
+  rolled_back_by TEXT,
+balance_before BIGINT,
+balance_after BIGINT,
+audit_log_id BIGINT
 );
-
+ALTER TABLE pokereza_tournament_purchases
+  ADD COLUMN IF NOT EXISTS balance_before BIGINT,
+  ADD COLUMN IF NOT EXISTS balance_after BIGINT,
+  ADD COLUMN IF NOT EXISTS audit_log_id BIGINT;
 CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_history_idx
   ON pokereza_tournament_purchases(tournament_id, created_at DESC, id DESC);
 
@@ -1330,7 +1336,7 @@ app.post('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, 
         Number(player.rows[0].balance_tj) + ' TJ.'
       );
     }
-
+const balanceBefore = Number(player.rows[0].balance_tj);
     const debit = await c.query(`
       UPDATE pokereza_users
       SET balance_tj=balance_tj-$1,updated_at=NOW()
@@ -1342,33 +1348,52 @@ app.post('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, 
       throw new Error('Недостаточно TJ.');
     }
 
-    const created = await c.query(`
-      INSERT INTO pokereza_tournament_purchases
-        (tournament_id,telegram_id,purchase_type,cost_tj,idempotency_key,actor_telegram_id)
-      VALUES($1,$2,$3,$4,$5,$6)
-      RETURNING id,created_at
-    `, [
-      tournamentId,
-      targetId,
-      type,
-      price,
-      key,
-      String(req.tgUser.id)
-    ]);
+   const created = await c.query(`
+  INSERT INTO pokereza_tournament_purchases
+    (
+      tournament_id,
+      telegram_id,
+      purchase_type,
+      cost_tj,
+      idempotency_key,
+      actor_telegram_id,
+      balance_before,
+      balance_after
+    )
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+  RETURNING id,created_at
+`, [
+  tournamentId,
+  targetId,
+  type,
+  price,
+  key,
+  String(req.tgUser.id),
+  balanceBefore,
+  Number(debit.rows[0].balance_tj)
+]);
 
-    await writeAudit(
-      c,
-      req.tgUser.id,
-      'tournament.purchase.created',
-      'tournament_purchase',
-      created.rows[0].id,
-      targetId,
-      {
-        tournament_id:Number(tournamentId),
-        purchase_type:type,
-        cost_tj:price
-      }
-    );
+  const auditId = await writeAudit(
+  c,
+  req.tgUser.id,
+  'tournament.purchase.created',
+  'tournament_purchase',
+  created.rows[0].id,
+  targetId,
+  {
+    tournament_id:Number(tournamentId),
+    purchase_type:type,
+    cost_tj:price,
+    balance_before:balanceBefore,
+    balance_after:Number(debit.rows[0].balance_tj)
+  }
+);
+
+await c.query(`
+  UPDATE pokereza_tournament_purchases
+  SET audit_log_id=$1
+  WHERE id=$2
+`, [auditId,created.rows[0].id]);
 
     await c.query('COMMIT');
 
@@ -1387,89 +1412,165 @@ app.post('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, 
 });
 
 
-// Отмена покупки: возврат TJ и перевод операции в rolled_back.
-app.post('/api/admin/tournaments/:tournamentId/purchases/:purchaseId/rollback', telegramAuth, requireAppAdmin, async (req,res) => {
-  const c = await pgPool.connect();
 
-  try {
-    await c.query('BEGIN');
+// Безопасная отмена покупки с проверкой истории баланса.
+app.post(
+  '/api/admin/tournaments/:tournamentId/purchases/:purchaseId/rollback',
+  telegramAuth,
+  requireAppAdmin,
+  async (req,res) => {
+    const c = await pgPool.connect();
 
-    const tournamentId = String(req.params.tournamentId);
-    const purchaseId = String(req.params.purchaseId);
+    try {
+      await c.query('BEGIN');
 
-    const purchase = await c.query(`
-      SELECT *
-      FROM pokereza_tournament_purchases
-      WHERE id=$1 AND tournament_id=$2
-      FOR UPDATE
-    `, [purchaseId,tournamentId]);
+      const tournamentId = String(req.params.tournamentId);
+      const purchaseId = String(req.params.purchaseId);
 
-    if (!purchase.rowCount) {
-      throw new Error('Покупка не найдена.');
-    }
+      const purchase = await c.query(`
+        SELECT *
+        FROM pokereza_tournament_purchases
+        WHERE id=$1 AND tournament_id=$2
+        FOR UPDATE
+      `, [purchaseId,tournamentId]);
 
-    const p = purchase.rows[0];
-
-    if (p.status !== 'active') {
-      throw new Error('Эта покупка уже отменена.');
-    }
-
-    const user = await c.query(`
-      SELECT telegram_id
-      FROM pokereza_users
-      WHERE telegram_id=$1
-      FOR UPDATE
-    `, [p.telegram_id]);
-
-    if (!user.rowCount) {
-      throw new Error('Профиль игрока не найден.');
-    }
-
-    // Счётчик использованных покупок рассчитывается по активным операциям.
-    // После смены статуса на rolled_back лимит автоматически восстанавливается.
-    const credit = await c.query(`
-      UPDATE pokereza_users
-      SET balance_tj=balance_tj+$1,updated_at=NOW()
-      WHERE telegram_id=$2
-      RETURNING balance_tj
-    `, [Number(p.cost_tj),p.telegram_id]);
-
-    await c.query(`
-      UPDATE pokereza_tournament_purchases
-      SET status='rolled_back',
-          rolled_back_at=NOW(),
-          rolled_back_by=$1
-      WHERE id=$2
-    `, [String(req.tgUser.id),purchaseId]);
-
-    await writeAudit(
-      c,
-      req.tgUser.id,
-      'tournament.purchase.rolled_back',
-      'tournament_purchase',
-      purchaseId,
-      p.telegram_id,
-      {
-        tournament_id:Number(tournamentId),
-        purchase_type:p.purchase_type,
-        cost_tj:Number(p.cost_tj)
+      if (!purchase.rowCount) {
+        throw new Error('Покупка не найдена.');
       }
-    );
 
-    await c.query('COMMIT');
+      const p = purchase.rows[0];
 
-    res.json({
-      ok:true,
-      balance_tj:Number(credit.rows[0].balance_tj)
-    });
+      if (p.status !== 'active') {
+        throw new Error('Эта покупка уже отменена.');
+      }
 
-  } catch(e) {
-    await c.query('ROLLBACK');
-    res.status(400).json({ok:false,error:e.message});
-  } finally {
-    c.release();
+      // Для старых операций без снимков безопасный откат невозможен.
+      if (
+        p.balance_before === null ||
+        p.balance_after === null ||
+        p.audit_log_id === null
+      ) {
+        throw new Error(
+          'Для этой покупки отсутствует снимок баланса. Безопасный возврат TJ невозможен.'
+        );
+      }
+
+      // Блокируем баланс игрока на время проверки и возврата.
+      const user = await c.query(`
+        SELECT telegram_id,balance_tj
+        FROM pokereza_users
+        WHERE telegram_id=$1
+        FOR UPDATE
+      `, [p.telegram_id]);
+
+      if (!user.rowCount) {
+        throw new Error('Профиль игрока не найден.');
+      }
+
+      const currentBalance = Number(user.rows[0].balance_tj);
+      const balanceBefore = Number(p.balance_before);
+      const balanceAfter = Number(p.balance_after);
+
+      // Проверяем, не было ли после покупки других операций,
+      // способных изменить баланс TJ.
+      const laterOperations = await c.query(`
+        SELECT id,action
+        FROM pokereza_audit_log
+        WHERE id > $1
+          AND target_telegram_id = $2
+          AND action IN (
+            'tournament.purchase.created',
+            'tournament.purchase.rolled_back',
+            'player.stats.updated',
+            'penalty.created',
+            'penalty.settled',
+            'tj.awarded',
+            'audit.rollback'
+          )
+        ORDER BY id ASC
+        LIMIT 1
+      `, [p.audit_log_id,p.telegram_id]);
+
+      if (laterOperations.rowCount) {
+        throw new Error(
+          'После покупки были другие операции с балансом TJ. Сначала необходимо разобраться с последующими операциями. Автоматический возврат запрещён.'
+        );
+      }
+
+      // Баланс должен точно совпадать с состоянием сразу после покупки.
+      if (currentBalance !== balanceAfter) {
+        throw new Error(
+          'Баланс TJ изменился после покупки. Автоматический возврат запрещён, чтобы не затронуть другие операции.'
+        );
+      }
+
+      // Возвращаем исходный баланс, а не просто прибавляем стоимость.
+      const restored = await c.query(`
+        UPDATE pokereza_users
+        SET balance_tj=$1,
+            updated_at=NOW()
+        WHERE telegram_id=$2
+          AND balance_tj=$3
+        RETURNING balance_tj
+      `, [balanceBefore,p.telegram_id,balanceAfter]);
+
+      if (!restored.rowCount) {
+        throw new Error(
+          'Баланс изменился во время отмены. Операция прервана.'
+        );
+      }
+
+      // Переводим покупку в отменённое состояние.
+      // Счётчик использованных покупок рассчитывается по active.
+      const rolledBack = await c.query(`
+        UPDATE pokereza_tournament_purchases
+        SET status='rolled_back',
+            rolled_back_at=NOW(),
+            rolled_back_by=$1
+        WHERE id=$2
+          AND status='active'
+        RETURNING id
+      `, [String(req.tgUser.id),purchaseId]);
+
+      if (!rolledBack.rowCount) {
+        throw new Error('Покупка уже была отменена.');
+      }
+
+      // Отдельная запись аудита отмены.
+      await writeAudit(
+        c,
+        req.tgUser.id,
+        'tournament.purchase.rolled_back',
+        'tournament_purchase',
+        purchaseId,
+        p.telegram_id,
+        {
+          tournament_id:Number(tournamentId),
+          purchase_type:p.purchase_type,
+          cost_tj:Number(p.cost_tj),
+          balance_before:currentBalance,
+          balance_after:balanceBefore,
+          original_audit_id:Number(p.audit_log_id)
+        }
+      );
+
+      await c.query('COMMIT');
+
+      res.json({
+        ok:true,
+        balance_tj:Number(restored.rows[0].balance_tj),
+        message:'Покупка отменена. Исходный баланс восстановлен.'
+      });
+
+    } catch(e) {
+      await c.query('ROLLBACK');
+      res.status(400).json({ok:false,error:e.message});
+    } finally {
+      c.release();
+    }
   }
-});
+);
+
 app.post('/api/tournaments', telegramAuth, requireAppAdmin, async (req,res) => {
   const t=req.body||{}; if(!String(t.name||'').trim()) return res.status(400).json({ok:false,error:'Укажи название турнира.'});
   const q=await pgPool.query(`INSERT INTO pokereza_tournaments(name,date_label,start_time,re_cost,re_max,addon_enabled,addon_cost,addon_chips,addon_level,addon_window,tour_k,players,description,created_by)
