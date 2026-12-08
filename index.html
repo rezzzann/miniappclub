@@ -2451,7 +2451,13 @@ async function createTournament(){
  try{const data=await apiRequest('/api/tournaments',{method:'POST',body:JSON.stringify(payload)});await loadSharedData();openTournament(String(data.tournament.id));document.getElementById('admName').value='';document.getElementById('admDesc').value='';}
  catch(e){alert('Не удалось создать турнир: '+e.message);}
 }
-function reentryLabel(max){return Number(max)===0?'Реэнтри запрещено':Number(max)<0?'Реэнтри без ограничений':'Лимит: до '+max+' повторных входов';}
+function reentryLabel(max) {
+  return Number(max) === 0
+    ? 'Реэнтри запрещено'
+    : Number(max) < 0
+      ? 'Реэнтри без ограничений'
+      : 'Лимит - ' + max;
+}
 function syncFieldCoefficient(){document.getElementById('admFieldK').value=getFieldCoefficient(document.getElementById('admPlayers').value).toFixed(2);}
 function syncResultCoefficient(){document.getElementById('resultFieldK').value=getFieldCoefficient(document.getElementById('resultField').value).toFixed(2);}
 function togglePreviewCard() {
