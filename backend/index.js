@@ -1473,23 +1473,37 @@ app.post(
 
       // Проверяем, не было ли после покупки других операций,
       // способных изменить баланс TJ.
-      const laterOperations = await c.query(`
-        SELECT id,action
-        FROM pokereza_audit_log
-        WHERE id > $1
-          AND target_telegram_id = $2
-          AND action IN (
-            'tournament.purchase.created',
-            'tournament.purchase.rolled_back',
-            'player.stats.updated',
-            'penalty.created',
-            'penalty.settled',
-            'penalty.settlement.reversed',
-            'tj.awarded',
-            'audit.rollback'
-          )
-        ORDER BY id ASC
-        LIMIT 1
+    
+const laterOperations = await c.query(`
+  SELECT a.id,a.action
+  FROM pokereza_audit_log a
+  LEFT JOIN pokereza_tournament_purchases later_purchase
+    ON a.entity_type = 'tournament_purchase'
+    AND a.entity_id = later_purchase.id::text
+  WHERE a.id > $1
+    AND a.target_telegram_id = $2
+    AND a.action IN (
+      'tournament.purchase.created',
+      'tournament.purchase.rolled_back',
+      'player.stats.updated',
+      'penalty.created',
+      'penalty.settled',
+      'penalty.settlement.reversed',
+      'tj.awarded',
+      'audit.rollback'
+    )
+    AND (
+      a.action NOT IN (
+        'tournament.purchase.created',
+        'tournament.purchase.rolled_back'
+      )
+      OR later_purchase.id IS NULL
+      OR later_purchase.status <> 'rolled_back'
+    )
+  ORDER BY a.id ASC
+  LIMIT 1
+`, [p.audit_log_id,p.telegram_id]);
+
       `, [p.audit_log_id,p.telegram_id]);
 
       if (laterOperations.rowCount) {
