@@ -586,13 +586,43 @@ async function writeAudit(db, actor, action, entityType, entityId, targetTelegra
   return Number(result.rows[0].id);
 }
 
-function calculateAwardedPoints(place, fieldSize, tourK) {
-  const base={1:280,2:240,3:205,4:175,5:150,6:130,7:115,8:100,9:90,10:80};
-  const f=Math.max(4,Math.min(10,Number(fieldSize)||4));
-  const fk={4:1,5:1,6:1.2,7:1.35,8:1.5,9:1.75,10:2}[f]||1;
-  const p=Number(place), multiplier=Number(tourK);
-  if(!Number.isInteger(p)||p<1||p>f||!Number.isFinite(multiplier)||multiplier<=0) return 0;
-  return Math.round((base[p]||0)*fk*multiplier);
+function calculateAwardedPoints(
+  place,
+  fieldSize,
+  tourK,
+  reentryCount = 0,
+  addonCount = 0
+) {
+  const base = {
+    1:280,2:240,3:205,4:175,5:150,
+    6:130,7:115,8:100,9:90,10:80
+  };
+
+  const f = Math.max(4,Math.min(10,Number(fieldSize)||4));
+
+  const fk = {
+    4:1,5:1,6:1.2,7:1.35,
+    8:1.5,9:1.75,10:2
+  }[f] || 1;
+
+  const p = Number(place);
+  const multiplier = Number(tourK);
+  const re = Math.max(0,Number(reentryCount)||0);
+  const ad = Math.max(0,Number(addonCount)||0);
+
+  if (
+    !Number.isInteger(p) ||
+    p < 1 ||
+    p > f ||
+    !Number.isFinite(multiplier) ||
+    multiplier <= 0
+  ) return 0;
+
+  const purchaseBonus = 1 + re * 0.05 + ad * 0.10;
+
+  return Math.round(
+    (base[p] || 0) * fk * multiplier * purchaseBonus
+  );
 }
 // Публичная проверка режима технических работ.
 // Не требует Telegram-авторизации: вызывается до запуска Mini App.
