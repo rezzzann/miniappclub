@@ -4494,6 +4494,10 @@ async function applyResultTournamentSelection() {
   const saveButton = document.getElementById('saveResultButton');
 
   if (!t) {
+   currentResultPurchaseTotals = {
+  reentry_count: 0,
+  addon_count: 0
+};
     document.getElementById('resultField').value = '';
     document.getElementById('resultFieldK').value = '';
     document.getElementById('resultTourK').value = '';
