@@ -2274,7 +2274,25 @@ await c.query(
   'UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts+$1),updated_at=NOW() WHERE telegram_id=$2',
   [delta,before.telegram_id]
 );
-    const updated=await c.query(`UPDATE pokereza_results SET place=$1,field_size=$2,tour_k=$3,points_awarded=$4,created_by=$5,created_at=NOW() WHERE id=$6 RETURNING *`,[Number(place),Number(fieldSize),Number(tourK),points,req.tgUser.id,id]);
+    const updated=await c.query(`
+  UPDATE pokereza_results
+  SET place=$1,
+      field_size=$2,
+      tour_k=$3,
+      points_awarded=$4,
+      gross_points_awarded=$4,
+      created_by=$5,
+      created_at=NOW()
+  WHERE id=$6
+  RETURNING *
+`,[
+  Number(place),
+  Number(fieldSize),
+  Number(tourK),
+  points,
+  req.tgUser.id,
+  id
+]);
     await writeAudit(c,req.tgUser.id,'result.updated','result',id,before.telegram_id,{tournament_id:before.tournament_id,tournament_name:before.tournament_name,before:{id:before.id,tournament_id:before.tournament_id,telegram_id:before.telegram_id,place:before.place,field_size:before.field_size,tour_k:Number(before.tour_k),points_awarded:Number(before.points_awarded),created_by:before.created_by},after:{id:Number(id),tournament_id:before.tournament_id,telegram_id:before.telegram_id,place:Number(place),field_size:Number(fieldSize),tour_k:Number(tourK),points_awarded:points,created_by:String(req.tgUser.id)}});
     await c.query('COMMIT'); res.json({ok:true,result:updated.rows[0]});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
