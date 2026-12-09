@@ -4574,6 +4574,10 @@ async function applyResultTournamentSelection() {
 }
 let calculatedGrossPts = 0;
 let selectedResultPenalty = null;
+let currentResultPurchaseTotals = {
+  reentry_count: 0,
+  addon_count: 0
+};
 
 async function loadResultPlayerPenalties() {
   const playerId = document.getElementById('resultPlayer').value;
