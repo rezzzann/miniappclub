@@ -1281,6 +1281,18 @@ app.get('/api/admin/tournaments/:id/participants', telegramAuth, requireAppAdmin
     JOIN pokereza_users u ON u.telegram_id=r.telegram_id
     WHERE r.tournament_id=$1 AND r.status='registered'
     ORDER BY r.registered_at ASC,r.id ASC`,[req.params.id]);
+  const totals = await pgPool.query(`
+  SELECT
+    COUNT(*) FILTER (
+      WHERE purchase_type='reentry'
+    )::int AS reentry_count,
+    COUNT(*) FILTER (
+      WHERE purchase_type='addon'
+    )::int AS addon_count
+  FROM pokereza_tournament_purchases
+  WHERE tournament_id=$1
+    AND status='active'
+`,[req.params.id]);
   res.json({ok:true,players:q.rows});
 });
 // Список участников, доступных покупок и журнал операций.
