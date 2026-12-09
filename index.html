@@ -965,7 +965,10 @@ header {
   }
 }
 .bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b0d0ef2;backdrop-filter:blur(18px);border-top:1px solid #d9ad5825;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#777b7e;display:grid;justify-items:center;gap:5px;font-size:9px;padding:5px;cursor:pointer}.nav i{   font-style:normal;   font-size:32px;   line-height:1; }.nav.active{color:var(--gold2);text-shadow:0 0 14px #d9ad5866}
-.view{display:none;animation:fade .25s ease}.view.active{display:block}@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+body.organizer-keyboard-open .bottom {
+  display: none !important;
+}
+ .view{display:none;animation:fade .25s ease}.view.active{display:block}@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 /* Внутренние вкладки раздела «Турниры» */
 .tournament-switch{
   display:grid;
@@ -3201,10 +3204,17 @@ function hideMobileKeyboard() {
 
 document.addEventListener('focusin', (e) => {
   if (e.target.matches('input, textarea, select')) {
+
+    // Скрываем нижнюю навигацию только у организатора.
+    if (currentPokerezaUser?.role === 'admin') {
+      document.body.classList.add('organizer-keyboard-open');
+    }
+
     if (e.target.id === 'admDescEditor') {
       keyboardDone.classList.remove('visible');
       return;
     }
+
     keyboardDone.classList.add('visible');
   }
 });
@@ -3214,6 +3224,7 @@ document.addEventListener('focusout', (e) => {
     setTimeout(() => {
       if (!document.activeElement.matches('input, textarea, select')) {
         keyboardDone.classList.remove('visible');
+        document.body.classList.remove('organizer-keyboard-open');
       }
     }, 100);
   }
