@@ -4756,7 +4756,7 @@ finalPts.textContent = 'Расчёт...';
 
     finalPts.textContent =
       calculatedGrossPts + ' PTS';
-
+saveButton.disabled = false;
     // Показываем, какие покупки учтены в расчёте.
     document.getElementById('resultTournamentInfo').textContent =
       'Участников: ' + field +
@@ -4772,6 +4772,7 @@ finalPts.textContent = 'Расчёт...';
     loadResultPlayerPenalties();
 
   } catch (e) {
+   saveButton.disabled = true;
     calculatedGrossPts = 0;
     finalPts.textContent = '—';
 
