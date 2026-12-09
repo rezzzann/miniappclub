@@ -3380,8 +3380,11 @@ const tournamentName = tournament.rows[0]?.name || null;
       );
 
       if (!a.rowCount) {
-        throw new Error('Одно из выбранных достижений не найдено или отключено.');
-      }
+        throw new Error(
+  awardType === 'task'
+    ? 'Одно из выбранных заданий не найдено или отключено.'
+    : 'Одно из выбранных достижений не найдено или отключено.'
+);
 if (a.rows[0].type !== awardType) {
   throw new Error('Тип выбранной награды не совпадает с типом начисления.');
 }
