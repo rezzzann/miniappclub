@@ -2366,7 +2366,17 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     <div class="maintenance-message" id="maintenanceMessage">
       Проверяем доступность приложения…
     </div>
-<div id="appUpdateModal" hidden>
+    <button
+      class="action"
+      type="button"
+      id="maintenanceRetryButton"
+      onclick="checkMaintenanceStatus()"
+    >
+      ПРОВЕРИТЬ СНОВА
+    </button>
+  </div>
+</div>
+ <div id="appUpdateModal" hidden>
   <div class="app-update-card">
     <div class="app-update-mark">♠</div>
 
@@ -2388,17 +2398,6 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     >
       ОБНОВИТЬ ПРИЛОЖЕНИЕ
     </button>
-  </div>
-</div>
-    <button
-      class="action"
-      type="button"
-      id="maintenanceRetryButton"
-      onclick="checkMaintenanceStatus()"
-    >
-      ПРОВЕРИТЬ СНОВА
-    </button>
-   
   </div>
 </div>
 <div id="pokerezaLoading" role="status" aria-live="polite">
