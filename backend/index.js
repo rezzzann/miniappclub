@@ -2230,7 +2230,13 @@ app.put('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) => {
     }
     const fieldSize=Number(old.rows[0].tournament_field_size)||Number(old.rows[0].field_size);
     const tourK=Number(old.rows[0].tournament_tour_k)||Number(old.rows[0].tour_k)||1;
-    const points=calculateAwardedPoints(place,fieldSize,tourK);
+    const points = calculateAwardedPoints(
+  place,
+  fieldSize,
+  tourK,
+  before.reentry_count,
+  before.addon_count
+);
     if(!points) throw new Error('Некорректное место, количество игроков или коэффициент.');
    const before=old.rows[0],delta=points-Number(before.points_awarded);
 
