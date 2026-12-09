@@ -3320,7 +3320,6 @@ RETURNING id,name,description,reward_tj,type,tournament_id`,
   cleanType,
   linkedTournament,
   req.params.id
-]
 ]);
   if (!q.rowCount) {
     return res.status(404).json({
