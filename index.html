@@ -5516,18 +5516,45 @@ async function manuallyRegisterPlayer() {
   }
 }
 
-async function loadAwardPlayers(){
- const select=document.getElementById('awardPlayer');if(!select)return;
- select.innerHTML='<option value="">Загрузка игроков…</option>';
- const data=await apiRequest('/api/admin/players');populateAwardPlayerOptions(Array.isArray(data.players)?data.players:[]);
- const tournament=document.getElementById('awardTournament');
- if(tournament){const old=tournament.value;tournament.innerHTML='<option value="">Без привязки к турниру</option>';tournaments.forEach(t=>{const o=document.createElement('option');o.value=String(t.id);o.textContent=t.name+(t.published?' · опубликован':' · черновик');tournament.append(o);});if(old&&tournaments.some(t=>String(t.id)===old))tournament.value=old;}
-}
- if (tournament) {
-  tournament.onchange = () => {
+async function loadAwardPlayers() {
+  const select = document.getElementById('awardPlayer');
+  if (!select) return;
+
+  select.innerHTML = '<option value="">Загрузка игроков…</option>';
+
+  const data = await apiRequest('/api/admin/players');
+  populateAwardPlayerOptions(
+    Array.isArray(data.players) ? data.players : []
+  );
+
+  const tournament = document.getElementById('awardTournament');
+
+  if (tournament) {
+    const old = tournament.value;
+
+    tournament.innerHTML =
+      '<option value="">Без привязки к турниру</option>';
+
+    tournaments.forEach(t => {
+      const option = document.createElement('option');
+      option.value = String(t.id);
+      option.textContent =
+        t.name + (t.published ? ' · опубликован' : ' · черновик');
+
+      tournament.append(option);
+    });
+
+    if (old && tournaments.some(t => String(t.id) === old)) {
+      tournament.value = old;
+    }
+
+    tournament.onchange = () => {
+      renderTaskAwardChoices();
+      updateTokenTotal();
+    };
+
     renderTaskAwardChoices();
-    updateTokenTotal();
-  };
+  }
 }
 async function awardTokens() {
   const player = document.getElementById('awardPlayer');
