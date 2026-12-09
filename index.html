@@ -4545,7 +4545,10 @@ async function applyResultTournamentSelection() {
     if (requestId !== resultParticipantsRequest) return;
 
     const participants = Array.isArray(data.players) ? data.players : [];
-
+currentResultPurchaseTotals = {
+  reentry_count: Number(data.purchaseTotals?.reentry_count || 0),
+  addon_count: Number(data.purchaseTotals?.addon_count || 0)
+};
     populateResultPlayers(participants);
 
     if (!participants.length) {
