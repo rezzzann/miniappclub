@@ -4686,7 +4686,14 @@ function calculateResult() {
   document.getElementById('resultFieldK').value = fk.toFixed(2);
   document.getElementById('basePts').textContent = base + ' PTS';
 
-  calculatedGrossPts = Math.round(base * fk * tk);
+  const purchaseBonus =
+  1 +
+  currentResultPurchaseTotals.reentry_count * 0.05 +
+  currentResultPurchaseTotals.addon_count * 0.10;
+
+calculatedGrossPts = Math.round(
+  base * fk * tk * purchaseBonus
+);
   selectedResultPenalty = null;
 
   document.getElementById('finalPts').textContent =
