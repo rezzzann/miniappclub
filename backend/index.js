@@ -3363,13 +3363,18 @@ if (
 
     const netReward = total - deduction;
 
+const awardLabel = awardType === 'task'
+  ? (awarded === 1 ? 'задание' : 'задания')
+  : (awarded === 1 ? 'достижение' : 'достижения');
+
 await setBalanceHistoryContext(c, {
   description: deduction > 0
-    ? 'Награда за достижения за вычетом погашения штрафа'
-    : 'Награда за достижения',
+    ? `Награда за ${awardLabel} за вычетом погашения штрафа`
+    : `Награда за ${awardLabel}`,
   tournamentId: linkedTournament == null ? null : Number(linkedTournament),
   tournamentName,
   details: {
+    award_type: awardType,
     operation: 'achievements_awarded',
     achievement_ids: ids,
     achievement_names: achievementNames,
@@ -3430,7 +3435,8 @@ tournament_name:tournamentName
 
     await writeAudit(
       c,req.tgUser.id,'tj.awarded',
-      'achievement',linkedTournament,targetId,{
+      awardType,linkedTournament,targetId,{
+        award_type: awardType,
         tournament_id:linkedTournament,
 tournament_name:tournamentName,
         achievement_ids:ids,
@@ -3466,6 +3472,25 @@ tournament_name:tournamentName,
   } finally {
     c.release();
   }
+});
+app.get('/api/my-achievements', telegramAuth, async (req,res) => {
+  const q = await pgPool.query(`
+    SELECT
+      ua.id AS award_id,
+      ua.achievement_id,
+      ua.tournament_id,
+      ua.reward_tj,
+      ua.created_at,
+      a.name,
+      a.type
+    FROM pokereza_user_achievements ua
+    JOIN pokereza_achievements a
+      ON a.id=ua.achievement_id
+    WHERE ua.telegram_id=$1
+    ORDER BY ua.created_at DESC,ua.id DESC
+  `,[String(req.tgUser.id)]);
+
+  res.json({ok:true,awards:q.rows});
 });
 app.get('/api/my-results', telegramAuth, async (req,res) => { const q=await pgPool.query(`SELECT r.*,t.name AS tournament_name,t.start_time FROM pokereza_results r JOIN pokereza_tournaments t ON t.id=r.tournament_id WHERE r.telegram_id=$1 ORDER BY r.created_at DESC`,[req.tgUser.id]);res.json({ok:true,results:q.rows}); });
 
