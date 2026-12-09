@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
- const POKEREZA_APP_VERSION = '1.3.4';
 const POKEREZA_API_URL = 'https://pokerezabot-rezan.mia0.amvera.tech';
  const ORGANIZER_TELEGRAM_ID = '644580351';
 
@@ -542,7 +541,11 @@ function showMaintenanceScreen(message) {
   const text = document.getElementById('maintenanceMessage');
   const loading = document.getElementById('pokerezaLoading');
 
-  if (text) text.textContent = message;
+  if (text) {
+  text.textContent =
+    message +
+    '\n\nВАЖНО: ПОСЛЕ ЗАВЕРШЕНИЯ ТЕХНИЧЕСКИХ РАБОТ ОБНОВИТЕ СТРАНИЦУ ПРИЛОЖЕНИЯ, ЧТОБЫ ЗАГРУЗИТЬ ПОСЛЕДНЮЮ ВЕРСИЮ POKEREZA.';
+}
   if (screen) screen.hidden = false;
   if (loading) loading.hidden = true;
 }
@@ -617,106 +620,9 @@ async function checkMaintenanceStatus() {
     }
   }
 }
-let appVersionCheckInProgress = false;
-let appUpdateAvailable = false;
-let latestPokerezaVersion = '';
-
-async function checkPokerezaAppVersion() {
-  if (appVersionCheckInProgress || appUpdateAvailable) {
-    return appUpdateAvailable;
-  }
-
-  appVersionCheckInProgress = true;
-
-  try {
-    const response = await fetch(
-      './version.json?check=' + Date.now(),
-      {
-        method: 'GET',
-        cache: 'no-store'
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error('Не удалось проверить версию приложения.');
-    }
-
-    const data = await response.json();
-
-    if (
-      typeof data.version !== 'string' ||
-      !data.version.trim()
-    ) {
-      throw new Error('Некорректный номер версии.');
-    }
-
-    if (data.version !== POKEREZA_APP_VERSION) {
-      latestPokerezaVersion = data.version;
-      appUpdateAvailable = true;
-
-      const versionLabel =
-        document.getElementById('appUpdateVersion');
-
-      if (versionLabel) {
-        versionLabel.textContent =
-          'НОВАЯ ВЕРСИЯ ' + latestPokerezaVersion;
-      }
-
-      const modal =
-        document.getElementById('appUpdateModal');
-
-      if (modal) modal.hidden = false;
-
-      return true;
-    }
-
-  } catch (error) {
-    console.warn('Проверка версии приложения:', error);
-  } finally {
-    appVersionCheckInProgress = false;
-  }
-
-  return false;
-}
-
-function reloadPokerezaApp() {
-  const url = new URL(window.location.href);
-
-  url.searchParams.set(
-    'app_version',
-    latestPokerezaVersion || POKEREZA_APP_VERSION
-  );
-
-  url.searchParams.set('reload', Date.now());
-
-  window.location.replace(url.toString());
-}
-
-// Проверка при каждом новом открытии приложения.
-window.addEventListener('load', async () => {
-  const updateAvailable = await checkPokerezaAppVersion();
-
-  if (!updateAvailable) {
-    checkMaintenanceStatus();
-  }
+ window.addEventListener('load', () => {
+  checkMaintenanceStatus();
 }, { once: true });
-
-// Проверка при возвращении в Mini App.
-const telegramApp = window.Telegram?.WebApp;
-
-if (telegramApp) {
-  telegramApp.onEvent(
-    'activated',
-    checkPokerezaAppVersion
-  );
-}
-
-// Дополнительная проверка при возвращении на вкладку.
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
-    checkPokerezaAppVersion();
-  }
-});
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#090a0b">
@@ -2154,58 +2060,6 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   background: linear-gradient(145deg, #1b1a16, #101213);
   box-shadow: 0 15px 55px #000b, inset 0 1px #ffffff0b;
 }
-#appUpdateModal {
-  position: fixed;
-  inset: 0;
-  z-index: 300000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(0,0,0,.88);
-  backdrop-filter: blur(8px);
-}
-
-#appUpdateModal[hidden] {
-  display: none !important;
-}
-
-.app-update-card {
-  width: 100%;
-  max-width: 390px;
-  padding: 30px 22px;
-  text-align: center;
-  border: 1px solid #d9ad5866;
-  border-radius: 22px;
-  background: linear-gradient(145deg,#1b1a16,#101213);
-  box-shadow: 0 15px 55px #000b,inset 0 1px #ffffff0b;
-}
-
-.app-update-mark {
-  color: var(--gold2);
-  font-size: 38px;
-  margin-bottom: 12px;
-}
-
-.app-update-title {
-  color: var(--gold2);
-  font-size: 21px;
-  font-weight: 900;
-}
-
-.app-update-description {
-  margin: 14px 0 22px;
-  color: #c9c1b2;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.app-update-version {
-  color: var(--gold);
-  font-size: 12px;
-  font-weight: 800;
-  margin-bottom: 20px;
-}
 .maintenance-mark {
   color: var(--gold2);
   font-size: 38px;
@@ -2242,6 +2096,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 }
 
 .maintenance-message {
+ white-space: pre-line;
   color: #c9c1b2;
   font-size: 13px;
   line-height: 1.6;
@@ -2373,30 +2228,6 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       onclick="checkMaintenanceStatus()"
     >
       ПРОВЕРИТЬ СНОВА
-    </button>
-  </div>
-</div>
- <div id="appUpdateModal" hidden>
-  <div class="app-update-card">
-    <div class="app-update-mark">♠</div>
-
-    <div class="app-update-title">
-      Доступна новая версия
-    </div>
-
-    <div class="app-update-description">
-      В приложении появились обновления.
-      Чтобы продолжить работу, необходимо обновить страницу.
-    </div>
-
-    <div class="app-update-version" id="appUpdateVersion"></div>
-
-    <button
-      class="action"
-      type="button"
-      onclick="reloadPokerezaApp()"
-    >
-      ОБНОВИТЬ ПРИЛОЖЕНИЕ
     </button>
   </div>
 </div>
