@@ -1293,7 +1293,11 @@ app.get('/api/admin/tournaments/:id/participants', telegramAuth, requireAppAdmin
   WHERE tournament_id=$1
     AND status='active'
 `,[req.params.id]);
-  res.json({ok:true,players:q.rows});
+  res.json({
+  ok:true,
+  players:q.rows,
+  purchaseTotals:totals.rows[0]
+});
 });
 // Список участников, доступных покупок и журнал операций.
 app.get('/api/admin/tournaments/:id/purchases', telegramAuth, requireAppAdmin, async (req,res) => {
