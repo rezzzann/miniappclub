@@ -4673,39 +4673,111 @@ async function loadResultPlayerPenalties() {
     list.textContent = 'Не удалось загрузить штрафы: ' + e.message;
   }
 }
-function calculateResult() {
-  const tournamentId = document.getElementById('resultTournament').value;
-  const t = tournaments.find(x => String(x.id) === tournamentId);
 
-  const place = Number(document.getElementById('resultPlace').value);
-  const field = Number(t?.players) || 0;
+async function calculateResult() {
+  const tournamentSelect = document.getElementById('resultTournament');
+  const tournamentId = tournamentSelect.value;
 
-  const base = (place >= 1 && place <= field)
-    ? (baseByPlace[place] || 0)
-    : 0;
+  const t = tournaments.find(
+    x => String(x.id) === tournamentId
+  );
 
-  const fk = getFieldCoefficient(field);
-  const tk = Number(t?.tourK) || 1;
+  const place = Number(
+    document.getElementById('resultPlace').value
+  );
 
-  document.getElementById('resultFieldK').value = fk.toFixed(2);
-  document.getElementById('basePts').textContent = base + ' PTS';
+  const calculateButton =
+    document.getElementById('calculateResultButton');
 
-  const purchaseBonus =
-  1 +
-  currentResultPurchaseTotals.reentry_count * 0.05 +
-  currentResultPurchaseTotals.addon_count * 0.10;
+  const finalPts =
+    document.getElementById('finalPts');
 
-calculatedGrossPts = Math.round(
-  base * fk * tk * purchaseBonus
-);
-  selectedResultPenalty = null;
+  if (!t) {
+    alert('Сначала выбери турнир.');
+    return;
+  }
 
-  document.getElementById('finalPts').textContent =
-    calculatedGrossPts + ' PTS';
+  const field = Number(t.players) || 0;
 
-  document.getElementById('resultPenaltyMessage').textContent = '';
-loadResultPlayerPenalties();
+  if (!Number.isInteger(place) || place < 1 || place > field) {
+    alert('Укажи корректное занятое место.');
+    return;
+  }
+
+  calculateButton.disabled = true;
+  calculateButton.textContent = 'ОБНОВЛЕНИЕ ДАННЫХ...';
+  finalPts.textContent = 'Расчёт...';
+
+  try {
+    // Получаем актуальные покупки всего турнира.
+    const data = await apiRequest(
+      '/api/admin/tournaments/' +
+      encodeURIComponent(tournamentId) +
+      '/participants'
+    );
+
+    // Проверяем, что за время запроса турнир не изменился.
+    if (tournamentSelect.value !== tournamentId) {
+      finalPts.textContent = '—';
+      return;
+    }
+
+    const totals = data.purchaseTotals || {};
+
+    currentResultPurchaseTotals = {
+      reentry_count: Number(totals.reentry_count || 0),
+      addon_count: Number(totals.addon_count || 0)
+    };
+
+    const base = baseByPlace[place] || 0;
+    const fk = getFieldCoefficient(field);
+    const tk = Number(t.tourK) || 1;
+
+    // Бонусы за все действующие покупки турнира.
+    const purchaseBonus =
+      1 +
+      currentResultPurchaseTotals.reentry_count * 0.05 +
+      currentResultPurchaseTotals.addon_count * 0.10;
+
+    calculatedGrossPts = Math.round(
+      base * fk * tk * purchaseBonus
+    );
+
+    document.getElementById('resultFieldK').value =
+      fk.toFixed(2);
+
+    document.getElementById('basePts').textContent =
+      base + ' PTS';
+
+    finalPts.textContent =
+      calculatedGrossPts + ' PTS';
+
+    // Показываем, какие покупки учтены в расчёте.
+    document.getElementById('resultTournamentInfo').textContent =
+      'Участников: ' + field +
+      ' · Коэффициент поля: ×' + fk.toFixed(2) +
+      ' · Коэффициент турнира: ×' + tk.toFixed(2) +
+      ' · Реэнтри: ' + currentResultPurchaseTotals.reentry_count +
+      ' · Аддоны: ' + currentResultPurchaseTotals.addon_count;
+
+    selectedResultPenalty = null;
+
+    document.getElementById('resultPenaltyMessage').textContent = '';
+
+    loadResultPlayerPenalties();
+
+  } catch (e) {
+    calculatedGrossPts = 0;
+    finalPts.textContent = '—';
+
+    alert('Не удалось обновить покупки турнира: ' + e.message);
+
+  } finally {
+    calculateButton.disabled = false;
+    calculateButton.textContent = 'РАССЧИТАТЬ PTS';
+  }
 }
+
 async function saveResultToProfile(){
  const player=document.getElementById('resultPlayer'),pts=document.getElementById('finalPts').textContent;
  const tournamentId=document.getElementById('resultTournament').value;
