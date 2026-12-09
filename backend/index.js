@@ -3090,12 +3090,33 @@ app.get('/api/achievements', telegramAuth, async (req,res) => {
     SELECT id,name,reward_tj,type,tournament_id
     FROM pokereza_achievements
     WHERE active=TRUE
-    ORDER BY
-      CASE WHEN type='achievement' THEN 0 ELSE 1 END,
-      id
+      AND type='achievement'
+    ORDER BY id
   `);
 
   res.json({ok:true,achievements:q.rows});
+});
+
+app.get('/api/tasks', telegramAuth, requireAppAdmin, async (req,res) => {
+  const tournamentId = String(req.query.tournamentId || '');
+
+  if (!/^\d+$/.test(tournamentId)) {
+    return res.status(400).json({
+      ok:false,
+      error:'Выбери турнир для загрузки заданий.'
+    });
+  }
+
+  const q = await pgPool.query(`
+    SELECT id,name,reward_tj,type,tournament_id
+    FROM pokereza_achievements
+    WHERE active=TRUE
+      AND type='task'
+      AND tournament_id=$1
+    ORDER BY id
+  `,[tournamentId]);
+
+  res.json({ok:true,tasks:q.rows});
 });
 
 app.post('/api/achievements', telegramAuth, requireAppAdmin, async (req,res) => {
@@ -3122,7 +3143,19 @@ app.post('/api/achievements', telegramAuth, requireAppAdmin, async (req,res) => 
       error:'Постоянное достижение не должно быть привязано к турниру.'
     });
   }
+if (linkedTournament) {
+  const tournamentCheck = await pgPool.query(
+    'SELECT id FROM pokereza_tournaments WHERE id=$1',
+    [linkedTournament]
+  );
 
+  if (!tournamentCheck.rowCount) {
+    return res.status(404).json({
+      ok:false,
+      error:'Выбранный турнир не найден.'
+    });
+  }
+}
   const q = await pgPool.query(`
     INSERT INTO pokereza_achievements
       (name,reward_tj,type,tournament_id)
@@ -3162,7 +3195,51 @@ app.put('/api/achievements/:id', telegramAuth, requireAppAdmin, async (req,res) 
       error:'Достижение не должно быть привязано к турниру.'
     });
   }
+if (linkedTournament) {
+  const tournamentCheck = await pgPool.query(
+    'SELECT id FROM pokereza_tournaments WHERE id=$1',
+    [linkedTournament]
+  );
 
+  if (!tournamentCheck.rowCount) {
+    return res.status(404).json({
+      ok:false,
+      error:'Выбранный турнир не найден.'
+    });
+  }
+}
+  const existing = await pgPool.query(`
+  SELECT id,type,tournament_id
+  FROM pokereza_achievements
+  WHERE id=$1 AND active=TRUE
+`,[req.params.id]);
+
+if (!existing.rowCount) {
+  return res.status(404).json({
+    ok:false,
+    error:'Запись не найдена.'
+  });
+}
+
+if (
+  existing.rows[0].type !== cleanType ||
+  String(existing.rows[0].tournament_id || '') !==
+    String(linkedTournament || '')
+) {
+  const awarded = await pgPool.query(`
+    SELECT id
+    FROM pokereza_user_achievements
+    WHERE achievement_id=$1
+    LIMIT 1
+  `,[req.params.id]);
+
+  if (awarded.rowCount) {
+    return res.status(409).json({
+      ok:false,
+      error:'Нельзя менять тип или турнир у уже выданной награды.'
+    });
+  }
+}
   const q = await pgPool.query(`
     UPDATE pokereza_achievements
     SET name=$1,
@@ -3220,7 +3297,19 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req,re
       ? null
       : String(tournamentId);
   const awardType = type === 'task' ? 'task' : 'achievement';
+if (type !== 'task' && type !== 'achievement') {
+  return res.status(400).json({
+    ok:false,
+    error:'Неизвестный тип награды.'
+  });
+}
 
+if (awardType === 'achievement' && linkedTournament) {
+  return res.status(400).json({
+    ok:false,
+    error:'Достижения начисляются без привязки к турниру.'
+  });
+}
 if (awardType === 'task' && !linkedTournament) {
   return res.status(400).json({
     ok:false,
@@ -3234,7 +3323,9 @@ if (awardType === 'task' && !linkedTournament) {
 if (!targetId || !ids.length) {
   return res.status(400).json({
     ok:false,
-    error:'Выбери игрока и хотя бы одно достижение.'
+    error: awardType === 'task'
+      ? 'Выбери игрока и хотя бы одно задание.'
+      : 'Выбери игрока и хотя бы одно достижение.'
   });
 }
 
