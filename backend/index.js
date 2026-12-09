@@ -287,8 +287,10 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
   // Для старых результатов исходная сумма равна фактически начисленной.
 await pgPool.query(`
   ALTER TABLE pokereza_results
-    ADD COLUMN IF NOT EXISTS gross_points_awarded INTEGER,
-    ADD COLUMN IF NOT EXISTS penalty_deducted_pts BIGINT NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS gross_points_awarded INTEGER,
+  ADD COLUMN IF NOT EXISTS penalty_deducted_pts BIGINT NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS reentry_count INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS addon_count INTEGER NOT NULL DEFAULT 0;
 `);
 
 // Для старых результатов исходная сумма равна фактически начисленной.
