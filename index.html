@@ -4871,7 +4871,54 @@ calculatedGrossPts = 0;await loadSharedData();await loadAdminConsole();}
  catch(e){msg.textContent='Ошибка: '+e.message;alert('Не удалось сохранить результат: '+e.message);}
 }
 function updateSelectedPlayerProfile(){const s=document.getElementById('resultPlayer'),o=s.options[s.selectedIndex];document.getElementById('selectedPlayerProfile').textContent=o&&o.value?'Выбран профиль: '+o.dataset.profile+' · PTS и TJ будут начислены этому участнику.':'Выбери участника турнира.';}
-function renderAchievementControls() {
+function renderTaskAwardChoices() {
+  const host = document.getElementById('adminTaskChoices');
+  if (!host) return;
+
+  host.innerHTML = '';
+
+  const tournamentId =
+    document.getElementById('awardTournament')?.value || '';
+
+  if (!tournamentId) {
+    host.textContent = 'Сначала выбери турнир для отображения заданий.';
+    return;
+  }
+
+  const tournamentTasks = tasks.filter(
+    task => String(task.tournamentId) === String(tournamentId)
+  );
+
+  if (!tournamentTasks.length) {
+    host.textContent = 'Для этого турнира заданий пока нет.';
+    return;
+  }
+
+  tournamentTasks.forEach(t => {
+    const label = document.createElement('label');
+    label.className = 'achievement';
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = t.reward;
+    input.dataset.title = t.name;
+    input.dataset.id = t.id;
+    input.dataset.type = 'task';
+    input.dataset.tournamentId = t.tournamentId;
+    input.addEventListener('change', updateTokenTotal);
+
+    const span = document.createElement('span');
+    span.textContent = t.name;
+
+    const reward = document.createElement('b');
+    reward.textContent = '+' + t.reward + ' TJ';
+
+    span.append(reward);
+    label.append(input, span);
+    host.append(label);
+  });
+}
+ function renderAchievementControls() {
   const achievementHost = document.getElementById('adminAchievementChoices');
   const taskHost = document.getElementById('adminTaskChoices');
 
@@ -4902,34 +4949,7 @@ function renderAchievementControls() {
     });
   }
 
-  if (taskHost) {
-    taskHost.innerHTML = '';
-
-    tasks.forEach(t => {
-      const label = document.createElement('label');
-      label.className = 'achievement';
-
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.value = t.reward;
-      input.dataset.title = t.name;
-      input.dataset.id = t.id;
-      input.dataset.type = 'task';
-      input.dataset.tournamentId = t.tournamentId;
-      input.addEventListener('change', updateTokenTotal);
-
-      const span = document.createElement('span');
-      span.textContent = t.name;
-
-      const reward = document.createElement('b');
-      reward.textContent = '+' + t.reward + ' TJ';
-
-      span.append(reward);
-      label.append(input, span);
-      taskHost.append(label);
-    });
-  }
-
+renderTaskAwardChoices();
   renderAchievementManager();
   renderTaskManager();
   renderPublicAchievements();
