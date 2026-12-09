@@ -2228,17 +2228,32 @@ app.put('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) => {
         'Нельзя редактировать результат, через который уже погашалась часть штрафа. Сначала требуется отдельная безопасная операция отмены.'
       );
     }
-    const fieldSize=Number(old.rows[0].tournament_field_size)||Number(old.rows[0].field_size);
-    const tourK=Number(old.rows[0].tournament_tour_k)||Number(old.rows[0].tour_k)||1;
-    const points = calculateAwardedPoints(
+    const before = old.rows[0];
+
+const fieldSize =
+  Number(before.tournament_field_size) ||
+  Number(before.field_size);
+
+const tourK =
+  Number(before.tournament_tour_k) ||
+  Number(before.tour_k) ||
+  1;
+
+const points = calculateAwardedPoints(
   place,
   fieldSize,
   tourK,
-  before.reentry_count,
-  before.addon_count
+  Number(before.reentry_count || 0),
+  Number(before.addon_count || 0)
 );
-    if(!points) throw new Error('Некорректное место, количество игроков или коэффициент.');
-   const before=old.rows[0],delta=points-Number(before.points_awarded);
+
+if (!points) {
+  throw new Error(
+    'Некорректное место, количество игроков или коэффициент.'
+  );
+}
+
+const delta = points - Number(before.points_awarded);
 
 await setBalanceHistoryContext(c, {
   description: `Корректировка результата турнира: ${before.tournament_name}`,
@@ -2618,26 +2633,29 @@ await setBalanceHistoryContext(c, {
       `,[netPoints,String(telegramId)]);
 
       result = await c.query(`
-        INSERT INTO pokereza_results (
-          tournament_id,telegram_id,place,
-          field_size,tour_k,points_awarded,
-          gross_points_awarded,penalty_id,
-          penalty_deducted_pts,created_by
-        )
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-        RETURNING *
-      `,[
-        tournamentId,
-        String(telegramId),
-        Number(place),
-        fieldSize,
-        tourK,
-        netPoints,
-        grossPoints,
-        appliedPenalty ? appliedPenalty.id : null,
-        deduction,
-        req.tgUser.id
-      ]);
+  INSERT INTO pokereza_results (
+    tournament_id,telegram_id,place,
+    field_size,tour_k,
+    reentry_count,addon_count,
+    points_awarded,gross_points_awarded,
+    penalty_id,penalty_deducted_pts,created_by
+  )
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+  RETURNING *
+`,[
+  tournamentId,
+  String(telegramId),
+  Number(place),
+  fieldSize,
+  tourK,
+  reentryCount,
+  addonCount,
+  netPoints,
+  grossPoints,
+  appliedPenalty ? appliedPenalty.id : null,
+  deduction,
+  req.tgUser.id
+]);
 
       if (appliedPenalty) {
         await c.query(`
