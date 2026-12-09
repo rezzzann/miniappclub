@@ -303,6 +303,21 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
     END IF;
   END $$;
 `);
+  await pgPool.query(`
+  ALTER TABLE pokereza_achievements
+    ADD COLUMN IF NOT EXISTS task_code TEXT;
+
+  CREATE UNIQUE INDEX IF NOT EXISTS
+    pokereza_achievements_task_code_uq
+  ON pokereza_achievements(tournament_id, task_code)
+  WHERE type='task' AND task_code IS NOT NULL;
+
+  UPDATE pokereza_achievements
+  SET active=FALSE
+  WHERE type='task'
+    AND task_code IS NULL
+    AND active=TRUE;
+`);
   await pgPool.query(`ALTER TABLE pokereza_results ADD COLUMN IF NOT EXISTS tour_k NUMERIC(6,2) NOT NULL DEFAULT 1`);
 
   // Для старых результатов исходная сумма равна фактически начисленной.
@@ -3097,27 +3112,75 @@ app.get('/api/achievements', telegramAuth, async (req,res) => {
 
   res.json({ok:true,achievements:q.rows});
 });
+const POKEREZA_TASK_TYPES = [
+  {
+    code: 'ordinary',
+    name: 'Обычное задание',
+    reward: 100
+  },
+  {
+    code: 'special',
+    name: 'Особое задание',
+    reward: 200
+  },
+  {
+    code: 'challenge',
+    name: 'Challenge',
+    reward: 400
+  }
+];
 
-app.get('/api/tasks', telegramAuth, requireAppAdmin, async (req,res) => {
+async function ensureTournamentTaskTypes(db, tournamentId) {
+  for (const task of POKEREZA_TASK_TYPES) {
+    await db.query(`
+      INSERT INTO pokereza_achievements
+        (name, reward_tj, type, tournament_id, task_code, active)
+      VALUES ($1, $2, 'task', $3, $4, TRUE)
+      ON CONFLICT (tournament_id, task_code)
+      WHERE type='task' AND task_code IS NOT NULL
+      DO UPDATE SET
+        name=EXCLUDED.name,
+        reward_tj=EXCLUDED.reward_tj,
+        active=TRUE
+    `, [
+      task.name,
+      task.reward,
+      tournamentId,
+      task.code
+    ]);
+  }
+}
+app.get('/api/tasks', telegramAuth, requireAppAdmin, async (req, res) => {
   const tournamentId = String(req.query.tournamentId || '');
 
   if (!/^\d+$/.test(tournamentId)) {
     return res.status(400).json({
-      ok:false,
-      error:'Выбери турнир для загрузки заданий.'
+      ok: false,
+      error: 'Выбери турнир для загрузки заданий.'
     });
   }
 
+  await ensureTournamentTaskTypes(pgPool, tournamentId);
+
   const q = await pgPool.query(`
-    SELECT id,name,reward_tj,type,tournament_id
+    SELECT id, name, reward_tj, type, tournament_id, task_code
     FROM pokereza_achievements
     WHERE active=TRUE
       AND type='task'
       AND tournament_id=$1
-    ORDER BY id
-  `,[tournamentId]);
+      AND task_code IS NOT NULL
+    ORDER BY CASE task_code
+      WHEN 'ordinary' THEN 1
+      WHEN 'special' THEN 2
+      WHEN 'challenge' THEN 3
+      ELSE 99
+    END
+  `, [tournamentId]);
 
-  res.json({ok:true,tasks:q.rows});
+  res.json({
+    ok: true,
+    tasks: q.rows
+  });
 });
 
 app.post('/api/achievements', telegramAuth, requireAppAdmin, async (req,res) => {
@@ -3275,14 +3338,15 @@ app.delete('/api/achievements/:id', telegramAuth, requireAppAdmin, async (req,re
 
   res.json({ok:true});
 });
-app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req,res) => {
+app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req, res) => {
   const {
     telegramId,
     achievementIds,
+    taskCounts = {},
     tournamentId,
     penaltyId,
     penaltyDeductionTj,
-    type = 'achievement',
+    type = 'achievement'
   } = req.body || {};
 
   const targetId = String(telegramId || '');
@@ -3297,44 +3361,100 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req,re
     tournamentId == null || tournamentId === ''
       ? null
       : String(tournamentId);
-  const awardType = type === 'task' ? 'task' : 'achievement';
-if (type !== 'task' && type !== 'achievement') {
-  return res.status(400).json({
-    ok:false,
-    error:'Неизвестный тип награды.'
-  });
-}
 
-if (awardType === 'achievement' && linkedTournament) {
-  return res.status(400).json({
-    ok:false,
-    error:'Достижения начисляются без привязки к турниру.'
-  });
-}
-if (awardType === 'task' && !linkedTournament) {
-  return res.status(400).json({
-    ok:false,
-    error:'Для начисления задания необходимо выбрать турнир.'
-  });
-}
+  if (type !== 'task' && type !== 'achievement') {
+    return res.status(400).json({
+      ok: false,
+      error: 'Неизвестный тип награды.'
+    });
+  }
+
+  const awardType = type;
+
+  if (awardType === 'achievement' && linkedTournament) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Достижения начисляются без привязки к турниру.'
+    });
+  }
+
+  if (awardType === 'task' && !linkedTournament) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Для начисления задания необходимо выбрать турнир.'
+    });
+  }
+
+  const safeTaskCounts =
+    taskCounts && typeof taskCounts === 'object' && !Array.isArray(taskCounts)
+      ? taskCounts
+      : {};
+
+  const normalizedTaskCounts = {};
+  let totalTaskCount = 0;
+
+  for (const task of POKEREZA_TASK_TYPES) {
+    const count = Number(safeTaskCounts[task.code] ?? 0);
+
+    if (!Number.isSafeInteger(count) || count < 0 || count > 1000) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Проверь количество выполненных заданий.'
+      });
+    }
+
+    normalizedTaskCounts[task.code] = count;
+    totalTaskCount += count;
+  }
+
+  const unknownCodes = Object.keys(safeTaskCounts).filter(
+    code => !POKEREZA_TASK_TYPES.some(task => task.code === code)
+  );
+
+  if (unknownCodes.length) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Передан неизвестный тип задания.'
+    });
+  }
+
+  if (awardType === 'task' && ids.length) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Задания и достижения начисляются отдельно.'
+    });
+  }
+
+  if (awardType === 'achievement' && totalTaskCount > 0) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Задания и достижения начисляются отдельно.'
+    });
+  }
+
+  if (
+    !targetId ||
+    (awardType === 'task' ? totalTaskCount === 0 : !ids.length)
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: awardType === 'task'
+        ? 'Укажи количество выполненных заданий.'
+        : 'Выбери хотя бы одно достижение.'
+    });
+  }
 
   const deduction = Number(penaltyDeductionTj || 0);
   const selectedPenaltyId = penaltyId ? String(penaltyId) : null;
 
-if (!targetId || !ids.length) {
-  return res.status(400).json({
-    ok:false,
-    error: awardType === 'task'
-      ? 'Выбери игрока и хотя бы одно задание.'
-      : 'Выбери игрока и хотя бы одно достижение.'
-  });
-}
-
-  if (!Number.isSafeInteger(deduction) || deduction < 0 ||
-      ((deduction > 0) !== !!selectedPenaltyId)) {
+  if (
+    !Number.isSafeInteger(deduction) ||
+    deduction < 0 ||
+    ((deduction > 0) !== !!selectedPenaltyId)
+  ) {
     return res.status(400).json({
-      ok:false,
-      error:'Некорректные данные погашения штрафа TJ.'
+      ok: false,
+      error: 'Некорректные данные погашения штрафа TJ.'
     });
   }
 
@@ -3344,7 +3464,10 @@ if (!targetId || !ids.length) {
     await c.query('BEGIN');
 
     const user = await c.query(
-      'SELECT telegram_id,balance_tj FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',
+      `SELECT telegram_id, balance_tj
+       FROM pokereza_users
+       WHERE telegram_id=$1
+       FOR UPDATE`,
       [targetId]
     );
 
@@ -3352,86 +3475,141 @@ if (!targetId || !ids.length) {
       throw new Error('Игрок не найден в базе зарегистрированных пользователей.');
     }
 
-   const tournament = linkedTournament
-  ? await c.query(
-      'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
-      [linkedTournament]
-    )
-  : { rowCount:0, rows:[] };
+    const tournament = linkedTournament
+      ? await c.query(
+          'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
+          [linkedTournament]
+        )
+      : { rowCount: 0, rows: [] };
 
-if (linkedTournament && !tournament.rowCount) {
-  throw new Error('Выбранный турнир не найден.');
-}
+    if (linkedTournament && !tournament.rowCount) {
+      throw new Error('Выбранный турнир не найден.');
+    }
 
-const tournamentName = tournament.rows[0]?.name || null;
+    const tournamentName = tournament.rows[0]?.name || null;
 
     const achievementNames = [];
     const achievementAwardIds = [];
+    const definitionIds = [];
 
     let total = 0;
     let awarded = 0;
     let duplicates = 0;
 
-    for (const id of ids) {
-      const a = await c.query(
-        `SELECT id,name,reward_tj,type,tournament_id
- FROM pokereza_achievements
- WHERE id=$1 AND active=TRUE`,
-        [id]
+    if (awardType === 'task') {
+      await ensureTournamentTaskTypes(c, linkedTournament);
+
+      const selectedCodes = POKEREZA_TASK_TYPES
+        .filter(task => normalizedTaskCounts[task.code] > 0)
+        .map(task => task.code);
+
+      const definitions = await c.query(`
+        SELECT id, name, reward_tj, task_code
+        FROM pokereza_achievements
+        WHERE active=TRUE
+          AND type='task'
+          AND tournament_id=$1
+          AND task_code=ANY($2::text[])
+      `, [linkedTournament, selectedCodes]);
+
+      const definitionsByCode = new Map(
+        definitions.rows.map(row => [row.task_code, row])
       );
 
-      if (!a.rowCount) {
-        throw new Error(
-  awardType === 'task'
-    ? 'Одно из выбранных заданий не найдено или отключено.'
-    : 'Одно из выбранных достижений не найдено или отключено.'
-);
-   }     
-if (a.rows[0].type !== awardType) {
-  throw new Error('Тип выбранной награды не совпадает с типом начисления.');
-}
+      for (const task of POKEREZA_TASK_TYPES) {
+        const count = normalizedTaskCounts[task.code];
 
-if (
-  awardType === 'task' &&
-  String(a.rows[0].tournament_id) !== linkedTournament
-) {
-  throw new Error('Это задание относится к другому турниру.');
-}
-      const already = await c.query(`
-        SELECT id FROM pokereza_user_achievements
-        WHERE achievement_id=$1
-          AND telegram_id=$2
-          AND tournament_id IS NOT DISTINCT FROM $3
-        LIMIT 1
-      `, [id,targetId,linkedTournament]);
+        if (!count) continue;
 
-      if (already.rowCount) {
-        duplicates++;
-        continue;
+        const definition = definitionsByCode.get(task.code);
+
+        if (!definition) {
+          throw new Error('Не удалось найти выбранный тип задания.');
+        }
+
+        const reward = Number(definition.reward_tj);
+
+        for (let i = 0; i < count; i++) {
+          const award = await c.query(`
+            INSERT INTO pokereza_user_achievements
+              (achievement_id, telegram_id, tournament_id, awarded_by, reward_tj)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING id
+          `, [
+            definition.id,
+            targetId,
+            linkedTournament,
+            req.tgUser.id,
+            reward
+          ]);
+
+          achievementAwardIds.push(Number(award.rows[0].id));
+          definitionIds.push(Number(definition.id));
+          achievementNames.push(definition.name);
+
+          total += reward;
+          awarded++;
+        }
       }
+    } else {
+      for (const id of ids) {
+        const a = await c.query(`
+          SELECT id, name, reward_tj, type, tournament_id
+          FROM pokereza_achievements
+          WHERE id=$1 AND active=TRUE
+        `, [id]);
 
-      const reward = Number(a.rows[0].reward_tj);
+        if (!a.rowCount) {
+          throw new Error('Одно из выбранных достижений не найдено или отключено.');
+        }
 
-      achievementNames.push(a.rows[0].name);
+        if (a.rows[0].type !== 'achievement') {
+          throw new Error('Тип выбранной награды не совпадает с типом начисления.');
+        }
 
-      const award = await c.query(`
-        INSERT INTO pokereza_user_achievements
-          (achievement_id,telegram_id,tournament_id,awarded_by,reward_tj)
-        VALUES($1,$2,$3,$4,$5)
-        RETURNING id
-      `, [id,targetId,linkedTournament,req.tgUser.id,reward]);
+        const already = await c.query(`
+          SELECT id
+          FROM pokereza_user_achievements
+          WHERE achievement_id=$1
+            AND telegram_id=$2
+            AND tournament_id IS NOT DISTINCT FROM $3
+          LIMIT 1
+        `, [id, targetId, linkedTournament]);
 
-      achievementAwardIds.push(Number(award.rows[0].id));
+        if (already.rowCount) {
+          duplicates++;
+          continue;
+        }
 
-      total += reward;
-      awarded++;
+        const reward = Number(a.rows[0].reward_tj);
+
+        const award = await c.query(`
+          INSERT INTO pokereza_user_achievements
+            (achievement_id, telegram_id, tournament_id, awarded_by, reward_tj)
+          VALUES ($1, $2, $3, $4, $5)
+          RETURNING id
+        `, [
+          id,
+          targetId,
+          linkedTournament,
+          req.tgUser.id,
+          reward
+        ]);
+
+        achievementAwardIds.push(Number(award.rows[0].id));
+        definitionIds.push(Number(id));
+        achievementNames.push(a.rows[0].name);
+
+        total += reward;
+        awarded++;
+      }
     }
 
-        if (awarded === 0) {
+    if (awarded === 0) {
       throw new Error(
         awardType === 'task'
-          ? 'Эти задания уже начислялись этому игроку для выбранного турнира. Баланс не изменён.'
-          : 'Эти достижения уже начислялись этому игроку. Баланс не изменён.'
+          ? 'Не удалось начислить задания.'
+          : 'Эти достижения уже начислялись игроку. Баланс не изменён.'
       );
     }
 
@@ -3449,7 +3627,7 @@ if (
           AND telegram_id=$2
           AND status='active'
         FOR UPDATE
-      `, [selectedPenaltyId,targetId]);
+      `, [selectedPenaltyId, targetId]);
 
       if (!penaltyQuery.rowCount) {
         throw new Error('Активный штраф TJ не найден.');
@@ -3464,35 +3642,51 @@ if (
 
     const netReward = total - deduction;
 
-const awardLabel = awardType === 'task'
-  ? (awarded === 1 ? 'задание' : 'задания')
-  : (awarded === 1 ? 'достижение' : 'достижения');
+    const taskSummary = POKEREZA_TASK_TYPES
+      .filter(task => normalizedTaskCounts[task.code] > 0)
+      .map(task => `${task.name} ×${normalizedTaskCounts[task.code]}`)
+      .join(', ');
 
-await setBalanceHistoryContext(c, {
-  description: deduction > 0
-    ? `Награда за ${awardLabel} за вычетом погашения штрафа`
-    : `Награда за ${awardLabel}`,
-  tournamentId: linkedTournament == null ? null : Number(linkedTournament),
-  tournamentName,
-  details: {
-    award_type: awardType,
-    operation: awardType === 'task' ? 'tasks_awarded' : 'achievements_awarded',
-award_ids: ids,
-award_names: achievementNames,
-    gross_reward_tj: total,
-    penalty_deduction_tj: deduction,
-    net_reward_tj: netReward,
-    penalty_id: appliedPenalty ? Number(appliedPenalty.id) : null
-  }
-});
+    const awardLabel = awarded === 1 ? 'достижение' : 'достижения';
 
-const updated = await c.query(`
-  UPDATE pokereza_users
+    const historyDescription = awardType === 'task'
+      ? `Награда за задания: ${taskSummary}`
+      : `Награда за ${awardLabel}`;
+
+    await setBalanceHistoryContext(c, {
+      description: deduction > 0
+        ? `${historyDescription} за вычетом погашения штрафа`
+        : historyDescription,
+      tournamentId: linkedTournament == null
+        ? null
+        : Number(linkedTournament),
+      tournamentName,
+      details: {
+        award_type: awardType,
+        operation: awardType === 'task'
+          ? 'tasks_awarded'
+          : 'achievements_awarded',
+        award_ids: definitionIds,
+        award_names: achievementNames,
+        task_counts: awardType === 'task'
+          ? normalizedTaskCounts
+          : null,
+        gross_reward_tj: total,
+        penalty_deduction_tj: deduction,
+        net_reward_tj: netReward,
+        penalty_id: appliedPenalty
+          ? Number(appliedPenalty.id)
+          : null
+      }
+    });
+
+    const updated = await c.query(`
+      UPDATE pokereza_users
       SET balance_tj=balance_tj+$1,
           updated_at=NOW()
       WHERE telegram_id=$2
       RETURNING balance_tj
-    `, [netReward,targetId]);
+    `, [netReward, targetId]);
 
     let settlementId = null;
 
@@ -3509,67 +3703,85 @@ const updated = await c.query(`
             updated_at=NOW()
         WHERE id=$2
         RETURNING unpaid_tj
-      `, [deduction,selectedPenaltyId]);
+      `, [deduction, selectedPenaltyId]);
 
       const settlement = await c.query(`
         INSERT INTO pokereza_penalty_settlements
-          (penalty_id,currency,amount,created_by)
-        VALUES($1,'TJ',$2,$3)
+          (penalty_id, currency, amount, created_by)
+        VALUES ($1, 'TJ', $2, $3)
         RETURNING id
-      `, [selectedPenaltyId,deduction,req.tgUser.id]);
+      `, [selectedPenaltyId, deduction, req.tgUser.id]);
 
       settlementId = Number(settlement.rows[0].id);
 
       await writeAudit(
-        c,req.tgUser.id,'penalty.settled',
-        'penalty',selectedPenaltyId,targetId,{
-          currency:'TJ',
-          amount:deduction,
-          settlement_id:settlementId,
-          source:'tj.awarded',
-          remaining_tj:Number(updatedPenalty.rows[0].unpaid_tj),
-         tournament_id:linkedTournament,
-tournament_name:tournamentName
+        c,
+        req.tgUser.id,
+        'penalty.settled',
+        'penalty',
+        selectedPenaltyId,
+        targetId,
+        {
+          currency: 'TJ',
+          amount: deduction,
+          settlement_id: settlementId,
+          source: 'tj.awarded',
+          remaining_tj: Number(updatedPenalty.rows[0].unpaid_tj),
+          tournament_id: linkedTournament,
+          tournament_name: tournamentName
         }
       );
     }
 
     await writeAudit(
-      c,req.tgUser.id,'tj.awarded',
-      awardType,linkedTournament,targetId,{
+      c,
+      req.tgUser.id,
+      'tj.awarded',
+      awardType,
+      linkedTournament,
+      targetId,
+      {
         award_type: awardType,
-        tournament_id:linkedTournament,
-tournament_name:tournamentName,
-        award_ids:ids,
-award_record_ids:achievementAwardIds,
-award_names:achievementNames,
-        gross_reward_tj:total,
-        reward_tj:netReward,
-        penalty_id:appliedPenalty ? Number(appliedPenalty.id) : null,
-        penalty_settlement_id:settlementId,
-        penalty_deducted_tj:deduction,
-        awarded_count:awarded,
-        duplicate_count:duplicates,
-        balance_before:Number(user.rows[0].balance_tj),
-        balance_after:Number(updated.rows[0].balance_tj)
+        tournament_id: linkedTournament,
+        tournament_name: tournamentName,
+        award_ids: definitionIds,
+        award_record_ids: achievementAwardIds,
+        award_names: achievementNames,
+        task_counts: awardType === 'task'
+          ? normalizedTaskCounts
+          : null,
+        gross_reward_tj: total,
+        reward_tj: netReward,
+        penalty_id: appliedPenalty
+          ? Number(appliedPenalty.id)
+          : null,
+        penalty_settlement_id: settlementId,
+        penalty_deducted_tj: deduction,
+        awarded_count: awarded,
+        duplicate_count: duplicates,
+        balance_before: Number(user.rows[0].balance_tj),
+        balance_after: Number(updated.rows[0].balance_tj)
       }
     );
 
     await c.query('COMMIT');
 
     res.json({
-      ok:true,
-      gross_reward_tj:total,
-      reward_tj:netReward,
-      penalty_deducted_tj:deduction,
-      balance_tj:Number(updated.rows[0].balance_tj),
-      awarded_count:awarded,
-      duplicate_count:duplicates
+      ok: true,
+      gross_reward_tj: total,
+      reward_tj: netReward,
+      penalty_deducted_tj: deduction,
+      balance_tj: Number(updated.rows[0].balance_tj),
+      awarded_count: awarded,
+      duplicate_count: duplicates
     });
 
-  } catch(e) {
+  } catch (e) {
     await c.query('ROLLBACK');
-    res.status(400).json({ok:false,error:e.message});
+    res.status(400).json({
+      ok: false,
+      error: e.message
+    });
   } finally {
     c.release();
   }
