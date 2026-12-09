@@ -2615,7 +2615,15 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <label class="sub" for="newAchievementName">Название достижения</label>
   <input id="newAchievementName" class="adm-input"
     placeholder="Например: 10 турниров за сезон">
-
+<label class="sub" for="newAchievementDescription">
+  Описание достижения (необязательно)
+</label>
+<textarea
+  id="newAchievementDescription"
+  class="adm-input"
+  rows="3"
+  placeholder="Расскажи, что нужно сделать для получения достижения..."
+></textarea>
   <label class="sub" for="newAchievementReward">Награда (TJ)</label>
   <input id="newAchievementReward" class="adm-input"
     type="number" min="0" value="100">
@@ -4998,7 +5006,13 @@ function renderAchievementManager() {
     name.style.flex = '1 1 145px';
     name.value = a.name;
     name.setAttribute('aria-label', 'Название достижения');
-
+const description = document.createElement('textarea');
+description.className = 'adm-input';
+description.style.flex = '1 1 100%';
+description.rows = 2;
+description.value = a.description || '';
+description.placeholder = 'Описание достижения (необязательно)';
+description.setAttribute('aria-label', 'Описание достижения');
     const reward = document.createElement('input');
     reward.className = 'adm-input';
     reward.style.width = '82px';
@@ -5016,12 +5030,13 @@ function renderAchievementManager() {
       try {
         await apiRequest('/api/achievements/' + a.id, {
           method: 'PUT',
-          body: JSON.stringify({
-            name: value,
-            reward: Math.max(0, Number(reward.value) || 0),
-            type: 'achievement',
-            tournamentId: null
-          })
+        body: JSON.stringify({
+  name: value,
+  description: description.value.trim(),
+  reward: Math.max(0, Number(reward.value) || 0),
+  type: 'achievement',
+  tournamentId: null
+})
         });
         await loadSharedData();
       } catch (e) {
@@ -5044,13 +5059,17 @@ function renderAchievementManager() {
       }
     };
 
-    row.append(name, reward, save, del);
+    row.append(name, description, reward, save, del);
     host.append(row);
   });
 }
 
 async function addAchievement() {
   const name = document.getElementById('newAchievementName').value.trim();
+ const description = document
+  .getElementById('newAchievementDescription')
+  .value
+  .trim();
   const reward = Math.max(
     0,
     Number(document.getElementById('newAchievementReward').value) || 0
@@ -5063,6 +5082,7 @@ async function addAchievement() {
       method: 'POST',
       body: JSON.stringify({
         name,
+       description,
         reward,
         type: 'achievement',
         tournamentId: null
@@ -5070,6 +5090,7 @@ async function addAchievement() {
     });
 
     document.getElementById('newAchievementName').value = '';
+   document.getElementById('newAchievementDescription').value = '';
     await loadSharedData();
   } catch (e) {
     alert('Не удалось добавить достижение: ' + e.message);
@@ -5144,19 +5165,31 @@ function renderPublicAchievements() {
   list.forEach(a => {
     const row = document.createElement('div');
     row.className = 'public-achievement-row';
+   row.style.flexWrap = 'wrap';
 
     if (earnedIds.has(String(a.id))) {
       row.classList.add('public-achievement-earned');
     }
 
-    const name = document.createElement('span');
-    name.textContent = a.name;
+  const name = document.createElement('span');
+name.textContent = a.name;
 
-    const reward = document.createElement('strong');
-    reward.textContent = '+' + a.reward + ' TJ';
+const reward = document.createElement('strong');
+reward.textContent = '+' + a.reward + ' TJ';
 
-    row.append(name, reward);
-    host.append(row);
+row.append(name, reward);
+
+if (a.description) {
+  const description = document.createElement('p');
+  description.className = 'muted-note';
+  description.textContent = a.description;
+  description.style.flexBasis = '100%';
+  description.style.margin = '5px 0 0';
+
+  row.append(description);
+}
+
+host.append(row);
   });
 }
 let awardPlayerPenalties = [];
@@ -6645,9 +6678,10 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     finishedAt: t.finished_at ? new Date(t.finished_at).getTime() : null
   }));
 
- achievements = (aData.achievements || []).map(a => ({
+achievements = (aData.achievements || []).map(a => ({
   id: String(a.id),
   name: a.name,
+  description: a.description || '',
   reward: Number(a.reward_tj)
 }));
 
