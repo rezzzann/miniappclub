@@ -2395,7 +2395,22 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
 
     const fieldSize = Number(t.rows[0].players);
     const tourK = Number(t.rows[0].tour_k) || 1;
+    const purchaseTotals = await c.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE purchase_type='reentry')::INTEGER AS reentry_count,
+        COUNT(*) FILTER (WHERE purchase_type='addon')::INTEGER AS addon_count
+      FROM pokereza_tournament_purchases
+      WHERE tournament_id=$1
+        AND status='active'
+    `,[tournamentId]);
 
+    const reentryCount = Number(
+      purchaseTotals.rows[0].reentry_count || 0
+    );
+
+    const addonCount = Number(
+      purchaseTotals.rows[0].addon_count || 0
+    );
     const grossPoints = calculateAwardedPoints(
   place,
   fieldSize,
