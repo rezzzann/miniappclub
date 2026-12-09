@@ -4704,9 +4704,14 @@ async function calculateResult() {
     return;
   }
 
-  calculateButton.disabled = true;
-  calculateButton.textContent = 'ОБНОВЛЕНИЕ ДАННЫХ...';
-  finalPts.textContent = 'Расчёт...';
+  const saveButton =
+  document.getElementById('saveResultButton');
+
+calculateButton.disabled = true;
+saveButton.disabled = true;
+
+calculateButton.textContent = 'ОБНОВЛЕНИЕ ДАННЫХ...';
+finalPts.textContent = 'Расчёт...';
 
   try {
     // Получаем актуальные покупки всего турнира.
