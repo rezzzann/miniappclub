@@ -208,24 +208,7 @@ async function initPostgres() {
       id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, reward_tj INTEGER NOT NULL DEFAULT 0 CHECK (reward_tj >= 0),
       active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    await pgPool.query(`
-  ALTER TABLE pokereza_achievements
-    ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'achievement',
-    ADD COLUMN IF NOT EXISTS tournament_id BIGINT
-      REFERENCES pokereza_tournaments(id) ON DELETE CASCADE;
-
-  DO $$
-  BEGIN
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_constraint
-      WHERE conname='pokereza_achievements_type_check'
-    ) THEN
-      ALTER TABLE pokereza_achievements
-        ADD CONSTRAINT pokereza_achievements_type_check
-        CHECK (type IN ('achievement','task'));
-    END IF;
-  END $$;
-`);
+    
     CREATE TABLE IF NOT EXISTS pokereza_user_achievements (
       id BIGSERIAL PRIMARY KEY, achievement_id BIGINT NOT NULL REFERENCES pokereza_achievements(id),
       telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id), tournament_id BIGINT REFERENCES pokereza_tournaments(id),
@@ -299,6 +282,26 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
     reentry_limit=EXCLUDED.reentry_limit,
     addon_allowed=EXCLUDED.addon_allowed,
     updated_at=NOW()
+`);
+  await pgPool.query(`
+  ALTER TABLE pokereza_achievements
+    ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'achievement',
+    ADD COLUMN IF NOT EXISTS tournament_id BIGINT
+      REFERENCES pokereza_tournaments(id) ON DELETE CASCADE;
+
+  DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_constraint
+      WHERE conname='pokereza_achievements_type_check'
+        AND conrelid='pokereza_achievements'::regclass
+    ) THEN
+      ALTER TABLE pokereza_achievements
+        ADD CONSTRAINT pokereza_achievements_type_check
+        CHECK (type IN ('achievement','task'));
+    END IF;
+  END $$;
 `);
   await pgPool.query(`ALTER TABLE pokereza_results ADD COLUMN IF NOT EXISTS tour_k NUMERIC(6,2) NOT NULL DEFAULT 1`);
 
