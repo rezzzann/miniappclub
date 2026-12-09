@@ -2514,26 +2514,30 @@ await setBalanceHistoryContext(c, {
       `,[delta,String(telegramId)]);
 
       result = await c.query(`
-        UPDATE pokereza_results
-        SET place=$1,
-            field_size=$2,
-            tour_k=$3,
-            points_awarded=$4,
-            gross_points_awarded=$4,
-            penalty_id=NULL,
-            penalty_deducted_pts=0,
-            created_by=$5,
-            created_at=NOW()
-        WHERE id=$6
-        RETURNING *
-      `,[
-        Number(place),
-        fieldSize,
-        tourK,
-        grossPoints,
-        req.tgUser.id,
-        before.id
-      ]);
+  UPDATE pokereza_results
+  SET place=$1,
+      field_size=$2,
+      tour_k=$3,
+      reentry_count=$4,
+      addon_count=$5,
+      points_awarded=$6,
+      gross_points_awarded=$6,
+      penalty_id=NULL,
+      penalty_deducted_pts=0,
+      created_by=$7,
+      created_at=NOW()
+  WHERE id=$8
+  RETURNING *
+`,[
+  Number(place),
+  fieldSize,
+  tourK,
+  reentryCount,
+  addonCount,
+  grossPoints,
+  req.tgUser.id,
+  before.id
+]);
 
       await writeAudit(
         c,req.tgUser.id,'result.updated',
