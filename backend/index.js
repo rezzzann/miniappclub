@@ -3802,11 +3802,71 @@ if(delta<0) {
       const q=await c.query('SELECT balance_tj FROM pokereza_users WHERE telegram_id=$1 FOR UPDATE',[a.target_telegram_id]);
       if(!q.rowCount||d.balance_after===undefined) throw new Error('Нет данных для безопасного отката начисления TJ.');
       if(Number(q.rows[0].balance_tj)!==Number(d.balance_after)) throw new Error('Баланс TJ изменился после начисления. Автоматический откат может затронуть другие операции, поэтому он запрещён.');
-      const awardIds=Array.isArray(d.achievement_award_ids)?d.achievement_award_ids:[];
-      if(awardIds.length!==Number(d.awarded_count)) throw new Error('Для этой старой операции не сохранены точные ID выданных достижений.');
-      const del=await c.query(`DELETE FROM pokereza_user_achievements WHERE id=ANY($1::bigint[]) AND telegram_id=$2 RETURNING id`,[awardIds,a.target_telegram_id]);
-      if(del.rowCount!==awardIds.length) throw new Error('Записи о наградах изменились. Откат остановлен.');
-      await setBalanceHistoryContext(c, {   description: `Отмена награды за достижения${d.tournament_name ? `: ${d.tournament_name}` : ''}`,   tournamentId: d.tournament_id == null ? null : Number(d.tournament_id),   tournamentName: d.tournament_name || null,   details: {     operation: 'rollback_achievements_awarded',     original_audit_id: Number(a.id),     removed_tj: Number(d.reward_tj),     restored_penalty_tj: Number(d.penalty_deducted_tj || 0)   } });  await c.query(   'UPDATE pokereza_users SET balance_tj=balance_tj-$1,updated_at=NOW() WHERE telegram_id=$2',   [Number(d.reward_tj),a.target_telegram_id] );  description='Отменено начисление TJ и удалены связанные выдачи достижений';
+     const awardIds = Array.isArray(d.award_record_ids)
+  ? d.award_record_ids
+  : Array.isArray(d.achievement_award_ids)
+    ? d.achievement_award_ids
+    : [];
+
+if (awardIds.length !== Number(d.awarded_count)) {
+  throw new Error(
+    'Для этой операции не сохранены точные ID выданных наград.'
+  );
+}
+
+const del = await c.query(`
+  DELETE FROM pokereza_user_achievements
+  WHERE id=ANY($1::bigint[])
+    AND telegram_id=$2
+  RETURNING id
+`,[awardIds,a.target_telegram_id]);
+
+if (del.rowCount !== awardIds.length) {
+  throw new Error(
+    'Записи о наградах изменились. Откат остановлен.'
+  );
+}
+
+const awardType = d.award_type === 'task' ? 'task' : 'achievement';
+
+const awardLabel = awardType === 'task'
+  ? 'задание'
+  : 'достижение';
+
+const awardLabelPlural = awardType === 'task'
+  ? 'задания'
+  : 'достижения';
+
+await setBalanceHistoryContext(c, {
+  description:
+    `Отмена награды за ${Number(d.awarded_count) === 1
+      ? awardLabel
+      : awardLabelPlural}` +
+    `${d.tournament_name ? `: ${d.tournament_name}` : ''}`,
+  tournamentId: d.tournament_id == null
+    ? null
+    : Number(d.tournament_id),
+  tournamentName: d.tournament_name || null,
+  details: {
+    operation: awardType === 'task'
+      ? 'rollback_tasks_awarded'
+      : 'rollback_achievements_awarded',
+    original_audit_id: Number(a.id),
+    removed_tj: Number(d.reward_tj),
+    restored_penalty_tj: Number(d.penalty_deducted_tj || 0)
+  }
+});
+
+await c.query(
+  `UPDATE pokereza_users
+   SET balance_tj=balance_tj-$1,updated_at=NOW()
+   WHERE telegram_id=$2`,
+  [Number(d.reward_tj),a.target_telegram_id]
+);
+
+description = awardType === 'task'
+  ? 'Отменено начисление TJ и удалены связанные выдачи заданий'
+  : 'Отменено начисление TJ и удалены связанные выдачи достижений';
       if (Number(d.penalty_deducted_tj || 0) > 0) {
         const settlementId = Number(d.penalty_settlement_id);
         const penaltyId = Number(d.penalty_id);
