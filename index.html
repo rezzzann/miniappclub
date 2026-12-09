@@ -2507,12 +2507,12 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <div class="welcome">Мои <span style="color:var(--gold2)">достижения</span></div>
   <div class="sub">Собирай достижения и получай жетоны TJ.</div>
 
-  <div class="admin-tabs achievement-tabs">
-    <button class="admin-tab active" type="button"
-      onclick="showAchievementViewTab('completed',this)">Выполненные</button>
-    <button class="admin-tab" type="button"
-      onclick="showAchievementViewTab('all',this)">Все достижения</button>
-  </div>
+ <div class="admin-tabs achievement-tabs">
+  <button class="admin-tab active" type="button"
+    onclick="showAchievementViewTab('all',this)">Все достижения</button>
+  <button class="admin-tab" type="button"
+    onclick="showAchievementViewTab('completed',this)">Выполненные</button>
+</div>
 
   <div id="publicAchievements" class="panel" style="margin-top:12px"></div>
   <div id="faq-achievements"></div>
@@ -3753,7 +3753,7 @@ let achievements=[
 ];
  let tasks = [];
 let myAchievements = [];
-let achievementViewTab = 'completed';
+let achievementViewTab = 'all';
 function renderAdminList(){
  const host=document.getElementById('adminTournamentCards');if(!host)return;host.innerHTML='';
  if(!tournaments.length){const empty=document.createElement('div');empty.className='panel empty';empty.innerHTML='<div class="empty-icon">♠</div><div><strong>Турниров пока нет</strong><p>Создай первый турнир — он появится в этом списке.</p></div>';host.append(empty);return;}
@@ -5185,7 +5185,7 @@ if (a.description) {
   description.textContent = a.description;
   description.style.flexBasis = '100%';
   description.style.margin = '5px 0 0';
-
+description.style.textAlign = 'left';
   row.append(description);
 }
 
