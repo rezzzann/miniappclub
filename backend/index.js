@@ -2005,7 +2005,7 @@ app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, asyn
           if(next.rowCount){
             await c.query(`UPDATE pokereza_tournament_registrations
               SET status='registered',queue_position=NULL,updated_at=NOW() WHERE id=$1`,[next.rows[0].id]);
-            await syncTournamentPlayerLimits(c, tournament.id);
+            await syncTournamentPlayerLimits(c, reg.tournament_id);
           }
         }
       }
