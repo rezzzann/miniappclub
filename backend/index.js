@@ -286,6 +286,7 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
   await pgPool.query(`
   ALTER TABLE pokereza_achievements
     ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'achievement',
+    ADD COLUMN IF NOT EXISTS description TEXT,
     ADD COLUMN IF NOT EXISTS tournament_id BIGINT
       REFERENCES pokereza_tournaments(id) ON DELETE CASCADE;
 
@@ -3102,14 +3103,13 @@ app.post('/api/my-notifications/:id/read', telegramAuth, async (req,res) => {
   res.json({ok:true});
 });
 app.get('/api/achievements', telegramAuth, async (req,res) => {
-  const q = await pgPool.query(`
-    SELECT id,name,reward_tj,type,tournament_id
-    FROM pokereza_achievements
-    WHERE active=TRUE
-      AND type='achievement'
-    ORDER BY id
-  `);
-
+const q = await pgPool.query(`
+  SELECT id,name,description,reward_tj,type,tournament_id
+  FROM pokereza_achievements
+  WHERE active=TRUE
+    AND type='achievement'
+  ORDER BY id
+`);
   res.json({ok:true,achievements:q.rows});
 });
 const POKEREZA_TASK_TYPES = [
@@ -3184,7 +3184,7 @@ app.get('/api/tasks', telegramAuth, requireAppAdmin, async (req, res) => {
 });
 
 app.post('/api/achievements', telegramAuth, requireAppAdmin, async (req,res) => {
-  const {name,reward,type='achievement',tournamentId=null} = req.body || {};
+  const {   name,   description = '',   reward,   type = 'achievement',   tournamentId = null } = req.body || {};  const cleanDescription = String(description || '').trim();
 
   const cleanName = String(name || '').trim();
   const cleanType = type === 'task' ? 'task' : 'achievement';
@@ -3219,24 +3219,24 @@ if (linkedTournament) {
       error:'Выбранный турнир не найден.'
     });
   }
-}
-  const q = await pgPool.query(`
-    INSERT INTO pokereza_achievements
-      (name,reward_tj,type,tournament_id)
-    VALUES($1,$2,$3,$4)
-    RETURNING id,name,reward_tj,type,tournament_id
-  `, [
-    cleanName,
-    Math.max(0,Number(reward)||0),
-    cleanType,
-    linkedTournament
-  ]);
+}const q = await pgPool.query(`
+  INSERT INTO pokereza_achievements
+    (name,description,reward_tj,type,tournament_id)
+  VALUES($1,$2,$3,$4,$5)
+  RETURNING id,name,description,reward_tj,type,tournament_id
+`, [
+  cleanName,
+  cleanDescription || null,
+  Math.max(0,Number(reward)||0),
+  cleanType,
+  linkedTournament
+]);
 
   res.status(201).json({ok:true,achievement:q.rows[0]});
 });
 
 app.put('/api/achievements/:id', telegramAuth, requireAppAdmin, async (req,res) => {
-  const {name,reward,type,tournamentId=null} = req.body || {};
+  const {   name,   description = '',   reward,   type,   tournamentId = null } = req.body || {};  const cleanDescription = String(description || '').trim();
 
   const cleanName = String(name || '').trim();
   const cleanType = type === 'task' ? 'task' : 'achievement';
@@ -3305,20 +3305,22 @@ if (
   }
 }
   const q = await pgPool.query(`
-    UPDATE pokereza_achievements
-    SET name=$1,
-        reward_tj=$2,
-        type=$3,
-        tournament_id=$4
-    WHERE id=$5 AND active=TRUE
-    RETURNING id,name,reward_tj,type,tournament_id
-  `, [
-    cleanName,
-    Math.max(0,Number(reward)||0),
-    cleanType,
-    linkedTournament,
-    req.params.id
-  ]);
+   UPDATE pokereza_achievements
+SET name=$1,
+    description=$2,
+    reward_tj=$3,
+    type=$4,
+    tournament_id=$5
+WHERE id=$6 AND active=TRUE
+RETURNING id,name,description,reward_tj,type,tournament_id`, 
+                             [
+  cleanName,
+  cleanDescription || null,
+  Math.max(0,Number(reward)||0),
+  cleanType,
+  linkedTournament,
+  req.params.id
+]
 
   if (!q.rowCount) {
     return res.status(404).json({
