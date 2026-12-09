@@ -2391,8 +2391,12 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
     const tourK = Number(t.rows[0].tour_k) || 1;
 
     const grossPoints = calculateAwardedPoints(
-      place,fieldSize,tourK
-    );
+  place,
+  fieldSize,
+  tourK,
+  reentryCount,
+  addonCount
+);
 
     if (!grossPoints) {
       throw new Error(
