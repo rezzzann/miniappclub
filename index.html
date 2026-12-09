@@ -2180,6 +2180,25 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     font-size: 9px;
   }
 }
+ .achievement-tabs {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  margin-top: 16px;
+}
+.public-achievement-earned {
+  opacity: .38;
+  filter: grayscale(1);
+}
+.public-achievement-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  padding:12px 0;
+  border-bottom:1px solid #ffffff12;
+}
+.public-achievement-row:last-child {
+  border-bottom:0;
+}
 </style>
 </head>
 <body>
@@ -2480,8 +2499,20 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
 </section>
 
-<section class="view" id="achievementsView"><div class="eyebrow">Прогресс игрока</div><div class="welcome">Мои <span style="color:var(--gold2)">достижения</span></div><div class="sub">Выполняй условия турниров и получай жетоны TJ.</div><div id="publicAchievements" class="panel" style="margin-top:18px"></div>
-<div id="faq-achievements"></div>
+<section class="view" id="achievementsView">
+  <div class="eyebrow">Прогресс игрока</div>
+  <div class="welcome">Мои <span style="color:var(--gold2)">достижения</span></div>
+  <div class="sub">Собирай достижения и получай жетоны TJ.</div>
+
+  <div class="admin-tabs achievement-tabs">
+    <button class="admin-tab active" type="button"
+      onclick="showAchievementViewTab('completed',this)">Выполненные</button>
+    <button class="admin-tab" type="button"
+      onclick="showAchievementViewTab('all',this)">Все достижения</button>
+  </div>
+
+  <div id="publicAchievements" class="panel" style="margin-top:12px"></div>
+  <div id="faq-achievements"></div>
 </section>
 
 <section class="view" id="admin">
@@ -2537,13 +2568,18 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     <label class="sub" for="awardPlayer">Зарегистрированный игрок</label>
     <select id="awardPlayer" class="adm-input"><option value="">Загрузка игроков…</option></select>
 <label class="sub" for="awardTournament" style="margin-top:12px">
-  Турнир (необязательно)
+  Турнир для начисления задания
 </label>
 <select id="awardTournament" class="adm-input">
   <option value="">Без привязки к турниру</option>
 </select>
-    <div class="sub" style="margin:12px 0 8px">Выбери достижения для начисления жетонов:</div>
-    <div id="adminAchievementChoices"></div>
+<div class="sub" style="margin:12px 0 8px">ДОСТИЖЕНИЯ</div>
+<div id="adminAchievementChoices"></div>
+
+<div style="border-top:1px solid #d9ad5855;margin:16px 0"></div>
+
+<div class="sub" style="margin:12px 0 8px">ЗАДАНИЯ</div>
+<div id="adminTaskChoices"></div>
    <div class="result-line">
   <span>Итого к начислению</span>
   <strong id="tokenTotal">0 TJ</strong>
@@ -2565,16 +2601,47 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </button>
     <div class="sub" id="tokenMsg" style="margin-top:9px">Выбери игрока и достижения. Начисление будет записано на сервер.</div>
   </div>
-  <div class="section-head"><h2>Каталог достижений</h2><span>НАСТРОЙКА НАГРАД</span></div>
-  <div class="panel">
-    <label class="sub" for="newAchievementName">Название достижения</label>
-    <input id="newAchievementName" class="adm-input" placeholder="Например: 10 турниров за сезон">
-    <label class="sub" for="newAchievementReward">Награда (TJ)</label>
-    <input id="newAchievementReward" class="adm-input" type="number" min="0" value="100">
-    <button class="action" onclick="addAchievement()">＋ ДОБАВИТЬ ДОСТИЖЕНИЕ</button>
-    <div id="manageAchievementsList" style="margin-top:10px"></div>
-    <p class="muted-note">Каталог и размеры наград сохраняются на сервере.</p>
-  </div>
+<div class="section-head">
+  <h2>Каталог наград</h2>
+  <span>НАСТРОЙКА</span>
+</div>
+
+<div class="panel">
+  <div class="sub">ДОСТИЖЕНИЯ</div>
+
+  <label class="sub" for="newAchievementName">Название достижения</label>
+  <input id="newAchievementName" class="adm-input"
+    placeholder="Например: 10 турниров за сезон">
+
+  <label class="sub" for="newAchievementReward">Награда (TJ)</label>
+  <input id="newAchievementReward" class="adm-input"
+    type="number" min="0" value="100">
+
+  <button class="action" onclick="addAchievement()">＋ ДОБАВИТЬ ДОСТИЖЕНИЕ</button>
+  <div id="manageAchievementsList" style="margin-top:10px"></div>
+
+  <div style="border-top:1px solid #d9ad5855;margin:20px 0"></div>
+
+  <div class="sub">ЗАДАНИЯ</div>
+
+  <label class="sub" for="newTaskTournament">Турнир</label>
+  <select id="newTaskTournament" class="adm-input">
+    <option value="">Выбери турнир</option>
+  </select>
+
+  <label class="sub" for="newTaskName">Название задания</label>
+  <input id="newTaskName" class="adm-input"
+    placeholder="Название задания">
+
+  <label class="sub" for="newTaskReward">Награда (TJ)</label>
+  <input id="newTaskReward" class="adm-input"
+    type="number" min="0" value="50">
+
+  <button class="action" onclick="addTask()">＋ ДОБАВИТЬ ЗАДАНИЕ</button>
+  <div id="manageTasksList" style="margin-top:10px"></div>
+
+  <p class="muted-note">Изменения сохраняются на сервере.</p>
+</div>
 </div>
 <div id="adminPlayersPanel" class="organizer-panel" style="display:none">
 <div class="section-head"><h2>База игроков</h2><span>ЗАРЕГИСТРИРОВАННЫЕ</span></div>
@@ -3685,6 +3752,9 @@ let achievements=[
 {id:'a3',name:'Первое участие в сезоне',reward:100},
 {id:'a4',name:'Пять турниров за сезон',reward:150}
 ];
+ let tasks = [];
+let myAchievements = [];
+let achievementViewTab = 'completed';
 function renderAdminList(){
  const host=document.getElementById('adminTournamentCards');if(!host)return;host.innerHTML='';
  if(!tournaments.length){const empty=document.createElement('div');empty.className='panel empty';empty.innerHTML='<div class="empty-icon">♠</div><div><strong>Турниров пока нет</strong><p>Создай первый турнир — он появится в этом списке.</p></div>';host.append(empty);return;}
@@ -4801,19 +4871,385 @@ calculatedGrossPts = 0;await loadSharedData();await loadAdminConsole();}
  catch(e){msg.textContent='Ошибка: '+e.message;alert('Не удалось сохранить результат: '+e.message);}
 }
 function updateSelectedPlayerProfile(){const s=document.getElementById('resultPlayer'),o=s.options[s.selectedIndex];document.getElementById('selectedPlayerProfile').textContent=o&&o.value?'Выбран профиль: '+o.dataset.profile+' · PTS и TJ будут начислены этому участнику.':'Выбери участника турнира.';}
-function renderAchievementControls(){const host=document.getElementById('adminAchievementChoices');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const label=document.createElement('label');label.className='achievement';const input=document.createElement('input');input.type='checkbox';input.value=a.reward;input.dataset.title=a.name;input.dataset.id=a.id;input.addEventListener('change',updateTokenTotal);const span=document.createElement('span');span.textContent=a.name;const b=document.createElement('b');b.textContent='+'+a.reward+' TJ';span.append(b);label.append(input,span);host.append(label);});renderAchievementManager();renderPublicAchievements();updateTokenTotal();}
-function renderAchievementManager(){const host=document.getElementById('manageAchievementsList');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const row=document.createElement('div');row.className='achievement-manage';row.style.flexWrap='wrap';const name=document.createElement('input');name.className='adm-input';name.style.flex='1 1 145px';name.style.margin='3px 0';name.value=a.name;name.setAttribute('aria-label','Название достижения');const reward=document.createElement('input');reward.className='adm-input';reward.style.width='82px';reward.style.margin='3px 0';reward.type='number';reward.min='0';reward.value=a.reward;reward.setAttribute('aria-label','Награда TJ');const save=document.createElement('button');save.textContent='СОХРАНИТЬ';save.onclick=()=>{const v=name.value.trim();if(!v){alert('Название достижения не может быть пустым.');return;}apiRequest('/api/achievements/'+a.id,{method:'PUT',body:JSON.stringify({name:v,reward:Math.max(0,Number(reward.value)||0)})}).then(loadSharedData).catch(e=>alert(e.message));};const del=document.createElement('button');del.textContent='УДАЛИТЬ';del.onclick=()=>{if(!confirm('Удалить достижение из каталога?'))return;apiRequest('/api/achievements/'+a.id,{method:'DELETE'}).then(loadSharedData).catch(e=>alert(e.message));};row.append(name,reward,save,del);host.append(row);});}
-async function addAchievement(){const name=document.getElementById('newAchievementName').value.trim(),reward=Math.max(0,Number(document.getElementById('newAchievementReward').value)||0);if(!name){alert('Укажи название достижения.');return;}try{await apiRequest('/api/achievements',{method:'POST',body:JSON.stringify({name,reward})});document.getElementById('newAchievementName').value='';await loadSharedData();}catch(e){alert('Не удалось добавить достижение: '+e.message);}}
-function renderPublicAchievements(){const host=document.getElementById('publicAchievements');if(!host)return;host.innerHTML='';achievements.forEach(a=>{const row=document.createElement('div');row.className='result-line';const name=document.createElement('span');name.textContent=a.name;const reward=document.createElement('strong');reward.textContent='+'+a.reward+' TJ';row.append(name,reward);host.append(row);});}
+function renderAchievementControls() {
+  const achievementHost = document.getElementById('adminAchievementChoices');
+  const taskHost = document.getElementById('adminTaskChoices');
+
+  if (achievementHost) {
+    achievementHost.innerHTML = '';
+
+    achievements.forEach(a => {
+      const label = document.createElement('label');
+      label.className = 'achievement';
+
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = a.reward;
+      input.dataset.title = a.name;
+      input.dataset.id = a.id;
+      input.dataset.type = 'achievement';
+      input.addEventListener('change', updateTokenTotal);
+
+      const span = document.createElement('span');
+      span.textContent = a.name;
+
+      const reward = document.createElement('b');
+      reward.textContent = '+' + a.reward + ' TJ';
+
+      span.append(reward);
+      label.append(input, span);
+      achievementHost.append(label);
+    });
+  }
+
+  if (taskHost) {
+    taskHost.innerHTML = '';
+
+    tasks.forEach(t => {
+      const label = document.createElement('label');
+      label.className = 'achievement';
+
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = t.reward;
+      input.dataset.title = t.name;
+      input.dataset.id = t.id;
+      input.dataset.type = 'task';
+      input.dataset.tournamentId = t.tournamentId;
+      input.addEventListener('change', updateTokenTotal);
+
+      const span = document.createElement('span');
+      span.textContent = t.name;
+
+      const reward = document.createElement('b');
+      reward.textContent = '+' + t.reward + ' TJ';
+
+      span.append(reward);
+      label.append(input, span);
+      taskHost.append(label);
+    });
+  }
+
+  renderAchievementManager();
+  renderTaskManager();
+  renderPublicAchievements();
+  updateTokenTotal();
+}
+
+function renderAchievementManager() {
+  const host = document.getElementById('manageAchievementsList');
+  if (!host) return;
+
+  host.innerHTML = '';
+
+  achievements.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'achievement-manage';
+    row.style.flexWrap = 'wrap';
+
+    const name = document.createElement('input');
+    name.className = 'adm-input';
+    name.style.flex = '1 1 145px';
+    name.value = a.name;
+    name.setAttribute('aria-label', 'Название достижения');
+
+    const reward = document.createElement('input');
+    reward.className = 'adm-input';
+    reward.style.width = '82px';
+    reward.type = 'number';
+    reward.min = '0';
+    reward.value = a.reward;
+    reward.setAttribute('aria-label', 'Награда TJ');
+
+    const save = document.createElement('button');
+    save.textContent = 'СОХРАНИТЬ';
+    save.onclick = async () => {
+      const value = name.value.trim();
+      if (!value) return alert('Укажи название достижения.');
+
+      try {
+        await apiRequest('/api/achievements/' + a.id, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: value,
+            reward: Math.max(0, Number(reward.value) || 0),
+            type: 'achievement',
+            tournamentId: null
+          })
+        });
+        await loadSharedData();
+      } catch (e) {
+        alert('Не удалось сохранить достижение: ' + e.message);
+      }
+    };
+
+    const del = document.createElement('button');
+    del.textContent = 'УДАЛИТЬ';
+    del.onclick = async () => {
+      if (!confirm('Удалить достижение из каталога?')) return;
+
+      try {
+        await apiRequest('/api/achievements/' + a.id, {
+          method: 'DELETE'
+        });
+        await loadSharedData();
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+
+    row.append(name, reward, save, del);
+    host.append(row);
+  });
+}
+
+async function addAchievement() {
+  const name = document.getElementById('newAchievementName').value.trim();
+  const reward = Math.max(
+    0,
+    Number(document.getElementById('newAchievementReward').value) || 0
+  );
+
+  if (!name) return alert('Укажи название достижения.');
+
+  try {
+    await apiRequest('/api/achievements', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        reward,
+        type: 'achievement',
+        tournamentId: null
+      })
+    });
+
+    document.getElementById('newAchievementName').value = '';
+    await loadSharedData();
+  } catch (e) {
+    alert('Не удалось добавить достижение: ' + e.message);
+  }
+}
+
+function renderTaskManager() {
+  const host = document.getElementById('manageTasksList');
+  const tournamentSelect = document.getElementById('newTaskTournament');
+  if (!host || !tournamentSelect) return;
+
+  const oldValue = tournamentSelect.value;
+  tournamentSelect.innerHTML = '<option value="">Выбери турнир</option>';
+
+  tournaments.forEach(t => {
+    const option = document.createElement('option');
+    option.value = String(t.id);
+    option.textContent = t.name;
+    tournamentSelect.append(option);
+  });
+
+  if (tournaments.some(t => String(t.id) === oldValue)) {
+    tournamentSelect.value = oldValue;
+  }
+
+  host.innerHTML = '';
+
+  tasks.forEach(task => {
+    const row = document.createElement('div');
+    row.className = 'achievement-manage';
+    row.style.flexWrap = 'wrap';
+
+    const name = document.createElement('input');
+    name.className = 'adm-input';
+    name.style.flex = '1 1 130px';
+    name.value = task.name;
+    name.setAttribute('aria-label', 'Название задания');
+
+    const reward = document.createElement('input');
+    reward.className = 'adm-input';
+    reward.style.width = '75px';
+    reward.type = 'number';
+    reward.min = '0';
+    reward.value = task.reward;
+
+    const tournament = document.createElement('select');
+    tournament.className = 'adm-input';
+    tournament.style.flex = '1 1 150px';
+
+    tournaments.forEach(t => {
+      const option = document.createElement('option');
+      option.value = String(t.id);
+      option.textContent = t.name;
+      tournament.append(option);
+    });
+
+    tournament.value = String(task.tournamentId);
+
+    const save = document.createElement('button');
+    save.textContent = 'СОХРАНИТЬ';
+    save.onclick = async () => {
+      const value = name.value.trim();
+      if (!value || !tournament.value) {
+        return alert('Укажи название задания и турнир.');
+      }
+
+      try {
+        await apiRequest('/api/achievements/' + task.id, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: value,
+            reward: Math.max(0, Number(reward.value) || 0),
+            type: 'task',
+            tournamentId: tournament.value
+          })
+        });
+        await loadSharedData();
+        await loadAdminTasks();
+      } catch (e) {
+        alert('Не удалось сохранить задание: ' + e.message);
+      }
+    };
+
+    const del = document.createElement('button');
+    del.textContent = 'УДАЛИТЬ';
+    del.onclick = async () => {
+      if (!confirm('Удалить задание?')) return;
+
+      try {
+        await apiRequest('/api/achievements/' + task.id, {
+          method: 'DELETE'
+        });
+        await loadAdminTasks();
+        renderAchievementControls();
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+
+    row.append(name, reward, tournament, save, del);
+    host.append(row);
+  });
+}
+
+async function addTask() {
+  const name = document.getElementById('newTaskName').value.trim();
+  const reward = Math.max(
+    0,
+    Number(document.getElementById('newTaskReward').value) || 0
+  );
+  const tournamentId = document.getElementById('newTaskTournament').value;
+
+  if (!name) return alert('Укажи название задания.');
+  if (!tournamentId) return alert('Выбери турнир для задания.');
+
+  try {
+    await apiRequest('/api/achievements', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        reward,
+        type: 'task',
+        tournamentId
+      })
+    });
+
+    document.getElementById('newTaskName').value = '';
+    await loadAdminTasks();
+    renderAchievementControls();
+  } catch (e) {
+    alert('Не удалось добавить задание: ' + e.message);
+  }
+}
+
+async function loadAdminTasks() {
+  if (currentPokerezaUser?.role !== 'admin') return;
+
+  const loaded = [];
+
+  for (const tournament of tournaments) {
+    try {
+      const data = await apiRequest(
+        '/api/tasks?tournamentId=' + encodeURIComponent(tournament.id)
+      );
+
+      (data.tasks || []).forEach(task => {
+        loaded.push({
+          id: String(task.id),
+          name: task.name,
+          reward: Number(task.reward_tj),
+          tournamentId: String(task.tournament_id)
+        });
+      });
+    } catch (e) {
+      console.error(
+        'Не удалось загрузить задания турнира ' + tournament.id,
+        e
+      );
+    }
+  }
+
+ tasks = loaded;
+renderAchievementControls();
+}
+
+function showAchievementViewTab(tab, button) {
+  achievementViewTab = tab;
+
+  document.querySelectorAll('#achievementsView .achievement-tabs .admin-tab')
+    .forEach(item => item.classList.toggle('active', item === button));
+
+  renderPublicAchievements();
+}
+
+function renderPublicAchievements() {
+  const host = document.getElementById('publicAchievements');
+  if (!host) return;
+
+  host.innerHTML = '';
+
+  const earnedIds = new Set(
+    myAchievements
+      .filter(item => item.type === 'achievement')
+      .map(item => String(item.achievement_id))
+  );
+
+  const completed = achievements.filter(a => earnedIds.has(String(a.id)));
+  const list = achievementViewTab === 'completed'
+    ? completed
+    : achievements;
+
+  if (!list.length) {
+    host.textContent = achievementViewTab === 'completed'
+      ? 'Пока нет выполненных достижений.'
+      : 'Достижений пока нет.';
+    return;
+  }
+
+  list.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'public-achievement-row';
+
+    if (earnedIds.has(String(a.id))) {
+      row.classList.add('public-achievement-earned');
+    }
+
+    const name = document.createElement('span');
+    name.textContent = a.name;
+
+    const reward = document.createElement('strong');
+    reward.textContent = '+' + a.reward + ' TJ';
+
+    row.append(name, reward);
+    host.append(row);
+  });
+}
 let awardPlayerPenalties = [];
 let selectedAwardPenalty = null;
 
 function getSelectedTokenTotal() {
-  return [...document.querySelectorAll(
-    '#adminAchievementChoices input:checked'
-  )].reduce((sum, x) => sum + Number(x.value || 0), 0);
+  return [
+    ...document.querySelectorAll(
+      '#adminAchievementChoices input:checked, #adminTaskChoices input:checked'
+    )
+  ].reduce((sum, item) => sum + Number(item.value || 0), 0);
 }
-
 function updateTokenTotal() {
   const total = getSelectedTokenTotal();
 
@@ -5070,8 +5506,11 @@ async function loadAwardPlayers(){
 async function awardTokens() {
   const player = document.getElementById('awardPlayer');
   const boxes = [
-    ...document.querySelectorAll('#adminAchievementChoices input:checked')
+    ...document.querySelectorAll(
+      '#adminAchievementChoices input:checked, #adminTaskChoices input:checked'
+    )
   ];
+
   const msg = document.getElementById('tokenMsg');
   const btn = document.getElementById('awardTokensButton');
 
@@ -5080,39 +5519,47 @@ async function awardTokens() {
     return;
   }
 
-  const tournamentSelect = document.getElementById('awardTournament');
-
   if (!boxes.length) {
-    msg.textContent = 'Выбери хотя бы одно достижение.';
+    msg.textContent = 'Выбери достижение или задание.';
     return;
   }
 
-  const total = boxes.reduce((sum, x) => sum + Number(x.value), 0);
+  const types = [...new Set(boxes.map(item => item.dataset.type))];
+
+  if (types.length !== 1) {
+    msg.textContent = 'Нельзя одновременно начислять достижения и задания. Выбери один тип награды.';
+    return;
+  }
+
+  const type = types[0];
+  const tournamentSelect = document.getElementById('awardTournament');
+  const tournamentId = type === 'task' ? tournamentSelect.value : null;
+
+  if (type === 'task' && !tournamentId) {
+    msg.textContent = 'Для начисления задания выбери турнир.';
+    return;
+  }
+
+  const total = boxes.reduce((sum, item) => sum + Number(item.value || 0), 0);
   const deduction = selectedAwardPenalty?.deduction || 0;
+  const ids = boxes.map(item => Number(item.dataset.id));
 
-  const playerLabel =
-    player.selectedOptions[0]?.textContent || player.value;
-
-  const tournamentId = tournamentSelect.value;
-
+  const playerLabel = player.selectedOptions[0]?.textContent || player.value;
   const tournamentLabel =
-    tournamentSelect.selectedOptions[0]?.textContent || 'выбранный турнир';
+    tournamentSelect.selectedOptions[0]?.textContent || '';
 
-  const achievementIds = boxes.map(x => Number(x.dataset.id));
-
-  const netTotal = total - deduction;
+  const typeLabel = type === 'task' ? 'задание' : 'достижение';
 
   const confirmText =
-  'Начислить TJ игроку ' + playerLabel +
-  (tournamentId
-    ? ' за турнир «' + tournamentLabel + '»?'
-    : ' без привязки к турниру?') +
-  '\n\n' +
-  'Начислено по достижениям: ' + total + ' TJ\n' +
-  'Погашение штрафа: ' + deduction + ' TJ\n' +
-  'Итоговое начисление: ' + netTotal + ' TJ';
+    'Начислить TJ игроку ' + playerLabel +
+    ' за ' + typeLabel +
+    (type === 'task' ? ' в турнире «' + tournamentLabel + '»?' : '?') +
+    '\n\n' +
+    'Награда: ' + total + ' TJ\n' +
+    'Погашение штрафа: ' + deduction + ' TJ\n' +
+    'Итоговое начисление: ' + (total - deduction) + ' TJ';
 
-  if (!window.confirm(confirmText)) return;
+  if (!confirm(confirmText)) return;
 
   btn.disabled = true;
   btn.textContent = 'ОТПРАВКА НА СЕРВЕР…';
@@ -5123,7 +5570,8 @@ async function awardTokens() {
       method: 'POST',
       body: JSON.stringify({
         telegramId: player.value,
-        achievementIds,
+        achievementIds: ids,
+        type,
         tournamentId,
         penaltyId: selectedAwardPenalty?.id || null,
         penaltyDeductionTj: deduction
@@ -5133,8 +5581,8 @@ async function awardTokens() {
     selectedAwardPenalty = null;
 
     document.querySelectorAll(
-      '#adminAchievementChoices input:checked'
-    ).forEach(x => x.checked = false);
+      '#adminAchievementChoices input:checked, #adminTaskChoices input:checked'
+    ).forEach(item => item.checked = false);
 
     updateTokenTotal();
 
@@ -5575,6 +6023,7 @@ async function loadAdminConsole(){
  try{
   const [pData,rData,lData]=await Promise.all([apiRequest('/api/admin/players'),apiRequest('/api/admin/results'),apiRequest('/api/admin/audit-log?limit=100')]);
   populateAwardPlayerOptions(pData.players);
+  await loadAdminTasks();
   if (document.getElementById('adminAwardsPanel')?.style.display !== 'none') {
   await loadAwardPlayerPenalties();
 }
@@ -6111,7 +6560,14 @@ async function renderPenaltyNotifications(notifications) {
 
 async function loadSharedData() {
 
-const [tData, aData, lData, rData, meData] = await Promise.all([
+const [
+  tData,
+  aData,
+  lData,
+  rData,
+  meData,
+  myAwardsData
+] = await Promise.all([
   apiRequest('/api/tournaments'),
   apiRequest('/api/achievements'),
   apiRequest('/api/leaderboard'),
@@ -6123,9 +6579,12 @@ const [tData, aData, lData, rData, meData] = await Promise.all([
       diagnosticError: error.message || String(error)
     };
   }),
-  apiRequest('/api/me')
+  apiRequest('/api/me'),
+  apiRequest('/api/my-achievements').catch(error => {
+    console.error('[MY-ACHIEVEMENTS ERROR]', error);
+    return { ok: false, awards: [] };
+  })
 ]);
-
 console.log('[MY-RESULTS DIAGNOSTIC]', {
   ok: rData.ok,
   count: rData.results?.length,
@@ -6168,13 +6627,22 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     finishedAt: t.finished_at ? new Date(t.finished_at).getTime() : null
   }));
 
-  achievements = (aData.achievements || []).map(a => ({
-    id: String(a.id),
-    name: a.name,
-    reward: Number(a.reward_tj)
-  }));
+ achievements = (aData.achievements || []).map(a => ({
+  id: String(a.id),
+  name: a.name,
+  reward: Number(a.reward_tj)
+}));
 
-  renderAchievementControls();
+myAchievements = (myAwardsData.awards || []).map(item => ({
+  achievement_id: String(item.achievement_id),
+  name: item.name,
+  type: item.type,
+  reward: Number(item.reward_tj),
+  tournament_id: item.tournament_id,
+  created_at: item.created_at
+}));
+
+renderAchievementControls();
   renderAdminList();
   refreshTournamentStatus();
 
