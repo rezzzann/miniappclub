@@ -451,6 +451,29 @@ $$;
       UNIQUE (id, season_id)
     );
 
+-- Минимальное количество турниров, в которых игрок
+-- должен принять участие для выполнения условия серии.
+ALTER TABLE pokereza_series
+  ADD COLUMN IF NOT EXISTS required_participations
+    INTEGER NOT NULL DEFAULT 1;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'pokereza_series_required_participations_check'
+      AND conrelid = 'pokereza_series'::regclass
+  ) THEN
+    ALTER TABLE pokereza_series
+      ADD CONSTRAINT pokereza_series_required_participations_check
+      CHECK (
+        required_participations >= 1
+        AND required_participations <= planned_tournaments
+      );
+  END IF;
+END $$;
+
 -- Журнал итоговых наград за завершение серии.
 -- Одна запись на игрока в каждой серии.
 CREATE TABLE IF NOT EXISTS pokereza_series_rewards (
