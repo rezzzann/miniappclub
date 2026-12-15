@@ -4504,12 +4504,13 @@ function renderAdminList(){
   const card=document.createElement('div');card.className='event-card admin-tournament';
   const status=document.createElement('div');status.className='eyebrow';status.textContent=t.finished?'Завершён':t.published?'Опубликован':'Черновик';
   const title=document.createElement('div');title.className='event-title';title.textContent=t.name;
+  const seriesLine = createTournamentSeriesLine(t);
   const date=document.createElement('div');date.className='sub';date.textContent=formatLocalDate(new Date(t.startTime));
   const meta=document.createElement('div');meta.className='event-meta';
   const cardMeta=[t.players+' участников'];if(Number(t.reMax)!==0)cardMeta.unshift('Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax));if(t.addonEnabled)cardMeta.push('Аддон: '+t.addonCost+' TJ');cardMeta.forEach(v=>{const x=document.createElement('span');x.textContent=v;meta.append(x);});
   const open=document.createElement('button');open.className='action';open.textContent='ОТКРЫТЬ ТУРНИР';open.onclick=()=>openTournament(t.id);
   const pub=document.createElement('button');pub.className='action publish-action';pub.textContent=t.published?'ОПУБЛИКОВАНО':'ОПУБЛИКОВАТЬ ТУРНИР';pub.disabled=t.published;pub.onclick=()=>publishTournament(t.id);
-  const del=document.createElement('button');del.className='action';del.textContent='УДАЛИТЬ ТУРНИР';del.style.background='#351b1b';del.onclick=()=>deleteTournament(t.id);card.append(status,title,date,meta,open,pub,del);host.append(card);
+  const del=document.createElement('button');del.className='action';del.textContent='УДАЛИТЬ ТУРНИР';del.style.background='#351b1b';del.onclick=()=>deleteTournament(t.id);card.append(status, title);  if (seriesLine) card.appendChild(seriesLine);  card.append(date, meta, open, pub, del);host.append(card);
  });
 }
 function openTournament(id){
@@ -4924,6 +4925,32 @@ document.addEventListener('keydown',e=>{
   closeTournamentDetails();
  }
 });
+ 
+function createTournamentSeriesLine(t) {
+  if (
+    !t.seriesName ||
+    t.seriesOrder == null ||
+    t.seriesPlannedTournaments == null
+  ) {
+    return null;
+  }
+
+  const line = document.createElement('div');
+  line.className = 'tournament-series-line';
+  line.textContent =
+    t.seriesName + ' · ' +
+    t.seriesOrder + '/' + t.seriesPlannedTournaments;
+
+  line.style.color = 'var(--gold2)';
+  line.style.fontSize = '10px';
+  line.style.fontWeight = '800';
+  line.style.letterSpacing = '.3px';
+  line.style.margin = '-1px 0 6px';
+  line.style.textShadow = '0 0 9px #d9ad5830';
+
+  return line;
+}
+
  function makePublicEventCard(t){
  const card=document.createElement('div');
  card.className='event-card';
@@ -5029,7 +5056,7 @@ meta.append(primaryRow,secondaryRow);
  const message=document.createElement('div');
  message.className='registration-message';
 
- card.append(label,title,date,meta,status,btn,message);
+ const seriesLine = createTournamentSeriesLine(t);  card.append(label, title);  if (seriesLine) card.appendChild(seriesLine);  card.append(date, meta, status, btn, message);
 
  card.addEventListener('click',e=>{
   if(e.target.closest('button'))return;
@@ -5151,7 +5178,7 @@ function makeFinishedTournamentCard(t, place = null){
   });
 
   meta.append(secondary);
-  card.append(label, title, date, meta);
+  const seriesLine = createTournamentSeriesLine(t);  card.append(label, title);  if (seriesLine) card.appendChild(seriesLine);  card.append(date, meta);
 
   if(place !== null && place !== undefined){
     card.classList.add('has-place');
@@ -5195,7 +5222,11 @@ function makeLiveTournamentCard(t){
   `;
 
   card.querySelector('.event-title').textContent = t.name;
+const seriesLine = createTournamentSeriesLine(t);
 
+if (seriesLine) {
+  card.querySelector('.event-title').after(seriesLine);
+}
   card.querySelector('.live-start').textContent =
     'Начало: ' + formatLocalDate(new Date(t.startTime));
 
