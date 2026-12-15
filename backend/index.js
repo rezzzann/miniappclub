@@ -2852,6 +2852,10 @@ await setBalanceHistoryContext(c, {
       addon_count=$5,
       points_awarded=$6,
       gross_points_awarded=$6,
+            season_points_awarded=CASE
+        WHEN season_id IS NOT NULL THEN $6
+        ELSE season_points_awarded
+      END,
       penalty_id=NULL,
       penalty_deducted_pts=0,
       created_by=$7,
@@ -2980,7 +2984,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
   grossPoints,
   appliedPenalty ? appliedPenalty.id : null,
   deduction,
-  req.tgUser.id
+  req.tgUser.id,
           resultSeasonId,
   resultSeasonId != null ? netPoints : 0
 ]);
