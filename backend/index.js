@@ -266,6 +266,163 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
     CREATE INDEX IF NOT EXISTS pokereza_results_user_idx ON pokereza_results(telegram_id);
     CREATE INDEX IF NOT EXISTS pokereza_reg_tournament_status_idx ON pokereza_tournament_registrations(tournament_id,status,queue_position,registered_at);
   `);
+  
+  // ============================================================
+  // SEASONS AND SERIES — STAGE 1: DATABASE STRUCTURE
+  // ============================================================
+
+  await pgPool.query(`
+    -- Отдельный сезонный баланс. Общий rating_pts не изменяем.
+    ALTER TABLE pokereza_users
+      ADD COLUMN IF NOT EXISTS season_pts BIGINT NOT NULL DEFAULT 0;
+
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'pokereza_users_season_pts_check'
+          AND conrelid = 'pokereza_users'::regclass
+      ) THEN
+        ALTER TABLE pokereza_users
+          ADD CONSTRAINT pokereza_users_season_pts_check
+          CHECK (season_pts >= 0);
+      END IF;
+    END $$;
+
+    -- Реестр миграций: защищает однократное копирование баланса.
+    CREATE TABLE IF NOT EXISTS pokereza_schema_migrations (
+      migration_key TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    -- Копируем общий рейтинг в сезонный только один раз.
+    -- Если миграция уже выполнена, повторного копирования не будет.
+    WITH migration AS (
+      INSERT INTO pokereza_schema_migrations (migration_key)
+      VALUES ('2026_12_season_pts_initial_copy')
+      ON CONFLICT (migration_key) DO NOTHING
+      RETURNING migration_key
+    )
+    UPDATE pokereza_users
+    SET season_pts = rating_pts
+    WHERE EXISTS (SELECT 1 FROM migration);
+
+    -- Сезоны.
+    CREATE TABLE IF NOT EXISTS pokereza_seasons (
+      id BIGSERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      start_date DATE NOT NULL,
+      end_date DATE NOT NULL,
+      status TEXT NOT NULL DEFAULT 'planned'
+        CHECK (status IN ('planned', 'active', 'completed')),
+      points_reset_at TIMESTAMPTZ,
+      created_by TEXT REFERENCES pokereza_users(telegram_id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (end_date >= start_date)
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_seasons_dates_idx
+      ON pokereza_seasons(start_date, end_date);
+
+    CREATE INDEX IF NOT EXISTS pokereza_seasons_status_idx
+      ON pokereza_seasons(status, end_date);
+
+    -- Серии турниров внутри сезона.
+    CREATE TABLE IF NOT EXISTS pokereza_series (
+      id BIGSERIAL PRIMARY KEY,
+      season_id BIGINT NOT NULL
+        REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
+      name TEXT NOT NULL,
+      planned_tournaments INTEGER NOT NULL
+        CHECK (planned_tournaments > 0),
+      award_rules JSONB NOT NULL DEFAULT '{}'::jsonb,
+      status TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'completed')),
+      completed_at TIMESTAMPTZ,
+      completed_by TEXT REFERENCES pokereza_users(telegram_id),
+      created_by TEXT REFERENCES pokereza_users(telegram_id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (id, season_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_series_season_idx
+      ON pokereza_series(season_id, status);
+
+    -- Привязка турниров к сезону и серии.
+    ALTER TABLE pokereza_tournaments
+      ADD COLUMN IF NOT EXISTS season_id BIGINT
+        REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
+      ADD COLUMN IF NOT EXISTS series_id BIGINT,
+      ADD COLUMN IF NOT EXISTS series_order INTEGER;
+
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'pokereza_tournaments_series_season_fk'
+          AND conrelid = 'pokereza_tournaments'::regclass
+      ) THEN
+        ALTER TABLE pokereza_tournaments
+          ADD CONSTRAINT pokereza_tournaments_series_season_fk
+          FOREIGN KEY (series_id, season_id)
+          REFERENCES pokereza_series(id, season_id)
+          ON DELETE RESTRICT;
+      END IF;
+
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'pokereza_tournaments_series_order_check'
+          AND conrelid = 'pokereza_tournaments'::regclass
+      ) THEN
+        ALTER TABLE pokereza_tournaments
+          ADD CONSTRAINT pokereza_tournaments_series_order_check
+          CHECK (
+            (series_id IS NULL AND series_order IS NULL)
+            OR
+            (series_id IS NOT NULL AND series_order IS NOT NULL
+              AND series_order > 0)
+          );
+      END IF;
+    END $$;
+
+    CREATE INDEX IF NOT EXISTS pokereza_tournaments_season_idx
+      ON pokereza_tournaments(season_id);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS pokereza_tournaments_series_order_uq
+      ON pokereza_tournaments(series_id, series_order)
+      WHERE series_id IS NOT NULL;
+
+    -- Историческая привязка результата к сезону.
+    -- Она не зависит от последующего изменения турнира.
+    ALTER TABLE pokereza_results
+      ADD COLUMN IF NOT EXISTS season_id BIGINT
+        REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
+      ADD COLUMN IF NOT EXISTS season_points_awarded BIGINT
+        NOT NULL DEFAULT 0;
+
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'pokereza_results_season_points_check'
+          AND conrelid = 'pokereza_results'::regclass
+      ) THEN
+        ALTER TABLE pokereza_results
+          ADD CONSTRAINT pokereza_results_season_points_check
+          CHECK (season_points_awarded >= 0);
+      END IF;
+    END $$;
+
+    CREATE INDEX IF NOT EXISTS pokereza_results_season_player_idx
+      ON pokereza_results(season_id, telegram_id);
+  `);
+
   await pgPool.query(`
   INSERT INTO pokereza_tournament_player_limits
     (tournament_id,telegram_id,reentry_limit,addon_allowed)
