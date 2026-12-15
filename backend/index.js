@@ -995,6 +995,107 @@ async function applySeasonPointsDelta(db, seasonId, telegramId, delta) {
   }
 }
 
+async function resetExpiredSeasons() {
+  const candidates = await pgPool.query(`
+    SELECT id
+    FROM pokereza_seasons
+    WHERE status = 'active'
+      AND points_reset_at IS NULL
+      AND (NOW() AT TIME ZONE 'Asia/Yekaterinburg')::date > end_date
+    ORDER BY end_date, id
+  `);
+
+  for (const candidate of candidates.rows) {
+    const c = await pgPool.connect();
+
+    try {
+      await c.query('BEGIN');
+
+      // Блокируем сезон. Начисления и другие операции,
+      // использующие applySeasonPointsDelta, дождутся завершения сброса.
+      const seasonQuery = await c.query(`
+        SELECT id, name, end_date, status, points_reset_at
+        FROM pokereza_seasons
+        WHERE id = $1
+        FOR UPDATE
+      `, [candidate.id]);
+
+      if (!seasonQuery.rowCount) {
+        await c.query('ROLLBACK');
+        continue;
+      }
+
+      const season = seasonQuery.rows[0];
+
+      // Повторная проверка после получения блокировки.
+      const expired = await c.query(`
+        SELECT
+          (NOW() AT TIME ZONE 'Asia/Yekaterinburg')::date > $1::date
+          AS is_expired
+      `, [season.end_date]);
+
+      if (
+        season.status !== 'active' ||
+        season.points_reset_at !== null ||
+        !expired.rows[0].is_expired
+      ) {
+        await c.query('ROLLBACK');
+        continue;
+      }
+
+      // Сохраняем точный баланс каждого игрока до обнуления.
+      await c.query(`
+        INSERT INTO pokereza_season_reset_players (
+          season_id,
+          telegram_id,
+          points_reset,
+          reset_at
+        )
+        SELECT
+          $1,
+          telegram_id,
+          season_pts,
+          NOW()
+        FROM pokereza_users
+        ON CONFLICT (season_id, telegram_id) DO NOTHING
+      `, [season.id]);
+
+      // Обнуляем исключительно текущие сезонные PTS.
+      await c.query(`
+        UPDATE pokereza_users
+        SET season_pts = 0,
+            updated_at = NOW()
+        WHERE season_pts <> 0
+      `);
+
+      // Фиксируем завершение сезона.
+      await c.query(`
+        UPDATE pokereza_seasons
+        SET status = 'completed',
+            points_reset_at = NOW(),
+            updated_at = NOW()
+        WHERE id = $1
+      `, [season.id]);
+
+      await c.query('COMMIT');
+
+      console.log(
+        `Season ${season.id} (${season.name}) reset successfully.`
+      );
+
+    } catch (e) {
+      await c.query('ROLLBACK');
+      console.error(
+        `Season reset failed for ${candidate.id}:`,
+        e
+      );
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+}
+
 // Публичная проверка режима технических работ.
 // Не требует Telegram-авторизации: вызывается до запуска Mini App.
 app.get('/api/maintenance/status', async (req, res) => {
