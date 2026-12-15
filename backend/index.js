@@ -217,11 +217,11 @@ async function resolveTournamentSeriesBinding(db, data) {
     throw new Error('Укажи корректный порядковый номер турнира в серии.');
   }
 
-  const series = await db.query(
+   const series = await db.query(
     `SELECT id, season_id, planned_tournaments, status
      FROM pokereza_series
-     WHERE id = $1`,
-       FOR UPDATE`,
+     WHERE id = $1
+     FOR UPDATE`,
     [seriesId]
   );
 
