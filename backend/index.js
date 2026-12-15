@@ -1925,6 +1925,515 @@ app.get('/api/admin/series/:id/reward-preview', telegramAuth, requireAppAdmin, a
   }
 });
 
+// Фактическое завершение серии и начисление бонусов.
+app.post('/api/admin/series/:id/complete', telegramAuth, requireAppAdmin, async (req, res) => {
+  const seriesId = Number(req.params.id);
+
+  if (!Number.isSafeInteger(seriesId) || seriesId <= 0) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Некорректный ID серии.'
+    });
+  }
+
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    // 1. Блокируем серию.
+    const seriesQuery = await c.query(`
+      SELECT
+        id,
+        season_id,
+        name,
+        status,
+        planned_tournaments,
+        required_participations
+      FROM pokereza_series
+      WHERE id=$1
+      FOR UPDATE
+    `, [seriesId]);
+
+    if (!seriesQuery.rowCount) {
+      throw new Error('Серия не найдена.');
+    }
+
+    const series = seriesQuery.rows[0];
+
+    if (series.status !== 'active') {
+      throw new Error('Серия уже завершена.');
+    }
+
+    const seasonId = Number(series.season_id);
+    const requiredParticipations = Number(
+      series.required_participations
+    );
+
+    // 2. Блокируем турниры в постоянном порядке.
+    // Порядок соответствует обработчику отката:
+    // серия → турниры → сезон.
+    const tournaments = await c.query(`
+      SELECT id
+      FROM pokereza_tournaments
+      WHERE series_id=$1
+      ORDER BY id
+      FOR UPDATE
+    `, [seriesId]);
+
+    const tournamentIds = tournaments.rows.map(
+      row => Number(row.id)
+    );
+
+    // 3. Блокируем сезон.
+    const seasonQuery = await c.query(`
+      SELECT id,name,status,points_reset_at
+      FROM pokereza_seasons
+      WHERE id=$1
+      FOR UPDATE
+    `, [seasonId]);
+
+    if (!seasonQuery.rowCount) {
+      throw new Error('Сезон серии не найден.');
+    }
+
+    const season = seasonQuery.rows[0];
+
+    if (
+      season.status !== 'active' ||
+      season.points_reset_at != null
+    ) {
+      throw new Error(
+        'Завершить серию можно только в активном, ещё не обнулённом сезоне.'
+      );
+    }
+
+    // Защита от повторного или частично существующего начисления.
+    const existingRewards = await c.query(`
+      SELECT id
+      FROM pokereza_series_rewards
+      WHERE series_id=$1
+      LIMIT 1
+      FOR UPDATE
+    `, [seriesId]);
+
+    if (existingRewards.rowCount) {
+      throw new Error(
+        'Для этой серии уже существуют записи наград. Начисление остановлено.'
+      );
+    }
+
+    // 4. Пересчитываем рейтинг и награды.
+    // Формула полностью совпадает с reward-preview.
+    const calculated = await c.query(`
+      WITH points_by_player AS (
+        SELECT
+          r.telegram_id,
+          SUM(r.points_awarded)::BIGINT AS base_pts,
+          COUNT(DISTINCT r.tournament_id)::INTEGER AS participations
+        FROM pokereza_results r
+        JOIN pokereza_tournaments t
+          ON t.id = r.tournament_id
+        WHERE t.series_id = $1
+        GROUP BY r.telegram_id
+      ),
+
+      tasks_by_player AS (
+        SELECT
+          ua.telegram_id,
+          SUM(ua.reward_tj)::BIGINT AS base_tj,
+          COUNT(ua.id)::INTEGER AS tasks_count
+        FROM pokereza_user_achievements ua
+        JOIN pokereza_achievements a
+          ON a.id = ua.achievement_id
+        JOIN pokereza_tournaments t
+          ON t.id = ua.tournament_id
+        WHERE t.series_id = $1
+          AND a.type = 'task'
+        GROUP BY ua.telegram_id
+      ),
+
+      players AS (
+        SELECT
+          u.telegram_id,
+
+          COALESCE(
+            NULLIF(BTRIM(u.nickname), ''),
+            NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
+            u.username,
+            'Игрок'
+          ) AS player_name,
+
+          p.base_pts,
+          p.participations,
+
+          COALESCE(t.base_tj, 0)::BIGINT AS base_tj,
+          COALESCE(t.tasks_count, 0)::INTEGER AS tasks_count,
+
+          (p.participations >= $2)::BOOLEAN AS eligible
+
+        FROM points_by_player p
+        JOIN pokereza_users u
+          ON u.telegram_id = p.telegram_id
+        LEFT JOIN tasks_by_player t
+          ON t.telegram_id = p.telegram_id
+      ),
+
+      ranked AS (
+        SELECT
+          *,
+          CASE
+            WHEN eligible THEN
+              RANK() OVER (
+                PARTITION BY eligible
+                ORDER BY participations DESC, base_pts DESC
+              )::INTEGER
+            ELSE NULL
+          END AS final_place
+        FROM players
+      ),
+
+      calculated AS (
+        SELECT
+          *,
+          CASE
+            WHEN NOT eligible THEN 1.00
+            WHEN final_place = 1 THEN 2.00
+            WHEN final_place = 2 THEN 1.50
+            WHEN final_place = 3 THEN 1.20
+            ELSE 1.00
+          END::NUMERIC(4,2) AS coefficient
+        FROM ranked
+      )
+
+      SELECT
+        *,
+        GREATEST(
+          0,
+          ROUND(base_pts * coefficient) - base_pts
+        )::BIGINT AS bonus_pts,
+
+        GREATEST(
+          0,
+          ROUND(base_tj * coefficient) - base_tj
+        )::BIGINT AS bonus_tj
+
+      FROM calculated
+
+      ORDER BY
+        eligible DESC,
+        final_place ASC NULLS LAST,
+        participations DESC,
+        base_pts DESC,
+        player_name ASC
+    `, [seriesId, requiredParticipations]);
+
+    // В награждении участвуют только допущенные игроки.
+    // Пустой список разрешён: серия всё равно завершится.
+    const eligiblePlayers = calculated.rows.filter(
+      row => row.eligible === true
+    );
+
+    // 5. Блокируем балансы игроков в постоянном порядке.
+    const playerIds = eligiblePlayers.map(
+      row => String(row.telegram_id)
+    );
+
+    const lockedUsers = await c.query(`
+      SELECT
+        telegram_id,
+        rating_pts,
+        balance_tj,
+        season_pts
+      FROM pokereza_users
+      WHERE telegram_id = ANY($1::text[])
+      ORDER BY telegram_id
+      FOR UPDATE
+    `, [playerIds]);
+
+    if (lockedUsers.rowCount !== playerIds.length) {
+      throw new Error(
+        'Не удалось заблокировать балансы всех участников серии.'
+      );
+    }
+
+    const usersById = new Map(
+      lockedUsers.rows.map(row => [
+        String(row.telegram_id),
+        row
+      ])
+    );
+
+    const rewardSnapshots = [];
+
+    // 6. Начисляем награды каждому допущенному игроку.
+    for (const row of eligiblePlayers) {
+      const telegramId = String(row.telegram_id);
+
+      const finalPlace = Number(row.final_place);
+      const participations = Number(row.participations);
+
+      const basePts = Number(row.base_pts);
+      const baseTj = Number(row.base_tj);
+
+      const coefficient = Number(row.coefficient);
+
+      const bonusPts = Number(row.bonus_pts);
+      const bonusTj = Number(row.bonus_tj);
+
+      if (
+        !Number.isSafeInteger(finalPlace) ||
+        finalPlace < 1 ||
+        !Number.isSafeInteger(participations) ||
+        participations < requiredParticipations ||
+        !Number.isSafeInteger(basePts) ||
+        basePts < 0 ||
+        !Number.isSafeInteger(baseTj) ||
+        baseTj < 0 ||
+        !Number.isFinite(coefficient) ||
+        coefficient < 1 ||
+        !Number.isSafeInteger(bonusPts) ||
+        bonusPts < 0 ||
+        !Number.isSafeInteger(bonusTj) ||
+        bonusTj < 0
+      ) {
+        throw new Error(
+          `Некорректные расчётные данные игрока ${telegramId}.`
+        );
+      }
+
+      const before = usersById.get(telegramId);
+
+      if (!before) {
+        throw new Error(
+          `Не найден заблокированный баланс игрока ${telegramId}.`
+        );
+      }
+
+      // Контекст автоматической истории баланса.
+      await setBalanceHistoryContext(c, {
+        description: `Награда за серию «${series.name}»`,
+        details: {
+          operation: 'series_reward',
+          series_id: seriesId,
+          series_name: series.name,
+          season_id: seasonId,
+          final_place: finalPlace,
+          participations,
+          coefficient,
+          bonus_pts: bonusPts,
+          bonus_tj: bonusTj
+        }
+      });
+
+      // Сначала начисляем сезонные PTS.
+      if (bonusPts > 0) {
+        await applySeasonPointsDelta(
+          c,
+          seasonId,
+          telegramId,
+          bonusPts
+        );
+      }
+
+      // Общий PTS и TJ.
+      // SEASON_PTS записывается отдельным вызовом выше.
+      const updatedUser = await c.query(`
+        UPDATE pokereza_users
+        SET
+          rating_pts = rating_pts + $1,
+          balance_tj = balance_tj + $2,
+          updated_at = NOW()
+        WHERE telegram_id = $3
+        RETURNING
+          rating_pts,
+          balance_tj,
+          season_pts
+      `, [bonusPts, bonusTj, telegramId]);
+
+      if (!updatedUser.rowCount) {
+        throw new Error(
+          `Не удалось начислить награды игроку ${telegramId}.`
+        );
+      }
+
+      // Сохраняем итоговую награду.
+      const savedReward = await c.query(`
+        INSERT INTO pokereza_series_rewards (
+          series_id,
+          telegram_id,
+          final_place,
+          participations,
+          base_pts,
+          base_tj,
+          coefficient,
+          bonus_pts,
+          bonus_tj,
+          awarded_by
+        )
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        RETURNING id
+      `, [
+        seriesId,
+        telegramId,
+        finalPlace,
+        participations,
+        basePts,
+        baseTj,
+        coefficient,
+        bonusPts,
+        bonusTj,
+        String(req.tgUser.id)
+      ]);
+
+      const rewardId = Number(savedReward.rows[0].id);
+
+      // Персональное уведомление игроку.
+      const notificationPayload = {
+        series_id: seriesId,
+        series_name: series.name,
+        season_id: seasonId,
+        season_name: season.name,
+        reward_id: rewardId,
+        final_place: finalPlace,
+        participations,
+        required_participations: requiredParticipations,
+        coefficient,
+        bonus_pts: bonusPts,
+        bonus_tj: bonusTj,
+
+        message:
+          `Серия «${series.name}» завершена. ` +
+          `Твоё место: ${finalPlace}. ` +
+          `Бонус: +${bonusPts} PTS и +${bonusTj} TJ.`
+      };
+
+      const notification = await c.query(`
+        INSERT INTO pokereza_notifications (
+          telegram_id,
+          type,
+          payload
+        )
+        VALUES ($1,'series.reward',$2::jsonb)
+        RETURNING id
+      `, [
+        telegramId,
+        JSON.stringify(notificationPayload)
+      ]);
+
+      const after = updatedUser.rows[0];
+
+      // Полный снимок для безопасного последующего отката.
+      rewardSnapshots.push({
+        reward_id: rewardId,
+        notification_id: Number(notification.rows[0].id),
+
+        telegram_id: telegramId,
+
+        final_place: finalPlace,
+        participations,
+
+        base_pts: basePts,
+        base_tj: baseTj,
+
+        coefficient,
+
+        bonus_pts: bonusPts,
+        bonus_tj: bonusTj,
+
+        before: {
+          rating_pts: Number(before.rating_pts),
+          balance_tj: Number(before.balance_tj),
+          season_pts: Number(before.season_pts)
+        },
+
+        after: {
+          rating_pts: Number(after.rating_pts),
+          balance_tj: Number(after.balance_tj),
+          season_pts: Number(after.season_pts)
+        }
+      });
+    }
+
+    // 7. Завершаем серию.
+    // Количество проведённых турниров не обязано
+    // совпадать с плановым количеством.
+    const completed = await c.query(`
+      UPDATE pokereza_series
+      SET
+        status = 'completed',
+        completed_at = NOW(),
+        completed_by = $1,
+        updated_at = NOW()
+      WHERE id = $2
+        AND status = 'active'
+      RETURNING *
+    `, [
+      String(req.tgUser.id),
+      seriesId
+    ]);
+
+    if (!completed.rowCount) {
+      throw new Error(
+        'Не удалось завершить серию. Её состояние изменилось.'
+      );
+    }
+
+    // 8. Полная запись операции в аудит.
+    // Структура снимка соответствует обработчику отката
+    // series.completed.
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'series.completed',
+      'series',
+      seriesId,
+      null,
+      {
+        series_id: seriesId,
+        series_name: series.name,
+
+        season_id: seasonId,
+        season_name: season.name,
+
+        planned_tournaments: Number(
+          series.planned_tournaments
+        ),
+
+        required_participations: requiredParticipations,
+
+        tournament_ids: tournamentIds,
+
+        rewards: rewardSnapshots
+      }
+    );
+
+    await c.query('COMMIT');
+
+    return res.json({
+      ok: true,
+      series: completed.rows[0],
+      rewards: rewardSnapshots,
+      message: eligiblePlayers.length
+        ? 'Серия завершена. Награды начислены.'
+        : 'Серия завершена без наград: нет игроков, выполнивших условие участия.'
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+
+    console.error('Complete series:', e);
+
+    return res.status(400).json({
+      ok: false,
+      error: e.message
+    });
+
+  } finally {
+    c.release();
+  }
+});
+
 // Создание серии.
 app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
