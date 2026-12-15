@@ -6006,20 +6006,7 @@ await setBalanceHistoryContext(c, {
     throw new Error('Серия уже изменилась или не находится в завершённом состоянии.');
   }
 
-  // После завершения сезона откат серии запрещён:
-  // иначе пришлось бы менять уже зафиксированный снимок обнуления.
-  const season = await c.query(`
-    SELECT id,status,points_reset_at
-    FROM pokereza_seasons
-    WHERE id=$1
-    FOR UPDATE
-  `, [seasonId]);
-
-  if (!season.rowCount || season.rows[0].points_reset_at) {
-    throw new Error(
-      'Сезон уже обнулён или недоступен. Безопасный откат наград серии невозможен.'
-    );
-  }
+ 
 
   // Блокируем все турниры серии в постоянном порядке.
   const tournaments = await c.query(`
@@ -6043,7 +6030,20 @@ await setBalanceHistoryContext(c, {
       'Состав турниров серии изменился после её завершения. Откат запрещён.'
     );
   }
+ // После завершения сезона откат серии запрещён:
+  // иначе пришлось бы менять уже зафиксированный снимок обнуления.
+  const season = await c.query(`
+    SELECT id,status,points_reset_at
+    FROM pokereza_seasons
+    WHERE id=$1
+    FOR UPDATE
+  `, [seasonId]);
 
+  if (!season.rowCount || season.rows[0].points_reset_at) {
+    throw new Error(
+      'Сезон уже обнулён или недоступен. Безопасный откат наград серии невозможен.'
+    );
+  }
   // Проверяем, что результаты и задания не менялись после начисления.
   for (const reward of rewards) {
     const telegramId = String(reward.telegram_id || '');
