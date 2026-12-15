@@ -4247,7 +4247,21 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req, res) 
     }
 
     const old = current.rows[0];
+    if (old.series_id != null) {
+      const oldSeries = await c.query(
+        `SELECT status
+         FROM pokereza_series
+         WHERE id = $1
+         FOR UPDATE`,
+        [old.series_id]
+      );
 
+      if (oldSeries.rows[0]?.status === 'completed') {
+        throw new Error(
+          'Нельзя изменять турнир, привязанный к завершённой серии. Сначала необходимо отменить завершение серии.'
+        );
+      }
+    }
     const binding = await resolveTournamentSeriesBinding(c, {
       seasonId: Object.prototype.hasOwnProperty.call(t, 'seasonId')
         ? t.seasonId
