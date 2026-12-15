@@ -2578,147 +2578,35 @@ if (
   try {
     await c.query('BEGIN');
 
-    const season = await c.query(`
-      SELECT id, status
-      FROM pokereza_seasons
-      WHERE id = $1
-      FOR UPDATE
-    `, [seasonId]);
-
-    if (!season.rowCount || season.rows[0].status === 'completed') {
-      throw new Error(
-        'Сезон не найден или уже завершён.'
-      );
-    }
-
-    const q = await c.query(`
-      INSERT INTO pokereza_series (
-        season_id,
-        name,
-        planned_tournaments,
-        required_participations,
-        award_rules,
-        status,
-        created_by
-      )
-      VALUES ($1,$2,$3,$4,$5::jsonb,'active',$6)
-      RETURNING *
-    `, [
-      seasonId,
-      name,
-      plannedTournaments,
-       requiredParticipations,
-      JSON.stringify(awardRules),
-      String(req.tgUser.id)
-    ]);
-
-    await writeAudit(
-      c,
-      req.tgUser.id,
-      'series.created',
-      'series',
-      q.rows[0].id,
-      null,
-      {
-        season_id: Number(seasonId),
-        name,
-        planned_tournaments: plannedTournaments
-      }
-    );
-
-    await c.query('COMMIT');
-
-    return res.status(201).json({
-      ok: true,
-      series: q.rows[0]
-    });
-
-  } catch (e) {
-    await c.query('ROLLBACK');
-
-    return res.status(400).json({
-      ok: false,
-      error: e.message
-    });
-  } finally {
-    c.release();
-  }
-});
-
-// Редактирование серии до её завершения.
-app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res) => {
-  const name = String(req.body?.name || '').trim();
-  const plannedTournaments = Number(req.body?.plannedTournaments);
-  const requiredParticipations = Number(
-  req.body?.requiredParticipations
-);
-  const awardRules = req.body?.awardRules ?? {};
-
-  if (!name || name.length > 100) {
-    return res.status(400).json({
-      ok: false,
-      error: 'Название серии обязательно и не должно превышать 100 символов.'
-    });
-  }
-
-  if (
-    !Number.isSafeInteger(plannedTournaments) ||
-    plannedTournaments < 1 ||
-    plannedTournaments > 100
-  ) {
-    return res.status(400).json({
-      ok: false,
-      error: 'Количество турниров должно быть от 1 до 100.'
-    });
-  }
-if (
-  !Number.isSafeInteger(requiredParticipations) ||
-  requiredParticipations < 1 ||
-  requiredParticipations > plannedTournaments
-) {
-  return res.status(400).json({
-    ok: false,
-    error: 'Минимальное количество участий должно быть от 1 до планового количества турниров.'
-  });
-}
-  if (
-    !awardRules ||
-    typeof awardRules !== 'object' ||
-    Array.isArray(awardRules)
-  ) {
-    return res.status(400).json({
-      ok: false,
-      error: 'Правила наград должны быть объектом.'
-    });
-  }
-
-  const c = await pgPool.connect();
-
-  try {
-    await c.query('BEGIN');
+   
 const current = await c.query(`
   SELECT
-  s.required_participations,
-    s.id,
-    COUNT(t.id)::INTEGER AS assigned_count
-  FROM pokereza_series s
-  LEFT JOIN pokereza_tournaments t
-    ON t.series_id = s.id
-  WHERE s.id = $1
-    AND s.status = 'active'
-  GROUP BY s.id
-  FOR UPDATE OF s
+    id,
+    required_participations
+  FROM pokereza_series
+  WHERE id = $1
+    AND status = 'active'
+  FOR UPDATE
 `, [req.params.id]);
 
 if (!current.rowCount) {
   throw new Error('Серия не найдена или уже завершена.');
 }
 
-if (plannedTournaments < Number(current.rows[0].assigned_count)) {
+const assigned = await c.query(`
+  SELECT COUNT(*)::INTEGER AS assigned_count
+  FROM pokereza_tournaments
+  WHERE series_id = $1
+`, [req.params.id]);
+
+const assignedCount = Number(assigned.rows[0].assigned_count);
+
+if (plannedTournaments < assignedCount) {
   throw new Error(
-    `К серии уже привязано турниров: ${current.rows[0].assigned_count}. Нельзя установить план меньше этого количества.`
+    `К серии уже привязано турниров: ${assignedCount}. Нельзя установить план меньше этого количества.`
   );
 }
+
     if (requiredParticipations > plannedTournaments) {
   throw new Error(
     'Минимальное количество участий не может превышать план серии.'
