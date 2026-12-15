@@ -2740,6 +2740,10 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <button class="admin-tab" type="button" onclick="showOrganizerMainTab('adminPlayersPanel',this)">Игроки</button>
 <button class="admin-tab" type="button" onclick="showOrganizerMainTab('adminAuditPanel',this)">Журнал</button>
  <button class="admin-tab" type="button" onclick="showOrganizerMainTab('adminAppPanel',this)">Приложение</button>
+ <button class="admin-tab" type="button"
+  onclick="showOrganizerMainTab('adminSeasonSeriesPanel',this)">
+  Сезоны и серии
+</button>
 </div>
 <div id="adminMainPanel" class="organizer-panel">
 <div class="section-head"><h2>Турниры</h2><span>УПРАВЛЕНИЕ СОБЫТИЯМИ</span></div>
@@ -2944,6 +2948,87 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     <div class="sub" id="maintenanceAdminMessage" style="margin-top:10px"></div>
 
   </div>
+</div>
+ <div id="adminSeasonSeriesPanel" class="organizer-panel" style="display:none">
+
+  <div class="section-head">
+    <h2>Сезоны и серии</h2>
+    <span>УПРАВЛЕНИЕ СЕЗОНАМИ</span>
+  </div>
+
+  <div class="panel">
+    <div class="section-head">
+      <h2>Редактор сезона</h2>
+      <span>СОЗДАНИЕ И АКТИВАЦИЯ</span>
+    </div>
+
+    <input id="seasonEditId" type="hidden">
+
+    <label class="sub">Название сезона</label>
+    <input id="seasonName" class="adm-input" placeholder="Например, Сезон 2027">
+
+    <div class="admin-grid">
+      <div>
+        <label class="sub">Дата начала</label>
+        <input id="seasonStartDate" type="date" class="adm-input">
+      </div>
+      <div>
+        <label class="sub">Дата окончания</label>
+        <input id="seasonEndDate" type="date" class="adm-input">
+      </div>
+    </div>
+
+    <button class="action" type="button" onclick="saveSeason()">
+      СОХРАНИТЬ СЕЗОН
+    </button>
+
+    <button class="action" type="button" onclick="resetSeasonEditor()">
+      ОЧИСТИТЬ ФОРМУ
+    </button>
+
+    <div class="sub" id="seasonAdminMessage"></div>
+    <div id="adminSeasonList"></div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <div class="section-head">
+      <h2>Редактор серии</h2>
+      <span>СЕРИЯ ТУРНИРОВ</span>
+    </div>
+
+    <input id="seriesEditId" type="hidden">
+
+    <label class="sub">Сезон</label>
+    <select id="seriesSeason" class="adm-input">
+      <option value="">Выбери сезон</option>
+    </select>
+
+    <label class="sub">Название серии</label>
+    <input id="seriesName" class="adm-input" placeholder="Например, Friday Series">
+
+    <div class="admin-grid">
+      <div>
+        <label class="sub">Турниров по плану</label>
+        <input id="seriesPlanned" type="number" min="1" max="100" value="8" class="adm-input">
+      </div>
+      <div>
+        <label class="sub">Обязательных участий</label>
+        <input id="seriesRequired" type="number" min="1" value="5" class="adm-input">
+      </div>
+    </div>
+
+    <button class="action" type="button" onclick="saveSeries()">
+      СОХРАНИТЬ СЕРИЮ
+    </button>
+
+    <button class="action" type="button" onclick="resetSeriesEditor()">
+      ОЧИСТИТЬ ФОРМУ
+    </button>
+
+    <div class="sub" id="seriesAdminMessage"></div>
+    <div id="adminSeriesList"></div>
+  </div>
+
 </div>
 </div>
 <div id="adminEditor" style="display:none">
