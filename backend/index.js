@@ -1088,13 +1088,62 @@ async function resetExpiredSeasons() {
         ON CONFLICT (season_id, telegram_id) DO NOTHING
       `, [season.id]);
 
+     
+      // Контекст для записи обнуления в историю SEASON_PTS.
+      await c.query(`
+        SELECT
+          set_config(
+            'pokereza.balance_description',
+            $1,
+            true
+          ),
+          set_config(
+            'pokereza.balance_details',
+            $2,
+            true
+          )
+      `, [
+        `Обнуление сезона «${season.name}»`,
+        JSON.stringify({
+          season_id: Number(season.id),
+          season_name: season.name,
+          operation: 'season_reset'
+        })
+      ]);
+
       // Обнуляем исключительно текущие сезонные PTS.
+      // DB-триггер автоматически запишет списание в историю.
       await c.query(`
         UPDATE pokereza_users
         SET season_pts = 0,
             updated_at = NOW()
         WHERE season_pts <> 0
       `);
+
+      // Создаём персональное уведомление каждому игроку,
+      // включая игроков с нулевым остатком.
+      await c.query(`
+        INSERT INTO pokereza_notifications (
+          telegram_id,
+          type,
+          payload
+        )
+        SELECT
+          rp.telegram_id,
+          'season.reset',
+          jsonb_build_object(
+            'season_id', rp.season_id,
+            'season_name', $2,
+            'points_reset', rp.points_reset,
+            'message',
+              'Сезон «' || $2 ||
+              '» завершён. Обнулено сезонных PTS: ' ||
+              rp.points_reset::text || '.'
+          )
+        FROM pokereza_season_reset_players rp
+        WHERE rp.season_id = $1
+      `, [season.id, season.name]);
+
 
       // Фиксируем завершение сезона.
       await c.query(`
