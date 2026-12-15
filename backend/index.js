@@ -2410,7 +2410,7 @@ if (penalties.rowCount) {
   GROUP BY telegram_id
 `, [id]);
 
-const seasonResults=await c.query(`
+const seasonResults = await c.query(`
   SELECT
     telegram_id,
     season_id,
@@ -2421,7 +2421,8 @@ const seasonResults=await c.query(`
     AND season_points_awarded > 0
   GROUP BY telegram_id,season_id
 `, [id]);
-for(const row of results.rows) {
+
+for (const row of results.rows) {
   await setBalanceHistoryContext(c, {
     description: `Списание PTS при удалении турнира: ${t.rows[0].name}`,
     tournamentId: Number(id),
@@ -2431,7 +2432,15 @@ for(const row of results.rows) {
       currency: 'PTS',
       amount: Number(row.points)
     }
-    for (const row of seasonResults.rows) {
+  });
+
+  await c.query(
+    'UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',
+    [Number(row.points),row.telegram_id]
+  );
+}
+
+for (const row of seasonResults.rows) {
   await applySeasonPointsDelta(
     c,
     row.season_id,
@@ -2439,7 +2448,6 @@ for(const row of results.rows) {
     -Number(row.points)
   );
 }
-  });
 
   await c.query(
     'UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',
