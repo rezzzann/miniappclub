@@ -2555,15 +2555,43 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <span>›</span>
 </button>
 </section>
+
 <section class="view" id="rating">
-  <div class="eyebrow">Общий рейтинг игроков</div>
-  <div class="welcome">Общий <span style="color:var(--gold2)">рейтинг</span></div>
-  <div class="sub">Единый рейтинг участников клуба.</div>
-  <div class="panel" id="leaderboardList" style="margin-top:20px">
-    <div class="sub">Загрузка рейтинга…</div>
+  <div class="eyebrow">РЕЙТИНГ ИГРОКОВ</div>
+  <div class="welcome">Турнирный <span style="color:var(--gold2)">рейтинг</span></div>
+
+  <div class="tournament-switch">
+    <button
+      type="button"
+      class="active"
+      id="seasonRatingTab"
+      onclick="switchRatingTab('season')"
+    >Сезон</button>
+
+    <button
+      type="button"
+      id="generalRatingTab"
+      onclick="switchRatingTab('general')"
+    >Общий рейтинг</button>
   </div>
+
+  <div id="seasonRatingContent">
+    <div class="sub" id="seasonRatingName">Загрузка сезона…</div>
+    <div class="panel" id="seasonLeaderboardList" style="margin-top:20px">
+      <div class="sub">Загрузка сезонного рейтинга…</div>
+    </div>
+  </div>
+
+  <div id="generalRatingContent" hidden>
+    <div class="sub">Единый рейтинг участников клуба.</div>
+    <div class="panel" id="leaderboardList" style="margin-top:20px">
+      <div class="sub">Загрузка рейтинга…</div>
+    </div>
+  </div>
+
   <div id="faq-rating"></div>
 </section>
+
 <section class="view" id="events">
 
   <div class="eyebrow">Турниры POKEREZA</div>
@@ -5884,7 +5912,22 @@ function populateResultPlayers(players) {
   updateSelectedPlayerProfile();
 }
 
-function renderLeaderboard(players, hostId = 'leaderboardList') {
+function switchRatingTab(tab) {
+  const seasonTab = document.getElementById('seasonRatingTab');
+  const generalTab = document.getElementById('generalRatingTab');
+  const seasonContent = document.getElementById('seasonRatingContent');
+  const generalContent = document.getElementById('generalRatingContent');
+
+  const isSeason = tab === 'season';
+
+  seasonTab.classList.toggle('active', isSeason);
+  generalTab.classList.toggle('active', !isSeason);
+
+  seasonContent.hidden = !isSeason;
+  generalContent.hidden = isSeason;
+}
+
+function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreField = 'rating_pts' ) {
   const host = document.getElementById(hostId);
   if (!host) return;
 
@@ -5976,7 +6019,7 @@ function renderLeaderboard(players, hostId = 'leaderboardList') {
       const score = document.createElement('div');
       score.className = 'podium-score';
       score.textContent =
-        Number(p.rating_pts).toLocaleString('ru-RU') + ' PTS';
+        Number(p[scoreField] || 0).toLocaleString('ru-RU') + ' PTS';
 
       card.append(avatar, place, name, score);
 
@@ -6019,7 +6062,7 @@ if (hostId === 'homeLeaderboardList') return;
 
     const score = document.createElement('div');
     score.className = 'leader-score';
-    score.textContent = Number(p.rating_pts) + ' PTS';
+    score.textContent = Number(p[scoreField] || 0).toLocaleString('ru-RU') + ' PTS';
 
     row.append(rank, name, score);
     makePlayerClickable(row, p);
@@ -6879,6 +6922,7 @@ const [
   tData,
   aData,
   lData,
+  seasonData,
   rData,
   meData,
   myAwardsData
@@ -6886,6 +6930,15 @@ const [
   apiRequest('/api/tournaments'),
   apiRequest('/api/achievements'),
   apiRequest('/api/leaderboard'),
+ apiRequest('/api/season/leaderboard').catch(error => {
+  console.error('[SEASON LEADERBOARD ERROR]', error);
+  return {
+    ok: false,
+    season: null,
+    players: [],
+    error: error.message || 'Не удалось загрузить сезонный рейтинг.'
+  };
+}),
   apiRequest('/api/my-results').catch(error => {
     console.error('[MY-RESULTS ERROR]', error);
     return {
@@ -6967,6 +7020,24 @@ renderAchievementControls();
   populateResultTournamentOptions();
   renderLeaderboard(leaderboardPlayers);
  renderLeaderboard(leaderboardPlayers, 'homeLeaderboardList');
+ const seasonName = document.getElementById('seasonRatingName');
+const seasonList = document.getElementById('seasonLeaderboardList');
+
+if (seasonData.ok && seasonData.season) {
+  seasonName.textContent = seasonData.season.name || 'Активный сезон';
+
+  renderLeaderboard(
+    Array.isArray(seasonData.players) ? seasonData.players : [],
+    'seasonLeaderboardList',
+    'season_pts'
+  );
+} else if (seasonData.ok) {
+  seasonName.textContent = 'Сейчас нет активного сезона';
+  seasonList.textContent = 'Сезонный рейтинг пока недоступен.';
+} else {
+  seasonName.textContent = 'Не удалось загрузить сезон';
+  seasonList.textContent = seasonData.error || 'Ошибка загрузки сезонного рейтинга.';
+}
   if(document.getElementById('resultTournament')?.value) {
     populateResultPlayers(leaderboardPlayers);
   } else {
