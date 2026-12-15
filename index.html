@@ -3957,6 +3957,420 @@ function showOrganizerMainTab(id,button){
     loadSeasonSeriesAdminData();
   }
 }
+ 
+let adminSeasons = [];
+let adminSeries = [];
+
+function seasonDateValue(value) {
+  if (!value) return '';
+  return String(value).slice(0, 10);
+}
+
+function seasonStatusLabel(status) {
+  return ({
+    planned: 'Запланирован',
+    active: 'Активен',
+    completed: 'Завершён'
+  })[status] || status || 'Неизвестен';
+}
+
+function resetSeasonEditor() {
+  document.getElementById('seasonEditId').value = '';
+  document.getElementById('seasonName').value = '';
+  document.getElementById('seasonStartDate').value = '';
+  document.getElementById('seasonEndDate').value = '';
+  document.getElementById('seasonAdminMessage').textContent = '';
+}
+
+function resetSeriesEditor() {
+  document.getElementById('seriesEditId').value = '';
+  document.getElementById('seriesSeason').disabled = false;
+  document.getElementById('seriesSeason').value = '';
+  document.getElementById('seriesName').value = '';
+  document.getElementById('seriesPlanned').value = '8';
+  document.getElementById('seriesRequired').value = '5';
+  document.getElementById('seriesAdminMessage').textContent = '';
+}
+
+async function loadSeasonSeriesAdminData() {
+  const seasonHost = document.getElementById('adminSeasonList');
+  const seriesHost = document.getElementById('adminSeriesList');
+
+  if (seasonHost) seasonHost.textContent = 'Загрузка сезонов…';
+  if (seriesHost) seriesHost.textContent = 'Загрузка серий…';
+
+  try {
+    const [seasonData, seriesData] = await Promise.all([
+      apiRequest('/api/admin/seasons'),
+      apiRequest('/api/admin/series')
+    ]);
+
+    adminSeasons = seasonData.seasons || [];
+    adminSeries = seriesData.series || [];
+
+    populateAdminSeriesSeasonOptions();
+    renderSeasonSeriesAdmin();
+
+  } catch (error) {
+    if (seasonHost) {
+      seasonHost.textContent = 'Ошибка загрузки: ' + error.message;
+    }
+    if (seriesHost) {
+      seriesHost.textContent = 'Ошибка загрузки: ' + error.message;
+    }
+  }
+}
+
+function populateAdminSeriesSeasonOptions() {
+  const select = document.getElementById('seriesSeason');
+  if (!select) return;
+
+  const selected = select.value;
+
+  select.replaceChildren();
+
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Выбери сезон';
+  select.appendChild(placeholder);
+
+  adminSeasons
+    .filter(season => season.status !== 'completed')
+    .forEach(season => {
+      const option = document.createElement('option');
+      option.value = String(season.id);
+      option.textContent =
+        season.name + ' · ' + seasonStatusLabel(season.status);
+      select.appendChild(option);
+    });
+
+  if ([...select.options].some(option => option.value === selected)) {
+    select.value = selected;
+  }
+}
+
+function renderSeasonSeriesAdmin() {
+  const seasonHost = document.getElementById('adminSeasonList');
+  const seriesHost = document.getElementById('adminSeriesList');
+
+  if (!seasonHost || !seriesHost) return;
+
+  seasonHost.replaceChildren();
+  seriesHost.replaceChildren();
+
+  if (!adminSeasons.length) {
+    seasonHost.textContent = 'Сезонов пока нет.';
+  }
+
+  adminSeasons.forEach(season => {
+    const card = document.createElement('div');
+    card.className = 'panel';
+    card.style.marginTop = '12px';
+
+    const title = document.createElement('strong');
+    title.textContent = season.name;
+
+    const status = document.createElement('div');
+    status.className = 'sub';
+    status.style.marginTop = '6px';
+    status.textContent =
+      seasonStatusLabel(season.status) +
+      ' · ' +
+      seasonDateValue(season.start_date) +
+      ' — ' +
+      seasonDateValue(season.end_date);
+
+    const stats = document.createElement('div');
+    stats.className = 'sub';
+    stats.style.marginTop = '5px';
+    stats.textContent =
+      'Турниров: ' + Number(season.tournaments_count || 0) +
+      ' · Результатов: ' + Number(season.results_count || 0);
+
+    card.append(title, status, stats);
+
+    const actions = document.createElement('div');
+    actions.className = 'admin-grid';
+    actions.style.marginTop = '10px';
+
+    if (season.status === 'planned') {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'action';
+      edit.textContent = 'РЕДАКТИРОВАТЬ';
+      edit.addEventListener('click', () => {
+        document.getElementById('seasonEditId').value = season.id;
+        document.getElementById('seasonName').value = season.name;
+        document.getElementById('seasonStartDate').value =
+          seasonDateValue(season.start_date);
+        document.getElementById('seasonEndDate').value =
+          seasonDateValue(season.end_date);
+        document.getElementById('seasonAdminMessage').textContent =
+          'Редактирование сезона: ' + season.name;
+      });
+
+      const activate = document.createElement('button');
+      activate.type = 'button';
+      activate.className = 'action';
+      activate.textContent = 'АКТИВИРОВАТЬ';
+      activate.addEventListener('click', () => activateSeason(season));
+
+      actions.append(edit, activate);
+    }
+
+    card.appendChild(actions);
+    seasonHost.appendChild(card);
+  });
+
+  if (!adminSeries.length) {
+    seriesHost.textContent = 'Серий пока нет.';
+  }
+
+  adminSeries.forEach(series => {
+    const card = document.createElement('div');
+    card.className = 'panel';
+    card.style.marginTop = '12px';
+
+    const title = document.createElement('strong');
+    title.textContent = series.name;
+
+    const status = document.createElement('div');
+    status.className = 'sub';
+    status.style.marginTop = '6px';
+    status.textContent =
+      (series.season_name || 'Сезон') +
+      ' · ' + seasonStatusLabel(series.status);
+
+    const progress = document.createElement('div');
+    progress.className = 'sub';
+    progress.style.marginTop = '5px';
+    progress.textContent =
+      'Турниров привязано: ' +
+      Number(series.tournaments_count || 0) +
+      ' · Завершено: ' +
+      Number(series.completed_tournaments || 0) +
+      '/' + Number(series.planned_tournaments || 0) +
+      ' · Обязательных участий: ' +
+      Number(series.required_participations || 1);
+
+    card.append(title, status, progress);
+
+    const actions = document.createElement('div');
+    actions.className = 'admin-grid';
+    actions.style.marginTop = '10px';
+
+    if (series.status === 'active') {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'action';
+      edit.textContent = 'РЕДАКТИРОВАТЬ';
+
+      edit.addEventListener('click', () => {
+        document.getElementById('seriesEditId').value = series.id;
+        document.getElementById('seriesSeason').value =
+          String(series.season_id);
+        document.getElementById('seriesSeason').disabled = true;
+        document.getElementById('seriesName').value = series.name;
+        document.getElementById('seriesPlanned').value =
+          series.planned_tournaments;
+        document.getElementById('seriesRequired').value =
+          series.required_participations || 1;
+        document.getElementById('seriesAdminMessage').textContent =
+          'Редактирование серии: ' + series.name;
+      });
+
+      const complete = document.createElement('button');
+      complete.type = 'button';
+      complete.className = 'action';
+      complete.textContent = 'ЗАВЕРШИТЬ СЕРИЮ';
+      complete.addEventListener('click', () => completeSeries(series));
+
+      actions.append(edit, complete);
+    }
+
+    card.appendChild(actions);
+    seriesHost.appendChild(card);
+  });
+}
+
+async function saveSeason() {
+  const id = document.getElementById('seasonEditId').value;
+  const message = document.getElementById('seasonAdminMessage');
+
+  const payload = {
+    name: document.getElementById('seasonName').value.trim(),
+    startDate: document.getElementById('seasonStartDate').value,
+    endDate: document.getElementById('seasonEndDate').value
+  };
+
+  if (!payload.name || !payload.startDate || !payload.endDate) {
+    message.textContent = 'Заполни название и обе даты сезона.';
+    return;
+  }
+
+  try {
+    await apiRequest(
+      id ? '/api/admin/seasons/' + id : '/api/admin/seasons',
+      {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(payload)
+      }
+    );
+
+    message.textContent = 'Сезон сохранён.';
+    resetSeasonEditor();
+    await loadSeasonSeriesAdminData();
+
+  } catch (error) {
+    message.textContent = 'Ошибка сохранения: ' + error.message;
+  }
+}
+
+async function activateSeason(season) {
+  const message = document.getElementById('seasonAdminMessage');
+
+  if (!confirm(
+    'Активировать сезон «' + season.name +
+    '»?\n\nСервер проверит даты, пересечения и наличие другого активного сезона.'
+  )) return;
+
+  try {
+    await apiRequest(
+      '/api/admin/seasons/' + season.id + '/activate',
+      {
+        method: 'POST',
+        body: JSON.stringify({})
+      }
+    );
+
+    message.textContent = 'Сезон активирован.';
+    await loadSeasonSeriesAdminData();
+
+  } catch (error) {
+    message.textContent = 'Не удалось активировать сезон: ' + error.message;
+  }
+}
+
+async function saveSeries() {
+  const id = document.getElementById('seriesEditId').value;
+  const message = document.getElementById('seriesAdminMessage');
+
+  const payload = {
+    name: document.getElementById('seriesName').value.trim(),
+    seasonId: document.getElementById('seriesSeason').value,
+    plannedTournaments: Number(
+      document.getElementById('seriesPlanned').value
+    ),
+    requiredParticipations: Number(
+      document.getElementById('seriesRequired').value
+    )
+  };
+
+  if (!payload.name || !payload.seasonId) {
+    message.textContent = 'Выбери сезон и укажи название серии.';
+    return;
+  }
+
+  if (
+    !Number.isInteger(payload.plannedTournaments) ||
+    payload.plannedTournaments < 1 ||
+    payload.plannedTournaments > 100 ||
+    !Number.isInteger(payload.requiredParticipations) ||
+    payload.requiredParticipations < 1 ||
+    payload.requiredParticipations > payload.plannedTournaments
+  ) {
+    message.textContent =
+      'Проверь количество турниров и обязательных участий.';
+    return;
+  }
+
+  try {
+    if (id) {
+      const existing = adminSeries.find(
+        series => String(series.id) === String(id)
+      );
+
+      await apiRequest('/api/admin/series/' + id, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: payload.name,
+          plannedTournaments: payload.plannedTournaments,
+          requiredParticipations: payload.requiredParticipations,
+          awardRules: existing?.award_rules || {}
+        })
+      });
+    } else {
+      await apiRequest('/api/admin/series', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...payload,
+          awardRules: {}
+        })
+      });
+    }
+
+    message.textContent = 'Серия сохранена.';
+    resetSeriesEditor();
+    await loadSeasonSeriesAdminData();
+
+  } catch (error) {
+    message.textContent = 'Ошибка сохранения: ' + error.message;
+  }
+}
+
+async function completeSeries(series) {
+  const message = document.getElementById('seriesAdminMessage');
+
+  try {
+    message.textContent = 'Рассчитываем предварительные награды…';
+
+    const preview = await apiRequest(
+      '/api/admin/series/' + series.id + '/reward-preview'
+    );
+
+    const rewards = preview.rewards || [];
+    const eligible = rewards.filter(item => item.eligible);
+
+    const lines = eligible.slice(0, 12).map(item =>
+      (item.final_place || '—') + '. ' +
+      item.player_name +
+      ' · +' + Number(item.bonus_pts || 0) + ' PTS' +
+      ' · +' + Number(item.bonus_tj || 0) + ' TJ'
+    );
+
+    const previewText =
+      'Предварительный расчёт серии «' + series.name + '»\n\n' +
+      'Участников с необходимым количеством участий: ' +
+      eligible.length + '\n\n' +
+      (lines.length ? lines.join('\n') : 'Подходящих игроков нет.') +
+      (eligible.length > 12 ? '\n…и ещё ' + (eligible.length - 12) : '') +
+      '\n\nПосле подтверждения серия будет завершена, а бонусы начислены.';
+
+    if (!confirm(previewText + '\n\nЗавершить серию?')) {
+      message.textContent = 'Завершение отменено. Серия осталась активной.';
+      return;
+    }
+
+    message.textContent = 'Завершаем серию и начисляем награды…';
+
+    await apiRequest(
+      '/api/admin/series/' + series.id + '/complete',
+      {
+        method: 'POST',
+        body: JSON.stringify({})
+      }
+    );
+
+    message.textContent = 'Серия завершена. Награды начислены.';
+
+    await loadSeasonSeriesAdminData();
+    await loadSharedData();
+
+  } catch (error) {
+    message.textContent = 'Ошибка завершения серии: ' + error.message;
+  }
+}
+
  let currentMaintenanceMode = false;
 
 async function loadMaintenanceSettings(){
