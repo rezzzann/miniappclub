@@ -5346,10 +5346,32 @@ bot.on('photo', async ctx => {
   }
 });
 
+
 async function main() {
   await client.connect();
   await initPostgres();
+
+  // Проверяем просроченные сезоны сразу после запуска сервера.
+  try {
+    await resetExpiredSeasons();
+  } catch (e) {
+    console.error('Initial season reset check failed:', e);
+  }
+
+  // Повторная проверка каждую минуту.
+  const seasonResetInterval = setInterval(async () => {
+    try {
+      await resetExpiredSeasons();
+    } catch (e) {
+      console.error('Scheduled season reset check failed:', e);
+    }
+  }, 60 * 1000);
+
+  // Не мешаем штатному завершению процесса.
+  seasonResetInterval.unref();
+
   const port = Number(process.env.PORT || 80);
+
   app.listen(port, '0.0.0.0', () => console.log(`Pokereza API listening on ${port}`));
 
   const db = client.db(DATABASE_NAME);
