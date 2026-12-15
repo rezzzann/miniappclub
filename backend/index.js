@@ -654,7 +654,7 @@ for (const player of missingPublicIds.rows) {
     CREATE TABLE IF NOT EXISTS pokereza_balance_history (
       id BIGSERIAL PRIMARY KEY,
       telegram_id TEXT NOT NULL REFERENCES pokereza_users(telegram_id) ON DELETE CASCADE,
-      currency TEXT NOT NULL CHECK (currency IN ('PTS','TJ')),
+      currency TEXT NOT NULL CHECK (currency IN ('PTS','TJ','SEASON_PTS')),
       amount BIGINT NOT NULL CHECK (amount <> 0),
       description TEXT NOT NULL DEFAULT 'Изменение баланса',
       tournament_id BIGINT,
@@ -663,7 +663,12 @@ for (const player of missingPublicIds.rows) {
       details JSONB NOT NULL DEFAULT '{}'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+ALTER TABLE pokereza_balance_history
+  DROP CONSTRAINT IF EXISTS pokereza_balance_history_currency_check;
 
+ALTER TABLE pokereza_balance_history
+  ADD CONSTRAINT pokereza_balance_history_currency_check
+  CHECK (currency IN ('PTS','TJ','SEASON_PTS'));
     CREATE INDEX IF NOT EXISTS pokereza_balance_history_player_idx
       ON pokereza_balance_history(telegram_id, created_at DESC, id DESC);
 
@@ -710,7 +715,13 @@ for (const player of missingPublicIds.rows) {
           (NEW.telegram_id,'TJ',NEW.balance_tj-OLD.balance_tj,
            v_description,v_tournament_id,v_tournament_name,v_place,v_details);
       END IF;
-
+IF NEW.season_pts IS DISTINCT FROM OLD.season_pts THEN
+  INSERT INTO pokereza_balance_history
+    (telegram_id,currency,amount,description,tournament_id,tournament_name,place,details)
+  VALUES
+    (NEW.telegram_id,'SEASON_PTS',NEW.season_pts-OLD.season_pts,
+     v_description,v_tournament_id,v_tournament_name,v_place,v_details);
+END IF;
       RETURN NEW;
     END;
     $$ LANGUAGE plpgsql;
@@ -719,7 +730,7 @@ for (const player of missingPublicIds.rows) {
       ON pokereza_users;
 
     CREATE TRIGGER pokereza_users_balance_history_trigger
-      AFTER UPDATE OF rating_pts,balance_tj ON pokereza_users
+      AFTER UPDATE OF rating_pts,balance_tj,season_pts ON pokereza_users
       FOR EACH ROW
       EXECUTE FUNCTION pokereza_capture_balance_history();
   `);
