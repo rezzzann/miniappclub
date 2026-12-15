@@ -2449,12 +2449,6 @@ for (const row of seasonResults.rows) {
   );
 }
 
-  await c.query(
-    'UPDATE pokereza_users SET rating_pts=GREATEST(0,rating_pts-$1),updated_at=NOW() WHERE telegram_id=$2',
-    [Number(row.points),row.telegram_id]
-  );
-}
-
 const awards=await c.query(
   'SELECT telegram_id,SUM(reward_tj)::bigint AS reward FROM pokereza_user_achievements WHERE tournament_id=$1 GROUP BY telegram_id',
   [id]
