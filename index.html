@@ -4694,7 +4694,36 @@ function onTournamentSeriesChange() {
 }selectedTournament.name=name;selectedTournament.date='';selectedTournament.reCost=re;selectedTournament.reMax=max;selectedTournament.tourK=k;
  selectedTournament.players=Number(document.getElementById('admPlayers').value)||4;selectedTournament.description=document.getElementById('admDesc').value;selectedTournament.addonEnabled=document.getElementById('admAddonEnabled').value==='yes';selectedTournament.addonCost=Math.max(0,Number(document.getElementById('admAddonCost').value)||0);selectedTournament.addonChips=Math.max(0,Number(document.getElementById('admAddonChips').value)||0);selectedTournament.addonLevel=Math.max(1,Number(document.getElementById('admAddonLevel').value)||4);selectedTournament.addonWindow=Math.max(1,Number(document.getElementById('admAddonWindow').value)||5);
  const st=document.getElementById('admStartTime').value;if(st)selectedTournament.startTime=new Date(st).getTime();
- document.getElementById('previewName').textContent=name;document.getElementById('previewDate').textContent=formatLocalDate(new Date(selectedTournament.startTime));
+ document.getElementById('previewName').textContent=name;const previewName = document.getElementById('previewName');
+let previewSeriesLine = document.getElementById('previewSeriesLine');
+
+if (
+  selectedTournament.seriesName &&
+  selectedTournament.seriesOrder != null &&
+  selectedTournament.seriesPlannedTournaments != null
+) {
+  if (!previewSeriesLine) {
+    previewSeriesLine = document.createElement('div');
+    previewSeriesLine.id = 'previewSeriesLine';
+    previewSeriesLine.className = 'tournament-series-line';
+
+    previewSeriesLine.style.color = 'var(--gold2)';
+    previewSeriesLine.style.fontSize = '10px';
+    previewSeriesLine.style.fontWeight = '800';
+    previewSeriesLine.style.letterSpacing = '.3px';
+    previewSeriesLine.style.margin = '-1px 0 6px';
+    previewSeriesLine.style.textShadow = '0 0 9px #d9ad5830';
+
+    previewName.after(previewSeriesLine);
+  }
+
+  previewSeriesLine.textContent =
+    selectedTournament.seriesName + ' · ' +
+    selectedTournament.seriesOrder + '/' +
+    selectedTournament.seriesPlannedTournaments;
+} else if (previewSeriesLine) {
+  previewSeriesLine.remove();
+}document.getElementById('previewDate').textContent=formatLocalDate(new Date(selectedTournament.startTime));
  const previewMeta=document.getElementById('previewMeta');previewMeta.querySelectorAll('.conditional-meta').forEach(x=>x.remove());
  if(max!==0){const reTag=document.createElement('span');reTag.className='conditional-meta';reTag.textContent='Реэнтри: '+re+' TJ · '+reentryLabel(max);previewMeta.insertBefore(reTag,document.getElementById('previewK'));}
  if(selectedTournament.addonEnabled){const addonTag=document.createElement('span');addonTag.className='conditional-meta';addonTag.textContent='Аддон: '+selectedTournament.addonChips+' фишек · '+selectedTournament.addonCost+' TJ · после уровня '+selectedTournament.addonLevel;previewMeta.insertBefore(addonTag,document.getElementById('previewK'));}
