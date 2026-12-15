@@ -1732,6 +1732,199 @@ app.get('/api/admin/series/:id/leaderboard', telegramAuth, requireAppAdmin, asyn
   }
 });
 
+ // Предварительный расчёт итоговых наград серии.
+app.get('/api/admin/series/:id/reward-preview', telegramAuth, requireAppAdmin, async (req, res) => {
+  const seriesId = String(req.params.id);
+
+  if (!/^\d+$/.test(seriesId)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Некорректный ID серии.'
+    });
+  }
+
+  try {
+    const series = await pgPool.query(`
+      SELECT
+        id,
+        season_id,
+        name,
+        status,
+        planned_tournaments,
+        required_participations
+      FROM pokereza_series
+      WHERE id = $1
+    `, [seriesId]);
+
+    if (!series.rowCount) {
+      return res.status(404).json({
+        ok: false,
+        error: 'Серия не найдена.'
+      });
+    }
+
+    if (series.rows[0].status !== 'active') {
+      return res.status(400).json({
+        ok: false,
+        error: 'Серия уже завершена.'
+      });
+    }
+
+    const requiredParticipations = Number(
+      series.rows[0].required_participations
+    );
+
+    const q = await pgPool.query(`
+      WITH points_by_player AS (
+        SELECT
+          r.telegram_id,
+          SUM(r.points_awarded)::BIGINT AS base_pts,
+          COUNT(DISTINCT r.tournament_id)::INTEGER AS participations
+        FROM pokereza_results r
+        JOIN pokereza_tournaments t
+          ON t.id = r.tournament_id
+        WHERE t.series_id = $1
+        GROUP BY r.telegram_id
+      ),
+
+      tasks_by_player AS (
+        SELECT
+          ua.telegram_id,
+          SUM(ua.reward_tj)::BIGINT AS base_tj,
+          COUNT(ua.id)::INTEGER AS tasks_count
+        FROM pokereza_user_achievements ua
+        JOIN pokereza_achievements a
+          ON a.id = ua.achievement_id
+        JOIN pokereza_tournaments t
+          ON t.id = ua.tournament_id
+        WHERE t.series_id = $1
+          AND a.type = 'task'
+        GROUP BY ua.telegram_id
+      ),
+
+      players AS (
+        SELECT
+          u.telegram_id,
+          COALESCE(
+            NULLIF(BTRIM(u.nickname), ''),
+            NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
+            u.username,
+            'Игрок'
+          ) AS player_name,
+
+          p.base_pts,
+          p.participations,
+          COALESCE(t.base_tj, 0)::BIGINT AS base_tj,
+          COALESCE(t.tasks_count, 0)::INTEGER AS tasks_count,
+
+          (p.participations >= $2)::BOOLEAN AS eligible
+
+        FROM points_by_player p
+        JOIN pokereza_users u
+          ON u.telegram_id = p.telegram_id
+        LEFT JOIN tasks_by_player t
+          ON t.telegram_id = p.telegram_id
+      ),
+
+      ranked AS (
+        SELECT
+          *,
+          CASE
+            WHEN eligible THEN
+              RANK() OVER (
+                PARTITION BY eligible
+                ORDER BY participations DESC, base_pts DESC
+              )::INTEGER
+            ELSE NULL
+          END AS final_place
+        FROM players
+      ),
+
+      calculated AS (
+        SELECT
+          *,
+          CASE
+            WHEN NOT eligible THEN 1.00
+            WHEN final_place = 1 THEN 2.00
+            WHEN final_place = 2 THEN 1.50
+            WHEN final_place = 3 THEN 1.20
+            ELSE 1.00
+          END::NUMERIC(4,2) AS coefficient
+        FROM ranked
+      )
+
+      SELECT
+        *,
+        GREATEST(
+          0,
+          ROUND(base_pts * coefficient) - base_pts
+        )::BIGINT AS bonus_pts,
+
+        GREATEST(
+          0,
+          ROUND(base_tj * coefficient) - base_tj
+        )::BIGINT AS bonus_tj
+
+      FROM calculated
+
+      ORDER BY
+        eligible DESC,
+        final_place ASC NULLS LAST,
+        participations DESC,
+        base_pts DESC,
+        player_name ASC
+    `, [seriesId, requiredParticipations]);
+
+    return res.json({
+      ok: true,
+
+      series: {
+        id: Number(series.rows[0].id),
+        season_id: Number(series.rows[0].season_id),
+        name: series.rows[0].name,
+        status: series.rows[0].status,
+        planned_tournaments: Number(
+          series.rows[0].planned_tournaments
+        ),
+        required_participations: requiredParticipations
+      },
+
+      rewards: q.rows.map(row => ({
+        telegram_id: row.telegram_id,
+        player_name: row.player_name,
+
+        eligible: row.eligible,
+        final_place: row.final_place == null
+          ? null
+          : Number(row.final_place),
+
+        participations: Number(row.participations),
+
+        base_pts: Number(row.base_pts),
+        base_tj: Number(row.base_tj),
+
+        coefficient: Number(row.coefficient),
+
+        bonus_pts: Number(row.bonus_pts),
+        bonus_tj: Number(row.bonus_tj),
+
+        final_pts: Number(row.base_pts) + Number(row.bonus_pts),
+        final_tj: Number(row.base_tj) + Number(row.bonus_tj),
+
+        tasks_count: Number(row.tasks_count)
+      }))
+    });
+
+  } catch (e) {
+    console.error('Series reward preview:', e);
+
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось рассчитать предварительные награды серии.'
+    });
+  }
+});
+
 // Создание серии.
 app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
