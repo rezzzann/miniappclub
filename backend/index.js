@@ -4330,7 +4330,7 @@ if(
       const q=await c.query('SELECT * FROM pokereza_results WHERE id=$1 FOR UPDATE',[a.entity_id]);
       if(!q.rowCount||!d.before||!d.after) throw new Error('Недостаточно снимка результата для безопасного отката.');
       const r=q.rows[0], after=d.after, before=d.before;
-      if(Number(r.place)!==Number(after.place)||Number(r.field_size)!==Number(after.field_size)||Number(r.points_awarded)!==Number(after.points_awarded)) throw new Error('После изменения результат уже редактировался. Откат запрещён.');
+       if (   Number(r.place) !== Number(after.place) ||   Number(r.field_size) !== Number(after.field_size) ||   Number(r.points_awarded) !== Number(after.points_awarded) ||   String(r.season_id ?? null) !== String(after.season_id ?? null) ||   Number(r.season_points_awarded || 0) !==     Number(after.season_points_awarded || 0) ) {   throw new Error(     'После изменения результат или его сезонные данные уже изменились. Откат запрещён.'   ); }
       const delta=Number(before.points_awarded)-Number(after.points_awarded);
 const beforeSeasonId = before.season_id ?? null;
 const afterSeasonId = after.season_id ?? null;
