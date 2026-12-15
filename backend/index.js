@@ -4312,8 +4312,22 @@ app.put('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) => {
   const id=String(req.params.id), {place}=req.body||{}, c=await pgPool.connect();
   try {
     await c.query('BEGIN');
-    const old=await c.query(`   SELECT     r.*,     t.players AS tournament_field_size,     t.tour_k AS tournament_tour_k,     t.name AS tournament_name   FROM pokereza_results r   JOIN pokereza_tournaments t     ON t.id = r.tournament_id   WHERE r.id = $1   FOR UPDATE OF t, r `, [id]);
+    const old=await c.query(`   SELECT     r.*, t.series_id,    t.players AS tournament_field_size,     t.tour_k AS tournament_tour_k,     t.name AS tournament_name   FROM pokereza_results r   JOIN pokereza_tournaments t     ON t.id = r.tournament_id   WHERE r.id = $1   FOR UPDATE OF t, r `, [id]);
     if(!old.rowCount) throw new Error('Результат не найден.');
+    const seriesId = old.rows[0].series_id;
+
+if (seriesId != null) {
+  const seriesStatus = await c.query(
+    'SELECT status FROM pokereza_series WHERE id=$1',
+    [seriesId]
+  );
+
+  if (seriesStatus.rows[0]?.status === 'completed') {
+    throw new Error(
+      'Нельзя редактировать результат: серия этого турнира уже завершена.'
+    );
+  }
+}
         const linkedPenalty = await c.query(`
       SELECT id
       FROM pokereza_penalty_settlements
@@ -4451,8 +4465,22 @@ app.delete('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) =>
   const id=String(req.params.id), c=await pgPool.connect();
   try {
     await c.query('BEGIN');
-    const old=await c.query(`   SELECT     r.*,     t.name AS tournament_name   FROM pokereza_results r   JOIN pokereza_tournaments t     ON t.id = r.tournament_id   WHERE r.id = $1   FOR UPDATE OF t, r `, [id]);
+    const old=await c.query(`   SELECT     r.*,   t.series_id,  t.name AS tournament_name   FROM pokereza_results r   JOIN pokereza_tournaments t     ON t.id = r.tournament_id   WHERE r.id = $1   FOR UPDATE OF t, r `, [id]);
     if(!old.rowCount) throw new Error('Результат не найден.');
+    const seriesId = old.rows[0].series_id;
+
+if (seriesId != null) {
+  const seriesStatus = await c.query(
+    'SELECT status FROM pokereza_series WHERE id=$1',
+    [seriesId]
+  );
+
+  if (seriesStatus.rows[0]?.status === 'completed') {
+    throw new Error(
+      'Нельзя удалить результат: серия этого турнира уже завершена.'
+    );
+  }
+}
         const linkedPenalty = await c.query(`
       SELECT s.id,s.penalty_id,s.amount
       FROM pokereza_penalty_settlements s
@@ -4574,13 +4602,27 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
     await c.query('BEGIN');
 
     const t = await c.query(`
-     SELECT id,name,players,tour_k,season_id
+   SELECT id,name,players,tour_k,season_id,series_id
 FROM pokereza_tournaments
-      WHERE id=$1
-      FOR UPDATE
+WHERE id=$1
+FOR UPDATE
     `,[tournamentId]);
 
     if (!t.rowCount) throw new Error('Турнир не найден.');
+    const seriesId = t.rows[0].series_id;
+
+if (seriesId != null) {
+  const seriesStatus = await c.query(
+    'SELECT status FROM pokereza_series WHERE id=$1',
+    [seriesId]
+  );
+
+  if (seriesStatus.rows[0]?.status === 'completed') {
+    throw new Error(
+      'Нельзя добавить результат: серия этого турнира уже завершена.'
+    );
+  }
+}
 
     const fieldSize = Number(t.rows[0].players);
     const tourK = Number(t.rows[0].tour_k) || 1;
@@ -5618,7 +5660,7 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req, r
     await c.query('BEGIN');
 const tournament = linkedTournament
       ? await c.query(
-          `SELECT id,name
+         `SELECT id,name,series_id
  FROM pokereza_tournaments
  WHERE id=$1
  FOR UPDATE`,
@@ -5629,7 +5671,21 @@ const tournament = linkedTournament
     if (linkedTournament && !tournament.rowCount) {
       throw new Error('Выбранный турнир не найден.');
     }
+if (
+  awardType === 'task' &&
+  tournament.rows[0].series_id != null
+) {
+  const seriesStatus = await c.query(
+    'SELECT status FROM pokereza_series WHERE id=$1',
+    [tournament.rows[0].series_id]
+  );
 
+  if (seriesStatus.rows[0]?.status === 'completed') {
+    throw new Error(
+      'Нельзя начислить задание: серия этого турнира уже завершена.'
+    );
+  }
+}
     const tournamentName = tournament.rows[0]?.name || null;
     
     const user = await c.query(
