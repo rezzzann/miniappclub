@@ -1527,6 +1527,123 @@ app.get('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => 
   }
 });
 
+// Рейтинг игроков внутри серии: PTS за результаты и TJ за задания.
+app.get('/api/admin/series/:id/leaderboard', telegramAuth, requireAppAdmin, async (req, res) => {
+  const seriesId = String(req.params.id);
+
+  if (!/^\d+$/.test(seriesId)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Некорректный ID серии.'
+    });
+  }
+
+  try {
+    const series = await pgPool.query(`
+      SELECT id, season_id, name, status
+      FROM pokereza_series
+      WHERE id = $1
+    `, [seriesId]);
+
+    if (!series.rowCount) {
+      return res.status(404).json({
+        ok: false,
+        error: 'Серия не найдена.'
+      });
+    }
+
+    const q = await pgPool.query(`
+      WITH points_by_player AS (
+        SELECT
+          r.telegram_id,
+          SUM(r.points_awarded)::BIGINT AS series_pts,
+          COUNT(DISTINCT r.tournament_id)::INTEGER AS tournaments_count
+        FROM pokereza_results r
+        JOIN pokereza_tournaments t
+          ON t.id = r.tournament_id
+        WHERE t.series_id = $1
+        GROUP BY r.telegram_id
+      ),
+
+      tasks_by_player AS (
+        SELECT
+          ua.telegram_id,
+          SUM(ua.reward_tj)::BIGINT AS tasks_tj,
+          COUNT(ua.id)::INTEGER AS tasks_count
+        FROM pokereza_user_achievements ua
+        JOIN pokereza_achievements a
+          ON a.id = ua.achievement_id
+        JOIN pokereza_tournaments t
+          ON t.id = ua.tournament_id
+        WHERE t.series_id = $1
+          AND a.type = 'task'
+        GROUP BY ua.telegram_id
+      ),
+
+      player_ids AS (
+        SELECT telegram_id FROM points_by_player
+        UNION
+        SELECT telegram_id FROM tasks_by_player
+      )
+
+      SELECT
+        u.telegram_id,
+        COALESCE(
+          NULLIF(BTRIM(u.nickname), ''),
+          NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
+          u.username,
+          'Игрок'
+        ) AS player_name,
+
+        COALESCE(p.series_pts, 0)::BIGINT AS series_pts,
+        COALESCE(p.tournaments_count, 0)::INTEGER AS tournaments_count,
+
+        COALESCE(t.tasks_tj, 0)::BIGINT AS tasks_tj,
+        COALESCE(t.tasks_count, 0)::INTEGER AS tasks_count
+
+      FROM player_ids ids
+      JOIN pokereza_users u
+        ON u.telegram_id = ids.telegram_id
+      LEFT JOIN points_by_player p
+        ON p.telegram_id = ids.telegram_id
+      LEFT JOIN tasks_by_player t
+        ON t.telegram_id = ids.telegram_id
+
+      ORDER BY
+        series_pts DESC,
+        tasks_tj DESC,
+        player_name ASC
+    `, [seriesId]);
+
+    return res.json({
+      ok: true,
+      series: {
+        id: Number(series.rows[0].id),
+        season_id: Number(series.rows[0].season_id),
+        name: series.rows[0].name,
+        status: series.rows[0].status
+      },
+      leaderboard: q.rows.map((row, index) => ({
+        place: index + 1,
+        telegram_id: row.telegram_id,
+        player_name: row.player_name,
+        series_pts: Number(row.series_pts),
+        tournaments_count: Number(row.tournaments_count),
+        tasks_tj: Number(row.tasks_tj),
+        tasks_count: Number(row.tasks_count)
+      }))
+    });
+
+  } catch (e) {
+    console.error('Get series leaderboard:', e);
+
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось рассчитать рейтинг серии.'
+    });
+  }
+});
+
 // Создание серии.
 app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
