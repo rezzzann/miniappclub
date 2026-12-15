@@ -162,6 +162,89 @@ req.profile.wins_override =
   } catch (e) { res.status(401).json({ ok:false, error:e.message || 'Ошибка авторизации Telegram.' }); }
 }
 function requireAppAdmin(req,res,next) { if (!req.isAppAdmin) return res.status(403).json({ok:false,error:'Недостаточно прав.'}); next(); }
+
+async function resolveTournamentSeriesBinding(db, data) {
+  const seasonId = data.seasonId == null || data.seasonId === ''
+    ? null
+    : Number(data.seasonId);
+
+  const seriesId = data.seriesId == null || data.seriesId === ''
+    ? null
+    : Number(data.seriesId);
+
+  const seriesOrder = data.seriesOrder == null || data.seriesOrder === ''
+    ? null
+    : Number(data.seriesOrder);
+
+  if (
+    (seasonId !== null && (!Number.isSafeInteger(seasonId) || seasonId <= 0)) ||
+    (seriesId !== null && (!Number.isSafeInteger(seriesId) || seriesId <= 0))
+  ) {
+    throw new Error('Некорректный ID сезона или серии.');
+  }
+
+  if (seasonId === null && (seriesId !== null || seriesOrder !== null)) {
+    throw new Error('Для привязки к серии сначала выбери сезон.');
+  }
+
+  if (seriesId === null && seriesOrder !== null) {
+    throw new Error('Порядковый номер можно указать только для турнира в серии.');
+  }
+
+  if (seasonId === null) {
+    return { seasonId: null, seriesId: null, seriesOrder: null };
+  }
+
+  const season = await db.query(
+    `SELECT id, status
+     FROM pokereza_seasons
+     WHERE id = $1`,
+    [seasonId]
+  );
+
+  if (!season.rowCount || season.rows[0].status === 'completed') {
+    throw new Error('Сезон не найден или уже завершён.');
+  }
+
+  if (seriesId === null) {
+    return { seasonId, seriesId: null, seriesOrder: null };
+  }
+
+  if (
+    !Number.isSafeInteger(seriesOrder) ||
+    seriesOrder < 1
+  ) {
+    throw new Error('Укажи корректный порядковый номер турнира в серии.');
+  }
+
+  const series = await db.query(
+    `SELECT id, season_id, planned_tournaments, status
+     FROM pokereza_series
+     WHERE id = $1`,
+    [seriesId]
+  );
+
+  if (!series.rowCount) {
+    throw new Error('Серия не найдена.');
+  }
+
+  const row = series.rows[0];
+
+  if (Number(row.season_id) !== seasonId) {
+    throw new Error('Выбранная серия не относится к указанному сезону.');
+  }
+
+  if (row.status !== 'active') {
+    throw new Error('Нельзя привязать турнир к завершённой серии.');
+  }
+
+  if (seriesOrder > Number(row.planned_tournaments)) {
+    throw new Error('Порядковый номер превышает запланированное количество турниров серии.');
+  }
+
+  return { seasonId, seriesId, seriesOrder };
+}
+
 function profileJson(row) {
   return {
     telegram_id: row.telegram_id,
