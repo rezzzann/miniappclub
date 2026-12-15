@@ -3803,7 +3803,7 @@ app.put('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) => {
   const id=String(req.params.id), {place}=req.body||{}, c=await pgPool.connect();
   try {
     await c.query('BEGIN');
-    const old=await c.query('SELECT r.*,t.players AS tournament_field_size,t.tour_k AS tournament_tour_k,t.name AS tournament_name FROM pokereza_results r JOIN pokereza_tournaments t ON t.id=r.tournament_id WHERE r.id=$1 FOR UPDATE OF r',[id]);
+    const old=await c.query(`   SELECT     r.*,     t.players AS tournament_field_size,     t.tour_k AS tournament_tour_k,     t.name AS tournament_name   FROM pokereza_results r   JOIN pokereza_tournaments t     ON t.id = r.tournament_id   WHERE r.id = $1   FOR UPDATE OF t, r `, [id]);
     if(!old.rowCount) throw new Error('Результат не найден.');
         const linkedPenalty = await c.query(`
       SELECT id
@@ -3942,7 +3942,7 @@ app.delete('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) =>
   const id=String(req.params.id), c=await pgPool.connect();
   try {
     await c.query('BEGIN');
-    const old=await c.query('SELECT r.*,t.name AS tournament_name FROM pokereza_results r JOIN pokereza_tournaments t ON t.id=r.tournament_id WHERE r.id=$1 FOR UPDATE OF r',[id]);
+    const old=await c.query(`   SELECT     r.*,     t.name AS tournament_name   FROM pokereza_results r   JOIN pokereza_tournaments t     ON t.id = r.tournament_id   WHERE r.id = $1   FOR UPDATE OF t, r `, [id]);
     if(!old.rowCount) throw new Error('Результат не найден.');
         const linkedPenalty = await c.query(`
       SELECT s.id,s.penalty_id,s.amount
@@ -5107,7 +5107,19 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req, r
 
   try {
     await c.query('BEGIN');
+const tournament = linkedTournament
+      ? await c.query(
+          'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
+          [linkedTournament]
+        )
+      : { rowCount: 0, rows: [] };
 
+    if (linkedTournament && !tournament.rowCount) {
+      throw new Error('Выбранный турнир не найден.');
+    }
+
+    const tournamentName = tournament.rows[0]?.name || null;
+    
     const user = await c.query(
       `SELECT telegram_id, balance_tj
        FROM pokereza_users
@@ -5120,18 +5132,7 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req, r
       throw new Error('Игрок не найден в базе зарегистрированных пользователей.');
     }
 
-    const tournament = linkedTournament
-      ? await c.query(
-          'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
-          [linkedTournament]
-        )
-      : { rowCount: 0, rows: [] };
-
-    if (linkedTournament && !tournament.rowCount) {
-      throw new Error('Выбранный турнир не найден.');
-    }
-
-    const tournamentName = tournament.rows[0]?.name || null;
+    
 
     const achievementNames = [];
     const achievementAwardIds = [];
