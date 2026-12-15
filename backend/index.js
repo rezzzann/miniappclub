@@ -1581,6 +1581,7 @@ app.get('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => 
 });
 
 // Рейтинг игроков внутри серии: PTS за результаты и TJ за задания.
+
 app.get('/api/admin/series/:id/leaderboard', telegramAuth, requireAppAdmin, async (req, res) => {
   const seriesId = String(req.params.id);
 
@@ -1593,7 +1594,13 @@ app.get('/api/admin/series/:id/leaderboard', telegramAuth, requireAppAdmin, asyn
 
   try {
     const series = await pgPool.query(`
-      SELECT id, season_id, name, status
+      SELECT
+        id,
+        season_id,
+        name,
+        status,
+        planned_tournaments,
+        required_participations
       FROM pokereza_series
       WHERE id = $1
     `, [seriesId]);
@@ -1633,57 +1640,85 @@ app.get('/api/admin/series/:id/leaderboard', telegramAuth, requireAppAdmin, asyn
         GROUP BY ua.telegram_id
       ),
 
-      player_ids AS (
-        SELECT telegram_id FROM points_by_player
-        UNION
-        SELECT telegram_id FROM tasks_by_player
+      ranked_players AS (
+        SELECT
+          u.telegram_id,
+          COALESCE(
+            NULLIF(BTRIM(u.nickname), ''),
+            NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
+            u.username,
+            'Игрок'
+          ) AS player_name,
+
+          COALESCE(p.series_pts, 0)::BIGINT AS series_pts,
+          COALESCE(p.tournaments_count, 0)::INTEGER AS tournaments_count,
+
+          COALESCE(t.tasks_tj, 0)::BIGINT AS tasks_tj,
+          COALESCE(t.tasks_count, 0)::INTEGER AS tasks_count
+
+        FROM points_by_player p
+        JOIN pokereza_users u
+          ON u.telegram_id = p.telegram_id
+        LEFT JOIN tasks_by_player t
+          ON t.telegram_id = p.telegram_id
       )
 
       SELECT
-        u.telegram_id,
-        COALESCE(
-          NULLIF(BTRIM(u.nickname), ''),
-          NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
-          u.username,
-          'Игрок'
-        ) AS player_name,
+        RANK() OVER (
+          ORDER BY
+            tournaments_count DESC,
+            series_pts DESC
+        )::INTEGER AS place,
 
-        COALESCE(p.series_pts, 0)::BIGINT AS series_pts,
-        COALESCE(p.tournaments_count, 0)::INTEGER AS tournaments_count,
+        telegram_id,
+        player_name,
+        series_pts,
+        tournaments_count,
+        tasks_tj,
+        tasks_count
 
-        COALESCE(t.tasks_tj, 0)::BIGINT AS tasks_tj,
-        COALESCE(t.tasks_count, 0)::INTEGER AS tasks_count
-
-      FROM player_ids ids
-      JOIN pokereza_users u
-        ON u.telegram_id = ids.telegram_id
-      LEFT JOIN points_by_player p
-        ON p.telegram_id = ids.telegram_id
-      LEFT JOIN tasks_by_player t
-        ON t.telegram_id = ids.telegram_id
+      FROM ranked_players
 
       ORDER BY
+        tournaments_count DESC,
         series_pts DESC,
-        tasks_tj DESC,
         player_name ASC
     `, [seriesId]);
 
+    const requiredParticipations = Number(
+      series.rows[0].required_participations
+    );
+
+    const plannedTournaments = Number(
+      series.rows[0].planned_tournaments
+    );
+
     return res.json({
       ok: true,
+
       series: {
         id: Number(series.rows[0].id),
         season_id: Number(series.rows[0].season_id),
         name: series.rows[0].name,
-        status: series.rows[0].status
+        status: series.rows[0].status,
+        planned_tournaments: plannedTournaments,
+        required_participations: requiredParticipations
       },
-      leaderboard: q.rows.map((row, index) => ({
-        place: index + 1,
+
+      leaderboard: q.rows.map(row => ({
+        place: Number(row.place),
         telegram_id: row.telegram_id,
         player_name: row.player_name,
         series_pts: Number(row.series_pts),
         tournaments_count: Number(row.tournaments_count),
         tasks_tj: Number(row.tasks_tj),
-        tasks_count: Number(row.tasks_count)
+        tasks_count: Number(row.tasks_count),
+
+        required_participations: requiredParticipations,
+        participations_progress:
+          `${Number(row.tournaments_count)}/${requiredParticipations}`,
+        eligible:
+          Number(row.tournaments_count) >= requiredParticipations
       }))
     });
 
