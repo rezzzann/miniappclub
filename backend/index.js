@@ -2702,8 +2702,8 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
     await c.query('BEGIN');
 
     const t = await c.query(`
-      SELECT id,name,players,tour_k
-      FROM pokereza_tournaments
+     SELECT id,name,players,tour_k,season_id
+FROM pokereza_tournaments
       WHERE id=$1
       FOR UPDATE
     `,[tournamentId]);
@@ -2809,6 +2809,19 @@ app.post('/api/results', telegramAuth, requireAppAdmin, async (req,res) => {
       }
 
       const delta = grossPoints - Number(before.points_awarded);
+      const seasonDelta =
+  before.season_id != null
+    ? grossPoints - Number(before.season_points_awarded || 0)
+    : 0;
+
+if (before.season_id != null) {
+  await applySeasonPointsDelta(
+    c,
+    before.season_id,
+    telegramId,
+    seasonDelta
+  );
+}
 await setBalanceHistoryContext(c, {
   description: `Изменение результата турнира: ${t.rows[0].name}`,
   tournamentId: Number(tournamentId),
@@ -2915,6 +2928,16 @@ await setBalanceHistoryContext(c, {
 
         appliedPenalty = p;
       }
+      const resultSeasonId = t.rows[0].season_id ?? null;
+
+if (resultSeasonId != null) {
+  await applySeasonPointsDelta(
+    c,
+    resultSeasonId,
+    telegramId,
+    netPoints
+  );
+}
 await setBalanceHistoryContext(c, {
   description: `Результат турнира: ${t.rows[0].name}`,
   tournamentId: Number(tournamentId),
@@ -2936,13 +2959,14 @@ await setBalanceHistoryContext(c, {
 
       result = await c.query(`
   INSERT INTO pokereza_results (
-    tournament_id,telegram_id,place,
-    field_size,tour_k,
-    reentry_count,addon_count,
-    points_awarded,gross_points_awarded,
-    penalty_id,penalty_deducted_pts,created_by
-  )
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+  tournament_id,telegram_id,place,
+  field_size,tour_k,
+  reentry_count,addon_count,
+  points_awarded,gross_points_awarded,
+  penalty_id,penalty_deducted_pts,created_by,
+  season_id,season_points_awarded
+)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
   RETURNING *
 `,[
   tournamentId,
@@ -2957,6 +2981,8 @@ await setBalanceHistoryContext(c, {
   appliedPenalty ? appliedPenalty.id : null,
   deduction,
   req.tgUser.id
+          resultSeasonId,
+  resultSeasonId != null ? netPoints : 0
 ]);
 
       if (appliedPenalty) {
