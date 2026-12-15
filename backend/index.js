@@ -4540,6 +4540,21 @@ app.delete('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res
     await c.query('BEGIN');
     const t=await c.query('SELECT * FROM pokereza_tournaments WHERE id=$1 FOR UPDATE',[id]);
     if(!t.rowCount) throw new Error('Турнир не найден.');
+        if (t.rows[0].series_id != null) {
+      const series = await c.query(
+        `SELECT status
+         FROM pokereza_series
+         WHERE id=$1
+         FOR UPDATE`,
+        [t.rows[0].series_id]
+      );
+
+      if (series.rows[0]?.status === 'completed') {
+        throw new Error(
+          'Нельзя удалить турнир из завершённой серии. Сначала необходимо отменить завершение серии.'
+        );
+      }
+    }
     const penalties = await c.query(
   'SELECT id FROM pokereza_penalties WHERE tournament_id=$1 LIMIT 1',
   [id]
