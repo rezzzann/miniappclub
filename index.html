@@ -3037,6 +3037,30 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div class="admin-tabs">   <button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button>   <button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Реэнтри и аддон</button>   <button class="admin-tab" id="purchasesTabButton" onclick="showAdminTab('purchasesTab',this)" disabled>Докуп</button>   <button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button> </div>
 <div class="admin-tab-panel" id="cardTab"><div class="panel">
 <label class="sub">Название турнира</label><input id="admName" value="POKEREZA FRIDAY #01" class="adm-input">
+ 
+<div class="admin-grid">
+  <div>
+    <label class="sub">Сезон</label>
+    <select id="admSeason" class="adm-input"
+      onchange="onTournamentSeasonChange()">
+      <option value="">Без сезона</option>
+    </select>
+  </div>
+  <div>
+    <label class="sub">Серия</label>
+    <select id="admSeries" class="adm-input"
+      onchange="onTournamentSeriesChange()">
+      <option value="">Без серии</option>
+    </select>
+  </div>
+</div>
+
+<div>
+  <label class="sub">Порядковый номер турнира в серии</label>
+  <input id="admSeriesOrder" type="number" min="1"
+    class="adm-input" placeholder="Например, 3">
+</div>
+
 <div class="admin-grid">
 <div><label class="sub">Время начала турнира</label><input id="admStartTime" type="datetime-local" class="adm-input"></div>
 <div>
@@ -4497,7 +4521,7 @@ function openTournament(id){
  document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admAddonEnabled').value=selectedTournament.addonEnabled?'yes':'no';document.getElementById('admAddonCost').value=selectedTournament.addonCost||0;document.getElementById('admAddonChips').value=selectedTournament.addonChips||0;document.getElementById('admAddonLevel').value=selectedTournament.addonLevel||4;document.getElementById('admAddonWindow').value=selectedTournament.addonWindow||5;
  document.getElementById('admTourK').value=String(Number(selectedTournament.tourK)||1);document.getElementById('admPlayers').value=selectedTournament.players;
 document.getElementById('admDesc').value=selectedTournament.description;
- syncFieldCoefficient();applyTournament();document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
+ syncFieldCoefficient();  document.getElementById('admSeason').dataset.bindingReady = 'false';  loadTournamentBindingOptions(selectedTournament).then(() => {   applyTournament(); });  applyTournament();  document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
  document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';
  showAdminTab(   'cardTab',   document.querySelector('#adminEditor .admin-tabs .admin-tab') ); refreshTournamentStatus(); loadTournamentPurchases();
 }
@@ -4521,11 +4545,152 @@ function togglePreviewCard() {
   document.getElementById('previewCard')
     .classList.toggle('preview-expanded');
 }
+ 
+async function loadTournamentBindingOptions(tournament) {
+  const seasonSelect = document.getElementById('admSeason');
+  const seriesSelect = document.getElementById('admSeries');
+  const orderInput = document.getElementById('admSeriesOrder');
+
+  seasonSelect.disabled = true;
+  seriesSelect.disabled = true;
+
+  try {
+    const [seasonData, seriesData] = await Promise.all([
+      apiRequest('/api/admin/seasons'),
+      apiRequest('/api/admin/series')
+    ]);
+
+    adminSeasons = seasonData.seasons || [];
+    adminSeries = seriesData.series || [];
+
+    seasonSelect.replaceChildren();
+
+    const noSeason = document.createElement('option');
+    noSeason.value = '';
+    noSeason.textContent = 'Без сезона';
+    seasonSelect.appendChild(noSeason);
+
+    adminSeasons
+      .filter(season => season.status !== 'completed')
+      .forEach(season => {
+        const option = document.createElement('option');
+        option.value = String(season.id);
+        option.textContent =
+          season.name + ' · ' + seasonStatusLabel(season.status);
+        seasonSelect.appendChild(option);
+      });
+
+    seasonSelect.value = tournament.seasonId || '';
+
+    seasonSelect.disabled = false;
+
+    populateTournamentSeriesOptions(
+      tournament.seriesId || ''
+    );
+
+    orderInput.value = tournament.seriesOrder || '';
+    orderInput.max = tournament.seriesPlannedTournaments || 100;
+
+    seasonSelect.dataset.bindingReady = 'true';
+
+  } catch (error) {
+    seasonSelect.dataset.bindingReady = 'false';
+    alert('Не удалось загрузить сезоны и серии: ' + error.message);
+  } finally {
+    seasonSelect.disabled = false;
+    seriesSelect.disabled = false;
+  }
+}
+
+function populateTournamentSeriesOptions(selectedId = '') {
+  const seasonId = document.getElementById('admSeason').value;
+  const select = document.getElementById('admSeries');
+
+  select.replaceChildren();
+
+  const empty = document.createElement('option');
+  empty.value = '';
+  empty.textContent = 'Без серии';
+  select.appendChild(empty);
+
+  const available = adminSeries.filter(series =>
+    String(series.season_id) === String(seasonId) &&
+    series.status === 'active'
+  );
+
+  available.forEach(series => {
+    const option = document.createElement('option');
+    option.value = String(series.id);
+    option.textContent = series.name;
+    select.appendChild(option);
+  });
+
+  select.value = available.some(
+    series => String(series.id) === String(selectedId)
+  ) ? String(selectedId) : '';
+
+  onTournamentSeriesChange();
+}
+
+function onTournamentSeasonChange() {
+  populateTournamentSeriesOptions('');
+
+  const order = document.getElementById('admSeriesOrder');
+  order.value = '';
+}
+
+function onTournamentSeriesChange() {
+  const seriesId = document.getElementById('admSeries').value;
+  const order = document.getElementById('admSeriesOrder');
+
+  const series = adminSeries.find(
+    item => String(item.id) === String(seriesId)
+  );
+
+  if (!series) {
+    order.value = '';
+    order.disabled = true;
+    order.removeAttribute('max');
+    return;
+  }
+
+  order.disabled = false;
+  order.min = '1';
+  order.max = String(series.planned_tournaments);
+
+  if (
+    !order.value ||
+    Number(order.value) > Number(series.planned_tournaments)
+  ) {
+    order.value = '1';
+  }
+}
+
  function applyTournament(){
  if(!selectedTournament)return;
  const name=document.getElementById('admName').value.trim()||'Новый турнир';
  const re=Math.max(0,Number(document.getElementById('admReCost').value)||0),max=Math.max(0,Number(document.getElementById('admReMax').value)||0),k=Number(document.getElementById('admTourK').value)||1;
- syncFieldCoefficient();selectedTournament.name=name;selectedTournament.date='';selectedTournament.reCost=re;selectedTournament.reMax=max;selectedTournament.tourK=k;
+ syncFieldCoefficient();if (
+  document.getElementById('admSeason').dataset.bindingReady === 'true'
+) {
+  const seasonId = document.getElementById('admSeason').value;
+  const seriesId = document.getElementById('admSeries').value;
+  const seriesOrder = document.getElementById('admSeriesOrder').value;
+
+  selectedTournament.seasonId = seasonId || null;
+  selectedTournament.seriesId = seriesId || null;
+  selectedTournament.seriesOrder = seriesId
+    ? Number(seriesOrder) || null
+    : null;
+
+  const selectedSeries = adminSeries.find(
+    item => String(item.id) === String(seriesId)
+  );
+
+  selectedTournament.seriesName = selectedSeries?.name || '';
+  selectedTournament.seriesPlannedTournaments =
+    selectedSeries?.planned_tournaments || null;
+}selectedTournament.name=name;selectedTournament.date='';selectedTournament.reCost=re;selectedTournament.reMax=max;selectedTournament.tourK=k;
  selectedTournament.players=Number(document.getElementById('admPlayers').value)||4;selectedTournament.description=document.getElementById('admDesc').value;selectedTournament.addonEnabled=document.getElementById('admAddonEnabled').value==='yes';selectedTournament.addonCost=Math.max(0,Number(document.getElementById('admAddonCost').value)||0);selectedTournament.addonChips=Math.max(0,Number(document.getElementById('admAddonChips').value)||0);selectedTournament.addonLevel=Math.max(1,Number(document.getElementById('admAddonLevel').value)||4);selectedTournament.addonWindow=Math.max(1,Number(document.getElementById('admAddonWindow').value)||5);
  const st=document.getElementById('admStartTime').value;if(st)selectedTournament.startTime=new Date(st).getTime();
  document.getElementById('previewName').textContent=name;document.getElementById('previewDate').textContent=formatLocalDate(new Date(selectedTournament.startTime));
@@ -4539,7 +4704,9 @@ function togglePreviewCard() {
  document.getElementById('admSaveMsg').textContent='Изменения подготовлены. Нажми «СОХРАНИТЬ», чтобы записать их на сервер.';
  document.getElementById('editorHeading').textContent=name+' · настройки';renderAdminList();refreshTournamentStatus();
 }
-async function tournamentPayload(t){return {name:t.name,date:t.date||'',startTime:new Date(t.startTime).toISOString(),reCost:t.reCost,reMax:t.reMax,addonEnabled:!!t.addonEnabled,addonCost:t.addonCost,addonChips:t.addonChips,addonLevel:t.addonLevel,addonWindow:t.addonWindow,tourK:t.tourK,players:t.players,description:t.description||''};}
+async function tournamentPayload(t){return {seasonId: t.seasonId || null,
+seriesId: t.seriesId || null,
+seriesOrder: t.seriesOrder || null,name:t.name,date:t.date||'',startTime:new Date(t.startTime).toISOString(),reCost:t.reCost,reMax:t.reMax,addonEnabled:!!t.addonEnabled,addonCost:t.addonCost,addonChips:t.addonChips,addonLevel:t.addonLevel,addonWindow:t.addonWindow,tourK:t.tourK,players:t.players,description:t.description||''};}
 async function saveTournament(){
  if(!selectedTournament)return;
  applyTournament();
@@ -7478,6 +7645,13 @@ console.log('[MY-RESULTS DIAGNOSTIC]', {
   tournaments = (tData.tournaments || []).map(t => ({
     id: String(t.id),
     name: t.name,
+   seasonId: t.season_id == null ? '' : String(t.season_id),
+seriesId: t.series_id == null ? '' : String(t.series_id),
+seriesOrder: t.series_order == null ? null : Number(t.series_order),
+seriesName: t.series_name || '',
+seriesPlannedTournaments: t.series_planned_tournaments == null
+  ? null
+  : Number(t.series_planned_tournaments),
     date: t.date_label || '',
     startTime: new Date(t.start_time).getTime(),
     reCost: Number(t.re_cost),
