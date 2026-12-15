@@ -356,6 +356,20 @@ CREATE TABLE IF NOT EXISTS pokereza_first_season_seed (
   seeded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Сохраняем точные остатки сезонных PTS перед обнулением.
+CREATE TABLE IF NOT EXISTS pokereza_season_reset_players (
+  season_id BIGINT NOT NULL
+    REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
+  telegram_id TEXT NOT NULL
+    REFERENCES pokereza_users(telegram_id) ON DELETE RESTRICT,
+  points_reset BIGINT NOT NULL CHECK (points_reset >= 0),
+  reset_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (season_id, telegram_id)
+);
+
+CREATE INDEX IF NOT EXISTS pokereza_season_reset_players_player_idx
+  ON pokereza_season_reset_players(telegram_id, season_id);
+
 -- Функция первоначального заполнения исторических итогов.
 CREATE OR REPLACE FUNCTION pokereza_seed_first_season_totals()
 RETURNS TRIGGER
