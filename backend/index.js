@@ -1679,7 +1679,28 @@ app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res)
 
   try {
     await c.query('BEGIN');
+const current = await c.query(`
+  SELECT
+    s.id,
+    COUNT(t.id)::INTEGER AS assigned_count
+  FROM pokereza_series s
+  LEFT JOIN pokereza_tournaments t
+    ON t.series_id = s.id
+  WHERE s.id = $1
+    AND s.status = 'active'
+  GROUP BY s.id
+  FOR UPDATE OF s
+`, [req.params.id]);
 
+if (!current.rowCount) {
+  throw new Error('Серия не найдена или уже завершена.');
+}
+
+if (plannedTournaments < Number(current.rows[0].assigned_count)) {
+  throw new Error(
+    `К серии уже привязано турниров: ${current.rows[0].assigned_count}. Нельзя установить план меньше этого количества.`
+  );
+}
     const q = await c.query(`
       UPDATE pokereza_series
       SET
