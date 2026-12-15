@@ -834,6 +834,80 @@ function calculateAwardedPoints(
     (base[p] || 0) * fk * multiplier * purchaseBonus
   );
 }
+
+async function applySeasonPointsDelta(db, seasonId, telegramId, delta) {
+  if (seasonId == null || Number(delta) === 0) return;
+
+  const amount = Number(delta);
+
+  if (!Number.isSafeInteger(amount)) {
+    throw new Error('Некорректное изменение сезонных PTS.');
+  }
+
+  const season = await db.query(`
+    SELECT id,status,points_reset_at
+    FROM pokereza_seasons
+    WHERE id=$1
+    FOR UPDATE
+  `, [seasonId]);
+
+  if (!season.rowCount) {
+    throw new Error('Сезон результата не найден.');
+  }
+
+  const current = await db.query(`
+    SELECT points_awarded
+    FROM pokereza_season_player_totals
+    WHERE season_id=$1 AND telegram_id=$2
+    FOR UPDATE
+  `, [seasonId,String(telegramId)]);
+
+  const previousPoints = Number(
+    current.rows[0]?.points_awarded || 0
+  );
+
+  const nextPoints = previousPoints + amount;
+
+  if (nextPoints < 0) {
+    throw new Error(
+      'Недостаточно исторических сезонных PTS для корректировки результата.'
+    );
+  }
+
+  await db.query(`
+    INSERT INTO pokereza_season_player_totals (
+      season_id,telegram_id,points_awarded,updated_at
+    )
+    VALUES($1,$2,$3,NOW())
+    ON CONFLICT (season_id,telegram_id)
+    DO UPDATE SET
+      points_awarded=EXCLUDED.points_awarded,
+      updated_at=NOW()
+  `, [seasonId,String(telegramId),nextPoints]);
+
+  // season_pts меняется только для действующего,
+  // ещё не обнулённого сезона.
+  if (
+    season.rows[0].status === 'active' &&
+    season.rows[0].points_reset_at == null
+  ) {
+    const updated = await db.query(`
+      UPDATE pokereza_users
+      SET season_pts=season_pts+$1,
+          updated_at=NOW()
+      WHERE telegram_id=$2
+        AND season_pts+$1 >= 0
+      RETURNING telegram_id
+    `, [amount,String(telegramId)]);
+
+    if (!updated.rowCount) {
+      throw new Error(
+        'Не удалось изменить текущий сезонный баланс игрока.'
+      );
+    }
+  }
+}
+
 // Публичная проверка режима технических работ.
 // Не требует Telegram-авторизации: вызывается до запуска Mini App.
 app.get('/api/maintenance/status', async (req, res) => {
