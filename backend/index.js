@@ -329,6 +329,22 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
     CREATE INDEX IF NOT EXISTS pokereza_seasons_status_idx
       ON pokereza_seasons(status, end_date);
 
+    -- Исторические очки игроков отдельно по каждому сезону.
+    -- Записи сохраняются после обнуления текущего сезонного баланса.
+    CREATE TABLE IF NOT EXISTS pokereza_season_player_totals (
+      season_id BIGINT NOT NULL
+        REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
+      telegram_id TEXT NOT NULL
+        REFERENCES pokereza_users(telegram_id) ON DELETE RESTRICT,
+      points_awarded BIGINT NOT NULL DEFAULT 0
+        CHECK (points_awarded >= 0),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (season_id, telegram_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_season_player_totals_player_idx
+      ON pokereza_season_player_totals(telegram_id, season_id);
+
     -- Серии турниров внутри сезона.
     CREATE TABLE IF NOT EXISTS pokereza_series (
       id BIGSERIAL PRIMARY KEY,
