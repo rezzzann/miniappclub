@@ -996,6 +996,23 @@ async function applySeasonPointsDelta(db, seasonId, telegramId, delta) {
 }
 
 async function resetExpiredSeasons() {
+  
+  // Защита единого сезонного баланса от нескольких активных сезонов.
+  const activeSeasonsCheck = await pgPool.query(`
+    SELECT id, name
+    FROM pokereza_seasons
+    WHERE status = 'active'
+    ORDER BY id
+  `);
+
+  if (activeSeasonsCheck.rowCount > 1) {
+    console.error(
+      'Season reset aborted: multiple active seasons detected.',
+      activeSeasonsCheck.rows
+    );
+    return;
+  }
+
   const candidates = await pgPool.query(`
     SELECT id
     FROM pokereza_seasons
