@@ -2518,15 +2518,16 @@ app.post('/api/admin/series/:id/complete', telegramAuth, requireAppAdmin, async 
   }
 });
 
+
 // Создание серии.
 app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
-  const seasonId = String(req.body?.seasonId || '');
- const plannedTournaments = Number(req.body?.plannedTournaments);
-const requiredParticipations = Number(
-  req.body?.requiredParticipations ?? 1
-);
-const awardRules = req.body?.awardRules ?? {};
+  const seasonId = Number(req.body?.seasonId);
+  const plannedTournaments = Number(req.body?.plannedTournaments);
+  const requiredParticipations = Number(
+    req.body?.requiredParticipations ?? 1
+  );
+  const awardRules = req.body?.awardRules ?? {};
 
   if (!name || name.length > 100) {
     return res.status(400).json({
@@ -2535,7 +2536,7 @@ const awardRules = req.body?.awardRules ?? {};
     });
   }
 
-  if (!/^\d+$/.test(seasonId)) {
+  if (!Number.isSafeInteger(seasonId) || seasonId <= 0) {
     return res.status(400).json({
       ok: false,
       error: 'Выбери корректный сезон.'
@@ -2552,16 +2553,18 @@ const awardRules = req.body?.awardRules ?? {};
       error: 'Количество турниров должно быть от 1 до 100.'
     });
   }
-if (
-  !Number.isSafeInteger(requiredParticipations) ||
-  requiredParticipations < 1 ||
-  requiredParticipations > plannedTournaments
-) {
-  return res.status(400).json({
-    ok: false,
-    error: 'Минимальное количество участий должно быть от 1 до планового количества турниров.'
-  });
-}
+
+  if (
+    !Number.isSafeInteger(requiredParticipations) ||
+    requiredParticipations < 1 ||
+    requiredParticipations > plannedTournaments
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Минимальное количество участий должно быть от 1 до планового количества турниров.'
+    });
+  }
+
   if (
     !awardRules ||
     typeof awardRules !== 'object' ||
@@ -2578,49 +2581,171 @@ if (
   try {
     await c.query('BEGIN');
 
-   
-const current = await c.query(`
-  SELECT
-    id,
-    required_participations
-  FROM pokereza_series
-  WHERE id = $1
-    AND status = 'active'
-  FOR UPDATE
-`, [req.params.id]);
+    const season = await c.query(`
+      SELECT id, status
+      FROM pokereza_seasons
+      WHERE id = $1
+      FOR UPDATE
+    `, [seasonId]);
 
-if (!current.rowCount) {
-  throw new Error('Серия не найдена или уже завершена.');
-}
+    if (!season.rowCount || season.rows[0].status === 'completed') {
+      throw new Error('Сезон не найден или уже завершён.');
+    }
 
-const assigned = await c.query(`
-  SELECT COUNT(*)::INTEGER AS assigned_count
-  FROM pokereza_tournaments
-  WHERE series_id = $1
-`, [req.params.id]);
+    const q = await c.query(`
+      INSERT INTO pokereza_series (
+        season_id,
+        name,
+        planned_tournaments,
+        required_participations,
+        award_rules,
+        created_by
+      )
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+      RETURNING *
+    `, [
+      seasonId,
+      name,
+      plannedTournaments,
+      requiredParticipations,
+      JSON.stringify(awardRules),
+      String(req.tgUser.id)
+    ]);
 
-const assignedCount = Number(assigned.rows[0].assigned_count);
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'series.created',
+      'series',
+      q.rows[0].id,
+      null,
+      {
+        season_id: seasonId,
+        name,
+        planned_tournaments: plannedTournaments,
+        required_participations: requiredParticipations
+      }
+    );
 
-if (plannedTournaments < assignedCount) {
-  throw new Error(
-    `К серии уже привязано турниров: ${assignedCount}. Нельзя установить план меньше этого количества.`
+    await c.query('COMMIT');
+
+    return res.status(201).json({
+      ok: true,
+      series: q.rows[0]
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+
+    console.error('Create series:', e);
+
+    return res.status(400).json({
+      ok: false,
+      error: e.message
+    });
+  } finally {
+    c.release();
+  }
+});
+
+
+// Редактирование активной серии.
+app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res) => {
+  const seriesId = String(req.params.id || '');
+  const name = String(req.body?.name || '').trim();
+  const plannedTournaments = Number(req.body?.plannedTournaments);
+  const requiredParticipations = Number(
+    req.body?.requiredParticipations ?? 1
   );
-}
+  const awardRules = req.body?.awardRules ?? {};
 
-    if (requiredParticipations > plannedTournaments) {
-  throw new Error(
-    'Минимальное количество участий не может превышать план серии.'
-  );
-}
+  if (!/^\d+$/.test(seriesId)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Некорректный ID серии.'
+    });
+  }
+
+  if (!name || name.length > 100) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Название серии обязательно и не должно превышать 100 символов.'
+    });
+  }
+
+  if (
+    !Number.isSafeInteger(plannedTournaments) ||
+    plannedTournaments < 1 ||
+    plannedTournaments > 100
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Количество турниров должно быть от 1 до 100.'
+    });
+  }
+
+  if (
+    !Number.isSafeInteger(requiredParticipations) ||
+    requiredParticipations < 1 ||
+    requiredParticipations > plannedTournaments
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Минимальное количество участий не может превышать план серии.'
+    });
+  }
+
+  if (
+    !awardRules ||
+    typeof awardRules !== 'object' ||
+    Array.isArray(awardRules)
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Правила наград должны быть объектом.'
+    });
+  }
+
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const current = await c.query(`
+      SELECT id, required_participations
+      FROM pokereza_series
+      WHERE id = $1
+        AND status = 'active'
+      FOR UPDATE
+    `, [seriesId]);
+
+    if (!current.rowCount) {
+      throw new Error('Серия не найдена или уже завершена.');
+    }
+
+    const assigned = await c.query(`
+      SELECT COUNT(*)::INTEGER AS assigned_count
+      FROM pokereza_tournaments
+      WHERE series_id = $1
+    `, [seriesId]);
+
+    const assignedCount = Number(assigned.rows[0].assigned_count);
+
+    if (plannedTournaments < assignedCount) {
+      throw new Error(
+        `К серии уже привязано турниров: ${assignedCount}. Нельзя установить план меньше этого количества.`
+      );
+    }
+
     const q = await c.query(`
       UPDATE pokereza_series
       SET
         name = $1,
         planned_tournaments = $2,
         required_participations = $3,
-award_rules = $4::jsonb,
-updated_at = NOW()
-WHERE id = $5
+        award_rules = $4::jsonb,
+        updated_at = NOW()
+      WHERE id = $5
         AND status = 'active'
       RETURNING *
     `, [
@@ -2628,13 +2753,11 @@ WHERE id = $5
       plannedTournaments,
       requiredParticipations,
       JSON.stringify(awardRules),
-      req.params.id
+      seriesId
     ]);
 
     if (!q.rowCount) {
-      throw new Error(
-        'Серия не найдена или уже завершена.'
-      );
+      throw new Error('Серия не найдена или уже завершена.');
     }
 
     await writeAudit(
@@ -2642,11 +2765,12 @@ WHERE id = $5
       req.tgUser.id,
       'series.updated',
       'series',
-      req.params.id,
+      seriesId,
       null,
       {
         name,
-        planned_tournaments: plannedTournaments
+        planned_tournaments: plannedTournaments,
+        required_participations: requiredParticipations
       }
     );
 
@@ -2660,6 +2784,8 @@ WHERE id = $5
   } catch (e) {
     await c.query('ROLLBACK');
 
+    console.error('Update series:', e);
+
     return res.status(400).json({
       ok: false,
       error: e.message
@@ -2668,6 +2794,7 @@ WHERE id = $5
     c.release();
   }
 });
+
 
 // Публичная проверка режима технических работ.
 // Не требует Telegram-авторизации: вызывается до запуска Mini App.
