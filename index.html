@@ -1556,7 +1556,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 .admin-player-editor .editor-actions button{flex:1 1 140px}
 .admin-player-editor .editor-title{font-weight:800;color:var(--gold2);letter-spacing:1px}
 
-.organizer-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;}
+.organizer-tabs{   display:grid;   grid-template-columns:repeat(4,minmax(0,1fr));   gap:6px; }
 .organizer-tabs .admin-tab{min-width:0;padding:10px 5px;font-size:11px;line-height:1.2;}
 .organizer-panel{min-width:0;}
 .audit-entry{padding:12px 0;border-bottom:1px solid #ffffff16;line-height:1.55;overflow-wrap:anywhere;}
@@ -3929,6 +3929,7 @@ function showOrganizerMainTab(id,button){
     'adminPlayersPanel',
     'adminAuditPanel',
     'adminAppPanel'
+   'adminSeasonSeriesPanel'
   ];
 
   for(const panelId of ids){
@@ -3951,6 +3952,9 @@ function showOrganizerMainTab(id,button){
   if(id==='adminPlayersPanel'||id==='adminAuditPanel')loadAdminConsole();
 
   if(id==='adminAppPanel')loadMaintenanceSettings();
+}
+ if(id==='adminSeasonSeriesPanel'){
+  loadSeasonSeriesAdminData();
 }
  let currentMaintenanceMode = false;
 
