@@ -5109,7 +5109,10 @@ app.post('/api/achievements/award', telegramAuth, requireAppAdmin, async (req, r
     await c.query('BEGIN');
 const tournament = linkedTournament
       ? await c.query(
-          'SELECT id,name FROM pokereza_tournaments WHERE id=$1',
+          `SELECT id,name
+ FROM pokereza_tournaments
+ WHERE id=$1
+ FOR UPDATE`,
           [linkedTournament]
         )
       : { rowCount: 0, rows: [] };
