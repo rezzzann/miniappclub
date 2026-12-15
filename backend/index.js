@@ -3038,6 +3038,120 @@ if (cost > 0) {
     c.release();
   }
 });
+
+// Сезонный рейтинг игроков.
+// Использует исторические сезонные PTS.
+// Общий рейтинг rating_pts не затрагивается.
+app.get('/api/season/leaderboard', telegramAuth, async (req, res) => {
+  try {
+    const seasonQuery = await pgPool.query(`
+      SELECT
+        id,
+        name,
+        start_date,
+        end_date,
+        status
+      FROM pokereza_seasons
+      WHERE status = 'active'
+      ORDER BY id DESC
+    `);
+
+    if (seasonQuery.rowCount > 1) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Обнаружено несколько активных сезонов.'
+      });
+    }
+
+    if (!seasonQuery.rowCount) {
+      return res.json({
+        ok: true,
+        season: null,
+        players: []
+      });
+    }
+
+    const season = seasonQuery.rows[0];
+
+    const q = await pgPool.query(`
+      SELECT
+        u.public_id,
+        u.nickname,
+        u.photo_url,
+        u.created_at,
+
+        COALESCE(
+          spt.points_awarded,
+          0
+        )::BIGINT AS season_pts,
+
+        COUNT(DISTINCT r.tournament_id)::INTEGER AS tournaments,
+
+        COUNT(DISTINCT r.id)
+          FILTER (WHERE r.place = 1)::INTEGER AS wins,
+
+        COUNT(DISTINCT r.id)
+          FILTER (WHERE r.place BETWEEN 1 AND 3)::INTEGER AS top3
+
+      FROM pokereza_users u
+
+      LEFT JOIN pokereza_season_player_totals spt
+        ON spt.telegram_id = u.telegram_id
+       AND spt.season_id = $1
+
+      LEFT JOIN pokereza_results r
+        ON r.telegram_id = u.telegram_id
+       AND r.season_id = $1
+
+      GROUP BY
+        u.telegram_id,
+        u.public_id,
+        u.nickname,
+        u.photo_url,
+        u.created_at,
+        spt.points_awarded
+
+      ORDER BY
+        season_pts DESC,
+        tournaments DESC,
+        u.created_at ASC
+
+      LIMIT 100
+    `, [season.id]);
+
+    return res.json({
+      ok: true,
+
+      season: {
+        id: Number(season.id),
+        name: season.name,
+        start_date: season.start_date,
+        end_date: season.end_date,
+        status: season.status
+      },
+
+      players: q.rows.map(row => ({
+        public_id: row.public_id,
+        nickname: row.nickname,
+        photo_url: row.photo_url,
+        season_pts: Number(row.season_pts),
+        tournaments: Number(row.tournaments),
+        wins: Number(row.wins),
+        top3: Number(row.top3),
+        created_at: row.created_at
+      }))
+    });
+
+  } catch (e) {
+    console.error('Season leaderboard:', e);
+
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось загрузить сезонный рейтинг.'
+    });
+  }
+});
+
 app.get('/api/leaderboard', telegramAuth, async (req,res) => {
   const q = await pgPool.query(`
     SELECT
