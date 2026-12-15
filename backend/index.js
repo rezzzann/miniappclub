@@ -416,22 +416,7 @@ BEGIN
 END;
 $$;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_trigger
-    WHERE tgname = 'pokereza_seed_first_season_totals_trigger'
-      AND tgrelid = 'pokereza_seasons'::regclass
-      AND NOT tgisinternal
-  ) THEN
-    CREATE TRIGGER pokereza_seed_first_season_totals_trigger
-    AFTER INSERT ON pokereza_seasons
-    FOR EACH ROW
-    EXECUTE FUNCTION pokereza_seed_first_season_totals();
-  END IF;
-END;
-$$;
+
 
     -- Серии турниров внутри сезона.
     CREATE TABLE IF NOT EXISTS pokereza_series (
