@@ -1780,7 +1780,7 @@ if (
         status,
         created_by
       )
-      VALUES ($1,$2,$3,$4::jsonb,'active',$5)
+      VALUES ($1,$2,$3,$4,$5::jsonb,'active',$6)
       RETURNING *
     `, [
       seasonId,
