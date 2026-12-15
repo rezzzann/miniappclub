@@ -835,11 +835,22 @@ header {
 }
 
 .podium-crown {
-  height: 25px;
-  color: #e9c36b;
-  font-size: 23px;
-  line-height: 25px;
+  width: 36px;
+  height: 27px;
   margin-bottom: 5px;
+  background: linear-gradient(180deg, #ffe9a6 0%, #e9c36b 55%, #b88732 100%);
+  clip-path: polygon(
+    0 20%,
+    25% 52%,
+    36% 0,
+    51% 43%,
+    68% 0,
+    78% 52%,
+    100% 20%,
+    90% 100%,
+    10% 100%
+  );
+  filter: drop-shadow(0 2px 4px #d9ad5860);
 }
 
 .podium-avatar {
@@ -2537,7 +2548,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div class="stats"><div class="stat"><strong id="homeTournamentCount">0</strong><span>Турниры</span></div><div class="stat"><strong id="homeWinCount">0</strong><span>Победы</span></div><div class="stat"><strong id="homeTop3Count">0</strong><span>Топ-3</span></div></div>
 <div class="section-head"><h2>Последний результат</h2><span>ИСТОРИЯ</span></div>
 <div class="panel" id="homeLastResult"><div class="sub">Здесь появится твой первый результат.</div></div>
-<div class="section-head"><h2>Общий рейтинг POKEREZA</h2><span>ТОП ИГРОКОВ</span></div>
+<div class="section-head"><h2>ТОП игроков сезона</h2><span>ТОП-3</span></div>
 <div class="panel" id="homeLeaderboardList">   <div class="sub">Загрузка рейтинга…</div> </div>
  <button class="faq-link" type="button" onclick="openFullFaq()">
   <span>Вопросы и ответы · Полная справка</span>
@@ -5908,38 +5919,7 @@ function renderLeaderboard(players, hostId = 'leaderboardList') {
     });
   }
 
-  // На главной странице оставляем прежний компактный список.
-  if (hostId !== 'leaderboardList') {
-    players.forEach((p, i) => {
-      const row = document.createElement('div');
-      row.className = 'leader';
-
-      const rank = document.createElement('div');
-      rank.className = 'rank';
-      rank.textContent = i + 1;
-
-      const name = document.createElement('div');
-      name.className = 'leader-name';
-      name.textContent = p.nickname || 'Игрок';
-
-      const small = document.createElement('small');
-      small.textContent =
-        `${p.tournaments} турниров · ${p.wins} побед`;
-
-      name.append(small);
-
-      const score = document.createElement('div');
-      score.className = 'leader-score';
-      score.textContent = Number(p.rating_pts) + ' PTS';
-
-      row.append(rank, name, score);
-      makePlayerClickable(row, p);
-      host.append(row);
-    });
-
-    return;
-  }
-
+ 
   // Призовая тройка.
   const topThree = players.slice(0, 3);
 
@@ -6006,6 +5986,8 @@ function renderLeaderboard(players, hostId = 'leaderboardList') {
     });
 
     host.append(podium);
+   // На главной странице показываем только призовую тройку.
+if (hostId === 'homeLeaderboardList') return;
   }
 
   // Остальные участники — обычным списком, без аватаров.
