@@ -3263,7 +3263,20 @@ app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
 });
 app.get('/api/tournaments', telegramAuth, async (req,res) => {
   const q=await pgPool.query(`
-    SELECT t.*,
+   SELECT t.*,
+
+      (
+        SELECT s.name
+        FROM pokereza_series s
+        WHERE s.id = t.series_id
+      ) AS series_name,
+
+      (
+        SELECT s.planned_tournaments
+        FROM pokereza_series s
+        WHERE s.id = t.series_id
+      ) AS series_planned_tournaments,
+
       COUNT(r.id) FILTER (WHERE r.status='registered')::int AS registered_count,
       COUNT(r.id) FILTER (WHERE r.status='waitlist')::int AS waitlist_count,
       mine.status AS my_registration_status,
@@ -4103,9 +4116,27 @@ app.post('/api/tournaments', telegramAuth, requireAppAdmin, async (req, res) => 
       throw new Error('Укажи название турнира.');
     }
 
-    await c.query('BEGIN');
+   await c.query('BEGIN');
 
-    const binding = await resolveTournamentSeriesBinding(c, t);
+// Если сезон не передан, автоматически назначаем активный.
+let defaultSeasonId = t.seasonId || null;
+
+if (!defaultSeasonId) {
+  const activeSeason = await c.query(`
+    SELECT id
+    FROM pokereza_seasons
+    WHERE status = 'active'
+    ORDER BY id DESC
+    LIMIT 1
+  `);
+
+  defaultSeasonId = activeSeason.rows[0]?.id || null;
+}
+
+const binding = await resolveTournamentSeriesBinding(c, {
+  ...t,
+  seasonId: defaultSeasonId
+});
 
     const q = await c.query(`
       INSERT INTO pokereza_tournaments (
