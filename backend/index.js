@@ -1476,7 +1476,7 @@ app.get('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => 
 
         se.name AS season_name,
 
-        COUNT(DISTINCT t.id)::INTEGER AS tournaments_count,
+        COUNT(DISTINCT t.id)::INTEGER AS tournaments_count, COUNT(DISTINCT t.id) FILTER (   WHERE t.finished = TRUE )::INTEGER AS completed_tournaments,
 
         COALESCE(
           json_agg(
@@ -1509,10 +1509,11 @@ app.get('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => 
         season_id: Number(row.season_id),
         planned_tournaments: Number(row.planned_tournaments),
         tournaments_count: Number(row.tournaments_count),
-        progress: {
-          completed: Number(row.tournaments_count),
-          planned: Number(row.planned_tournaments)
-        }
+       progress: {
+  completed: Number(row.completed_tournaments),
+  planned: Number(row.planned_tournaments),
+  assigned: Number(row.tournaments_count)
+}
       }))
     });
 
