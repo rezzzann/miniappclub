@@ -221,6 +221,7 @@ async function resolveTournamentSeriesBinding(db, data) {
     `SELECT id, season_id, planned_tournaments, status
      FROM pokereza_series
      WHERE id = $1`,
+       FOR UPDATE`,
     [seriesId]
   );
 
@@ -2723,17 +2724,23 @@ app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res)
       throw new Error('Серия не найдена или уже завершена.');
     }
 
-    const assigned = await c.query(`
-      SELECT COUNT(*)::INTEGER AS assigned_count
+       const assigned = await c.query(`
+      SELECT
+        COUNT(*)::INTEGER AS assigned_count,
+        COALESCE(MAX(series_order), 0)::INTEGER AS max_series_order
       FROM pokereza_tournaments
       WHERE series_id = $1
     `, [seriesId]);
 
     const assignedCount = Number(assigned.rows[0].assigned_count);
+    const maxSeriesOrder = Number(assigned.rows[0].max_series_order);
 
-    if (plannedTournaments < assignedCount) {
+    if (
+      plannedTournaments < assignedCount ||
+      plannedTournaments < maxSeriesOrder
+    ) {
       throw new Error(
-        `К серии уже привязано турниров: ${assignedCount}. Нельзя установить план меньше этого количества.`
+        `К серии привязано турниров: ${assignedCount}. Максимальный порядковый номер: ${maxSeriesOrder}. Нельзя установить план меньше этих значений.`
       );
     }
 
