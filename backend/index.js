@@ -1096,6 +1096,276 @@ async function resetExpiredSeasons() {
   }
 }
 
+// ======================================================
+// API УПРАВЛЕНИЯ СЕЗОНАМИ
+// ======================================================
+
+// Список сезонов для организатора.
+app.get('/api/admin/seasons', telegramAuth, requireAppAdmin, async (req, res) => {
+  try {
+    const q = await pgPool.query(`
+      SELECT
+        s.*,
+        COUNT(DISTINCT r.id)::INTEGER AS results_count,
+        COUNT(DISTINCT t.id)::INTEGER AS tournaments_count
+      FROM pokereza_seasons s
+      LEFT JOIN pokereza_results r ON r.season_id = s.id
+      LEFT JOIN pokereza_tournaments t ON t.season_id = s.id
+      GROUP BY s.id
+      ORDER BY s.start_date DESC, s.id DESC
+    `);
+
+    return res.json({
+      ok: true,
+      seasons: q.rows
+    });
+  } catch (e) {
+    console.error('Get seasons:', e);
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось загрузить сезоны.'
+    });
+  }
+});
+
+// Создание нового сезона.
+app.post('/api/admin/seasons', telegramAuth, requireAppAdmin, async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const startDate = String(req.body?.startDate || '').trim();
+  const endDate = String(req.body?.endDate || '').trim();
+
+  const validDate = value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+    const date = new Date(`${value}T00:00:00Z`);
+
+    return Number.isFinite(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value;
+  };
+
+  if (!name || name.length > 100) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Название сезона обязательно и не должно превышать 100 символов.'
+    });
+  }
+
+  if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Укажи корректные даты сезона. Дата окончания не может быть раньше даты начала.'
+    });
+  }
+
+  try {
+    const q = await pgPool.query(`
+      INSERT INTO pokereza_seasons (
+        name,
+        start_date,
+        end_date,
+        status,
+        created_by
+      )
+      VALUES ($1,$2::date,$3::date,'planned',$4)
+      RETURNING *
+    `, [
+      name,
+      startDate,
+      endDate,
+      String(req.tgUser.id)
+    ]);
+
+    return res.status(201).json({
+      ok: true,
+      season: q.rows[0]
+    });
+  } catch (e) {
+    console.error('Create season:', e);
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось создать сезон.'
+    });
+  }
+});
+
+// Редактирование только запланированного сезона.
+app.put('/api/admin/seasons/:id', telegramAuth, requireAppAdmin, async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const startDate = String(req.body?.startDate || '').trim();
+  const endDate = String(req.body?.endDate || '').trim();
+
+  const validDate = value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+    const date = new Date(`${value}T00:00:00Z`);
+
+    return Number.isFinite(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value;
+  };
+
+  if (!name || name.length > 100) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Название сезона обязательно и не должно превышать 100 символов.'
+    });
+  }
+
+  if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Укажи корректные даты сезона.'
+    });
+  }
+
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const q = await c.query(`
+      UPDATE pokereza_seasons
+      SET
+        name = $1,
+        start_date = $2::date,
+        end_date = $3::date,
+        updated_at = NOW()
+      WHERE id = $4
+        AND status = 'planned'
+      RETURNING *
+    `, [
+      name,
+      startDate,
+      endDate,
+      req.params.id
+    ]);
+
+    if (!q.rowCount) {
+      throw new Error(
+        'Сезон не найден или уже активирован. Редактировать можно только запланированные сезоны.'
+      );
+    }
+
+    await c.query('COMMIT');
+
+    return res.json({
+      ok: true,
+      season: q.rows[0]
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+
+    return res.status(400).json({
+      ok: false,
+      error: e.message
+    });
+  } finally {
+    c.release();
+  }
+});
+
+// Активация сезона.
+app.post('/api/admin/seasons/:id/activate', telegramAuth, requireAppAdmin, async (req, res) => {
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    // Не допускаем одновременную активацию разных сезонов.
+    await c.query('SELECT pg_advisory_xact_lock(2026121501)');
+
+    const seasonQuery = await c.query(`
+      SELECT *
+      FROM pokereza_seasons
+      WHERE id = $1
+      FOR UPDATE
+    `, [req.params.id]);
+
+    if (!seasonQuery.rowCount) {
+      throw new Error('Сезон не найден.');
+    }
+
+    const season = seasonQuery.rows[0];
+
+    if (season.status !== 'planned') {
+      throw new Error('Активировать можно только запланированный сезон.');
+    }
+
+    const dateCheck = await c.query(`
+      SELECT
+        (NOW() AT TIME ZONE 'Asia/Yekaterinburg')::date
+          BETWEEN $1::date AND $2::date AS is_in_range
+    `, [season.start_date, season.end_date]);
+
+    if (!dateCheck.rows[0].is_in_range) {
+      throw new Error(
+        'Сезон можно активировать только в период между датами его начала и окончания.'
+      );
+    }
+
+    const active = await c.query(`
+      SELECT id, name
+      FROM pokereza_seasons
+      WHERE status = 'active'
+        AND id <> $1
+      LIMIT 1
+      FOR UPDATE
+    `, [season.id]);
+
+    if (active.rowCount) {
+      throw new Error(
+        `Сначала должен завершиться активный сезон «${active.rows[0].name}».`
+      );
+    }
+
+    const overlap = await c.query(`
+      SELECT id, name
+      FROM pokereza_seasons
+      WHERE id <> $1
+        AND status IN ('planned','active')
+        AND daterange(start_date, end_date, '[]')
+            && daterange($2::date, $3::date, '[]')
+      LIMIT 1
+    `, [
+      season.id,
+      season.start_date,
+      season.end_date
+    ]);
+
+    if (overlap.rowCount) {
+      throw new Error(
+        `Даты пересекаются с сезоном «${overlap.rows[0].name}».`
+      );
+    }
+
+    const updated = await c.query(`
+      UPDATE pokereza_seasons
+      SET
+        status = 'active',
+        updated_at = NOW()
+      WHERE id = $1
+      RETURNING *
+    `, [season.id]);
+
+    await c.query('COMMIT');
+
+    return res.json({
+      ok: true,
+      season: updated.rows[0]
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+
+    return res.status(400).json({
+      ok: false,
+      error: e.message
+    });
+  } finally {
+    c.release();
+  }
+});
+
 // Публичная проверка режима технических работ.
 // Не требует Telegram-авторизации: вызывается до запуска Mini App.
 app.get('/api/maintenance/status', async (req, res) => {
