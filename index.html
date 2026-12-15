@@ -3928,8 +3928,8 @@ function showOrganizerMainTab(id,button){
     'adminAwardsPanel',
     'adminPlayersPanel',
     'adminAuditPanel',
-    'adminAppPanel'
-   'adminSeasonSeriesPanel'
+    'adminAppPanel',
+    'adminSeasonSeriesPanel'
   ];
 
   for(const panelId of ids){
@@ -3952,9 +3952,10 @@ function showOrganizerMainTab(id,button){
   if(id==='adminPlayersPanel'||id==='adminAuditPanel')loadAdminConsole();
 
   if(id==='adminAppPanel')loadMaintenanceSettings();
-}
- if(id==='adminSeasonSeriesPanel'){
-  loadSeasonSeriesAdminData();
+
+  if(id==='adminSeasonSeriesPanel'){
+    loadSeasonSeriesAdminData();
+  }
 }
  let currentMaintenanceMode = false;
 
