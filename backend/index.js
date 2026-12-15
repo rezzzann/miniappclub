@@ -345,6 +345,59 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
     CREATE INDEX IF NOT EXISTS pokereza_season_player_totals_player_idx
       ON pokereza_season_player_totals(telegram_id, season_id);
 
+-- Однократная инициализация исторических итогов первого сезона.
+CREATE OR REPLACE FUNCTION pokereza_seed_first_season_totals()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  -- Сериализуем создание сезонов, чтобы два одновременных
+  -- INSERT не определили себя оба как первые.
+  PERFORM pg_advisory_xact_lock(2026121301);
+
+  -- Переносим стартовые балансы только в самый первый сезон.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pokereza_seasons
+    WHERE id <> NEW.id
+  ) THEN
+    INSERT INTO pokereza_season_player_totals (
+      season_id,
+      telegram_id,
+      points_awarded,
+      updated_at
+    )
+    SELECT
+      NEW.id,
+      telegram_id,
+      season_pts,
+      NOW()
+    FROM pokereza_users
+    ON CONFLICT (season_id, telegram_id)
+    DO NOTHING;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_trigger
+    WHERE tgname = 'pokereza_seed_first_season_totals_trigger'
+      AND tgrelid = 'pokereza_seasons'::regclass
+      AND NOT tgisinternal
+  ) THEN
+    CREATE TRIGGER pokereza_seed_first_season_totals_trigger
+    AFTER INSERT ON pokereza_seasons
+    FOR EACH ROW
+    EXECUTE FUNCTION pokereza_seed_first_season_totals();
+  END IF;
+END;
+$$;
+
     -- Серии турниров внутри сезона.
     CREATE TABLE IF NOT EXISTS pokereza_series (
       id BIGSERIAL PRIMARY KEY,
