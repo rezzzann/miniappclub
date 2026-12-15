@@ -4160,6 +4160,9 @@ function renderSeasonSeriesAdmin() {
     actions.style.marginTop = '10px';
 
     if (series.status === 'active') {
+     const parentSeason = adminSeasons.find(
+  season => String(season.id) === String(series.season_id)
+);
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'action';
@@ -4179,13 +4182,16 @@ function renderSeasonSeriesAdmin() {
           'Редактирование серии: ' + series.name;
       });
 
-      const complete = document.createElement('button');
-      complete.type = 'button';
-      complete.className = 'action';
-      complete.textContent = 'ЗАВЕРШИТЬ СЕРИЮ';
-      complete.addEventListener('click', () => completeSeries(series));
+ actions.append(edit);
 
-      actions.append(edit, complete);
+if (parentSeason?.status === 'active') {
+  const complete = document.createElement('button');
+  complete.type = 'button';
+  complete.className = 'action';
+  complete.textContent = 'ЗАВЕРШИТЬ СЕРИЮ';
+  complete.addEventListener('click', () => completeSeries(series));
+  actions.appendChild(complete);
+}
     }
 
     card.appendChild(actions);
@@ -4217,9 +4223,9 @@ async function saveSeason() {
       }
     );
 
-    message.textContent = 'Сезон сохранён.';
-    resetSeasonEditor();
-    await loadSeasonSeriesAdminData();
+  resetSeasonEditor();
+message.textContent = 'Сезон сохранён.';
+await loadSeasonSeriesAdminData();
 
   } catch (error) {
     message.textContent = 'Ошибка сохранения: ' + error.message;
@@ -4309,9 +4315,9 @@ async function saveSeries() {
       });
     }
 
-    message.textContent = 'Серия сохранена.';
-    resetSeriesEditor();
-    await loadSeasonSeriesAdminData();
+  resetSeriesEditor();
+message.textContent = 'Серия сохранена.';
+await loadSeasonSeriesAdminData();
 
   } catch (error) {
     message.textContent = 'Ошибка сохранения: ' + error.message;
