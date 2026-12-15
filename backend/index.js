@@ -2538,7 +2538,19 @@ if (!points) {
 }
 
 const delta = points - Number(before.points_awarded);
+const seasonDelta =
+  before.season_id != null
+    ? points - Number(before.season_points_awarded || 0)
+    : 0;
 
+if (before.season_id != null) {
+  await applySeasonPointsDelta(
+    c,
+    before.season_id,
+    before.telegram_id,
+    seasonDelta
+  );
+}
 await setBalanceHistoryContext(c, {
   description: `Корректировка результата турнира: ${before.tournament_name}`,
   tournamentId: Number(before.tournament_id),
@@ -2563,8 +2575,12 @@ await c.query(
   SET place=$1,
       field_size=$2,
       tour_k=$3,
-      points_awarded=$4,
+           points_awarded=$4,
       gross_points_awarded=$4,
+      season_points_awarded=CASE
+        WHEN season_id IS NOT NULL THEN $4
+        ELSE season_points_awarded
+      END,
       created_by=$5,
       created_at=NOW()
   WHERE id=$6
@@ -2636,7 +2652,14 @@ app.delete('/api/results/:id', telegramAuth, requireAppAdmin, async (req,res) =>
       );
     }
 const r=old.rows[0];
-
+if (r.season_id != null) {
+  await applySeasonPointsDelta(
+    c,
+    r.season_id,
+    r.telegram_id,
+    -Number(r.season_points_awarded || 0)
+  );
+}
 await setBalanceHistoryContext(c, {
   description: `Отмена результата турнира: ${r.tournament_name}`,
   tournamentId: Number(r.tournament_id),
