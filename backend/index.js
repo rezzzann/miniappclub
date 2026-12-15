@@ -1701,8 +1701,11 @@ app.get('/api/admin/series/:id/leaderboard', telegramAuth, requireAppAdmin, asyn
 app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
   const seasonId = String(req.body?.seasonId || '');
-  const plannedTournaments = Number(req.body?.plannedTournaments);
-  const awardRules = req.body?.awardRules ?? {};
+ const plannedTournaments = Number(req.body?.plannedTournaments);
+const requiredParticipations = Number(
+  req.body?.requiredParticipations ?? 1
+);
+const awardRules = req.body?.awardRules ?? {};
 
   if (!name || name.length > 100) {
     return res.status(400).json({
@@ -1728,7 +1731,16 @@ app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) =>
       error: 'Количество турниров должно быть от 1 до 100.'
     });
   }
-
+if (
+  !Number.isSafeInteger(requiredParticipations) ||
+  requiredParticipations < 1 ||
+  requiredParticipations > plannedTournaments
+) {
+  return res.status(400).json({
+    ok: false,
+    error: 'Минимальное количество участий должно быть от 1 до планового количества турниров.'
+  });
+}
   if (
     !awardRules ||
     typeof awardRules !== 'object' ||
@@ -1763,6 +1775,7 @@ app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) =>
         season_id,
         name,
         planned_tournaments,
+        required_participations,
         award_rules,
         status,
         created_by
@@ -1773,6 +1786,7 @@ app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) =>
       seasonId,
       name,
       plannedTournaments,
+       requiredParticipations,
       JSON.stringify(awardRules),
       String(req.tgUser.id)
     ]);
@@ -1814,6 +1828,9 @@ app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) =>
 app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
   const plannedTournaments = Number(req.body?.plannedTournaments);
+  const requiredParticipations = Number(
+  req.body?.requiredParticipations
+);
   const awardRules = req.body?.awardRules ?? {};
 
   if (!name || name.length > 100) {
@@ -1833,7 +1850,16 @@ app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res)
       error: 'Количество турниров должно быть от 1 до 100.'
     });
   }
-
+if (
+  !Number.isSafeInteger(requiredParticipations) ||
+  requiredParticipations < 1 ||
+  requiredParticipations > plannedTournaments
+) {
+  return res.status(400).json({
+    ok: false,
+    error: 'Минимальное количество участий должно быть от 1 до планового количества турниров.'
+  });
+}
   if (
     !awardRules ||
     typeof awardRules !== 'object' ||
@@ -1851,6 +1877,7 @@ app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res)
     await c.query('BEGIN');
 const current = await c.query(`
   SELECT
+  s.required_participations,
     s.id,
     COUNT(t.id)::INTEGER AS assigned_count
   FROM pokereza_series s
@@ -1871,19 +1898,26 @@ if (plannedTournaments < Number(current.rows[0].assigned_count)) {
     `К серии уже привязано турниров: ${current.rows[0].assigned_count}. Нельзя установить план меньше этого количества.`
   );
 }
+    if (requiredParticipations > plannedTournaments) {
+  throw new Error(
+    'Минимальное количество участий не может превышать план серии.'
+  );
+}
     const q = await c.query(`
       UPDATE pokereza_series
       SET
         name = $1,
         planned_tournaments = $2,
-        award_rules = $3::jsonb,
-        updated_at = NOW()
-      WHERE id = $4
+        required_participations = $3,
+award_rules = $4::jsonb,
+updated_at = NOW()
+WHERE id = $5
         AND status = 'active'
       RETURNING *
     `, [
       name,
       plannedTournaments,
+      requiredParticipations,
       JSON.stringify(awardRules),
       req.params.id
     ]);
