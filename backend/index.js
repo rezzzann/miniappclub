@@ -5971,9 +5971,307 @@ await setBalanceHistoryContext(c, {
 
       description =
         'Отменено назначение штрафа. Фактически списанные PTS и TJ возвращены игроку.';    
-} else {
-      throw new Error('Для этой операции пока нет безопасного обработчика отката. Запись сохранена без изменений.');
+
+} else if (a.action === 'series.completed') {
+  const seriesId = Number(d.series_id || a.entity_id);
+  const seasonId = Number(d.season_id);
+  const tournamentIds = Array.isArray(d.tournament_ids)
+    ? d.tournament_ids.map(Number)
+    : [];
+  const rewards = Array.isArray(d.rewards) ? d.rewards : [];
+
+  if (
+    !Number.isSafeInteger(seriesId) || seriesId <= 0 ||
+    !Number.isSafeInteger(seasonId) || seasonId <= 0 ||
+    !tournamentIds.every(id => Number.isSafeInteger(id) && id > 0) ||
+    !rewards.length
+  ) {
+    throw new Error(
+      'В записи завершения серии отсутствует полный снимок для безопасного отката.'
+    );
+  }
+
+  // Блокируем серию и проверяем её текущее состояние.
+  const series = await c.query(`
+    SELECT id,season_id,status,completed_at,completed_by
+    FROM pokereza_series
+    WHERE id=$1
+    FOR UPDATE
+  `, [seriesId]);
+
+  if (
+    !series.rowCount ||
+    Number(series.rows[0].season_id) !== seasonId ||
+    series.rows[0].status !== 'completed'
+  ) {
+    throw new Error('Серия уже изменилась или не находится в завершённом состоянии.');
+  }
+
+  // После завершения сезона откат серии запрещён:
+  // иначе пришлось бы менять уже зафиксированный снимок обнуления.
+  const season = await c.query(`
+    SELECT id,status,points_reset_at
+    FROM pokereza_seasons
+    WHERE id=$1
+    FOR UPDATE
+  `, [seasonId]);
+
+  if (!season.rowCount || season.rows[0].points_reset_at) {
+    throw new Error(
+      'Сезон уже обнулён или недоступен. Безопасный откат наград серии невозможен.'
+    );
+  }
+
+  // Блокируем все турниры серии в постоянном порядке.
+  const tournaments = await c.query(`
+    SELECT id
+    FROM pokereza_tournaments
+    WHERE series_id=$1
+    ORDER BY id
+    FOR UPDATE
+  `, [seriesId]);
+
+  const currentTournamentIds = tournaments.rows.map(
+    row => Number(row.id)
+  );
+
+  if (
+    currentTournamentIds.length !== tournamentIds.length ||
+    currentTournamentIds.some(id => !tournamentIds.includes(id)) ||
+    tournamentIds.some(id => !currentTournamentIds.includes(id))
+  ) {
+    throw new Error(
+      'Состав турниров серии изменился после её завершения. Откат запрещён.'
+    );
+  }
+
+  // Проверяем, что результаты и задания не менялись после начисления.
+  for (const reward of rewards) {
+    const telegramId = String(reward.telegram_id || '');
+
+    if (!telegramId) {
+      throw new Error('В снимке наград отсутствует ID игрока.');
     }
+
+    const totals = await c.query(`
+      SELECT
+        COALESCE((
+          SELECT SUM(r.points_awarded)
+          FROM pokereza_results r
+          JOIN pokereza_tournaments t ON t.id=r.tournament_id
+          WHERE t.series_id=$1 AND r.telegram_id=$2
+        ),0)::BIGINT AS base_pts,
+
+        (
+          SELECT COUNT(DISTINCT r.tournament_id)
+          FROM pokereza_results r
+          JOIN pokereza_tournaments t ON t.id=r.tournament_id
+          WHERE t.series_id=$1 AND r.telegram_id=$2
+        )::INTEGER AS participations,
+
+        COALESCE((
+          SELECT SUM(ua.reward_tj)
+          FROM pokereza_user_achievements ua
+          JOIN pokereza_achievements ach ON ach.id=ua.achievement_id
+          JOIN pokereza_tournaments t ON t.id=ua.tournament_id
+          WHERE t.series_id=$1
+            AND ua.telegram_id=$2
+            AND ach.type='task'
+        ),0)::BIGINT AS base_tj
+    `, [seriesId, telegramId]);
+
+    const currentTotals = totals.rows[0];
+
+    if (
+      Number(currentTotals.base_pts) !== Number(reward.base_pts) ||
+      Number(currentTotals.base_tj) !== Number(reward.base_tj) ||
+      Number(currentTotals.participations) !== Number(reward.participations)
+    ) {
+      throw new Error(
+        `Результаты или задания игрока ${telegramId} изменились после завершения серии. Откат запрещён.`
+      );
+    }
+  }
+
+  // Проверяем точный состав записей о наградах.
+  const rewardIds = rewards.map(row => Number(row.reward_id));
+
+  if (
+    rewardIds.some(id => !Number.isSafeInteger(id) || id <= 0) ||
+    new Set(rewardIds).size !== rewardIds.length
+  ) {
+    throw new Error('В снимке серии отсутствуют корректные ID наград.');
+  }
+
+  const savedRewards = await c.query(`
+    SELECT id,telegram_id,final_place,participations,
+           base_pts,base_tj,coefficient,bonus_pts,bonus_tj
+    FROM pokereza_series_rewards
+    WHERE series_id=$1
+    ORDER BY id
+    FOR UPDATE
+  `, [seriesId]);
+
+  if (savedRewards.rowCount !== rewards.length) {
+    throw new Error('Состав наград серии изменился. Откат запрещён.');
+  }
+
+  for (const reward of rewards) {
+    const saved = savedRewards.rows.find(
+      row => Number(row.id) === Number(reward.reward_id)
+    );
+
+    if (
+      !saved ||
+      String(saved.telegram_id) !== String(reward.telegram_id) ||
+      Number(saved.final_place) !== Number(reward.final_place) ||
+      Number(saved.participations) !== Number(reward.participations) ||
+      Number(saved.base_pts) !== Number(reward.base_pts) ||
+      Number(saved.base_tj) !== Number(reward.base_tj) ||
+      Number(saved.coefficient) !== Number(reward.coefficient) ||
+      Number(saved.bonus_pts) !== Number(reward.bonus_pts) ||
+      Number(saved.bonus_tj) !== Number(reward.bonus_tj)
+    ) {
+      throw new Error('Запись награды игрока изменилась. Откат запрещён.');
+    }
+  }
+
+  // Проверяем балансы всех игроков до внесения любых изменений.
+  const lockedPlayers = new Map();
+
+  for (const reward of rewards) {
+    const telegramId = String(reward.telegram_id);
+    const user = await c.query(`
+      SELECT telegram_id,rating_pts,balance_tj,season_pts
+      FROM pokereza_users
+      WHERE telegram_id=$1
+      FOR UPDATE
+    `, [telegramId]);
+
+    if (!user.rowCount || !reward.after) {
+      throw new Error('Не найден игрок или снимок его баланса.');
+    }
+
+    const current = user.rows[0];
+
+    if (
+      Number(current.rating_pts) !== Number(reward.after.rating_pts) ||
+      Number(current.balance_tj) !== Number(reward.after.balance_tj) ||
+      Number(current.season_pts) !== Number(reward.after.season_pts)
+    ) {
+      throw new Error(
+        `Баланс игрока ${telegramId} изменился после завершения серии. Откат запрещён.`
+      );
+    }
+
+    lockedPlayers.set(telegramId, current);
+  }
+
+  // Отменяем только бонусы серии. Базовые турнирные начисления сохраняются.
+  for (const reward of rewards) {
+    const telegramId = String(reward.telegram_id);
+    const bonusPts = Number(reward.bonus_pts);
+    const bonusTj = Number(reward.bonus_tj);
+
+    if (
+      !Number.isSafeInteger(bonusPts) || bonusPts < 0 ||
+      !Number.isSafeInteger(bonusTj) || bonusTj < 0
+    ) {
+      throw new Error('В снимке серии обнаружена некорректная сумма бонуса.');
+    }
+
+    await setBalanceHistoryContext(c, {
+      description: `Отмена бонуса серии: ${d.series_name || 'Серия'}`,
+      details: {
+        operation: 'rollback_series_reward',
+        series_id: seriesId,
+        original_audit_id: Number(a.id),
+        bonus_pts: bonusPts,
+        bonus_tj: bonusTj
+      }
+    });
+
+    if (bonusPts > 0) {
+      await applySeasonPointsDelta(
+        c,
+        seasonId,
+        telegramId,
+        -bonusPts
+      );
+    }
+
+    const updated = await c.query(`
+      UPDATE pokereza_users
+      SET
+        rating_pts=rating_pts-$1,
+        balance_tj=balance_tj-$2,
+        updated_at=NOW()
+      WHERE telegram_id=$3
+        AND rating_pts >= $1
+        AND balance_tj >= $2
+      RETURNING telegram_id
+    `, [bonusPts, bonusTj, telegramId]);
+
+    if (!updated.rowCount) {
+      throw new Error(
+        `Не удалось безопасно отменить бонусы игрока ${telegramId}.`
+      );
+    }
+  }
+
+  // Закрываем уведомления о наградах, не удаляя историю.
+  const notificationIds = rewards
+    .map(row => Number(row.notification_id))
+    .filter(id => Number.isSafeInteger(id) && id > 0);
+
+  if (notificationIds.length) {
+    const notifications = await c.query(`
+      UPDATE pokereza_notifications
+      SET
+        is_read=TRUE,
+        read_at=COALESCE(read_at,NOW()),
+        payload=payload || '{"cancelled":true}'::jsonb
+      WHERE id=ANY($1::bigint[])
+        AND type='series.reward'
+      RETURNING id
+    `, [notificationIds]);
+
+    if (notifications.rowCount !== notificationIds.length) {
+      throw new Error(
+        'Уведомления о наградах изменились. Откат остановлен.'
+      );
+    }
+  }
+
+  // Удаляем только проверенные записи наград.
+  const deletedRewards = await c.query(`
+    DELETE FROM pokereza_series_rewards
+    WHERE series_id=$1
+      AND id=ANY($2::bigint[])
+    RETURNING id
+  `, [seriesId, rewardIds]);
+
+  if (deletedRewards.rowCount !== rewardIds.length) {
+    throw new Error('Не удалось удалить все записи наград серии.');
+  }
+
+  // Возвращаем серии активный статус.
+  await c.query(`
+    UPDATE pokereza_series
+    SET
+      status='active',
+      completed_at=NULL,
+      completed_by=NULL,
+      updated_at=NOW()
+    WHERE id=$1
+  `, [seriesId]);
+
+  description =
+    'Завершение серии отменено. Бонусные PTS и TJ возвращены, базовые начисления сохранены.';
+} else {
+  throw new Error('Для этой операции пока нет безопасного обработчика отката. Запись сохранена без изменений.');
+}
+
     await c.query(`UPDATE pokereza_audit_log SET rollback_status='rolled_back',rolled_back_at=NOW(),rolled_back_by=$1 WHERE id=$2`,[String(req.tgUser.id),a.id]);
     const rollbackAuditId=await writeAudit(c,req.tgUser.id,'audit.rollback','audit',a.id,a.target_telegram_id,{rollback_of:Number(a.id),original_action:a.action,description});
     await c.query('UPDATE pokereza_audit_log SET rollback_of=$1 WHERE id=$2',[a.id,rollbackAuditId]);
