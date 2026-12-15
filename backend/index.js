@@ -1443,6 +1443,297 @@ app.post('/api/admin/seasons/:id/activate', telegramAuth, requireAppAdmin, async
   }
 });
 
+// ======================================================
+// API УПРАВЛЕНИЯ СЕРИЯМИ
+// ======================================================
+
+// Список серий с прогрессом турниров и рейтингом игроков.
+app.get('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => {
+  try {
+    const seasonId = req.query.seasonId
+      ? String(req.query.seasonId)
+      : null;
+
+    if (seasonId && !/^\d+$/.test(seasonId)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Некорректный ID сезона.'
+      });
+    }
+
+    const q = await pgPool.query(`
+      SELECT
+        s.id,
+        s.season_id,
+        s.name,
+        s.planned_tournaments,
+        s.award_rules,
+        s.status,
+        s.completed_at,
+        s.completed_by,
+        s.created_at,
+        s.updated_at,
+
+        se.name AS season_name,
+
+        COUNT(DISTINCT t.id)::INTEGER AS tournaments_count,
+
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', t.id,
+              'name', t.name,
+              'series_order', t.series_order,
+              'start_time', t.start_time
+            )
+            ORDER BY t.series_order
+          ) FILTER (WHERE t.id IS NOT NULL),
+          '[]'::json
+        ) AS tournaments
+
+      FROM pokereza_series s
+      JOIN pokereza_seasons se ON se.id = s.season_id
+      LEFT JOIN pokereza_tournaments t ON t.series_id = s.id
+
+      WHERE ($1::bigint IS NULL OR s.season_id = $1)
+
+      GROUP BY s.id, se.name
+      ORDER BY s.created_at DESC, s.id DESC
+    `, [seasonId]);
+
+    return res.json({
+      ok: true,
+      series: q.rows.map(row => ({
+        ...row,
+        id: Number(row.id),
+        season_id: Number(row.season_id),
+        planned_tournaments: Number(row.planned_tournaments),
+        tournaments_count: Number(row.tournaments_count),
+        progress: {
+          completed: Number(row.tournaments_count),
+          planned: Number(row.planned_tournaments)
+        }
+      }))
+    });
+
+  } catch (e) {
+    console.error('Get series:', e);
+
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось загрузить серии.'
+    });
+  }
+});
+
+// Создание серии.
+app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const seasonId = String(req.body?.seasonId || '');
+  const plannedTournaments = Number(req.body?.plannedTournaments);
+  const awardRules = req.body?.awardRules ?? {};
+
+  if (!name || name.length > 100) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Название серии обязательно и не должно превышать 100 символов.'
+    });
+  }
+
+  if (!/^\d+$/.test(seasonId)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Выбери корректный сезон.'
+    });
+  }
+
+  if (
+    !Number.isSafeInteger(plannedTournaments) ||
+    plannedTournaments < 1 ||
+    plannedTournaments > 100
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Количество турниров должно быть от 1 до 100.'
+    });
+  }
+
+  if (
+    !awardRules ||
+    typeof awardRules !== 'object' ||
+    Array.isArray(awardRules)
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Правила наград должны быть объектом.'
+    });
+  }
+
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const season = await c.query(`
+      SELECT id, status
+      FROM pokereza_seasons
+      WHERE id = $1
+      FOR UPDATE
+    `, [seasonId]);
+
+    if (!season.rowCount || season.rows[0].status === 'completed') {
+      throw new Error(
+        'Сезон не найден или уже завершён.'
+      );
+    }
+
+    const q = await c.query(`
+      INSERT INTO pokereza_series (
+        season_id,
+        name,
+        planned_tournaments,
+        award_rules,
+        status,
+        created_by
+      )
+      VALUES ($1,$2,$3,$4::jsonb,'active',$5)
+      RETURNING *
+    `, [
+      seasonId,
+      name,
+      plannedTournaments,
+      JSON.stringify(awardRules),
+      String(req.tgUser.id)
+    ]);
+
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'series.created',
+      'series',
+      q.rows[0].id,
+      null,
+      {
+        season_id: Number(seasonId),
+        name,
+        planned_tournaments: plannedTournaments
+      }
+    );
+
+    await c.query('COMMIT');
+
+    return res.status(201).json({
+      ok: true,
+      series: q.rows[0]
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+
+    return res.status(400).json({
+      ok: false,
+      error: e.message
+    });
+  } finally {
+    c.release();
+  }
+});
+
+// Редактирование серии до её завершения.
+app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const plannedTournaments = Number(req.body?.plannedTournaments);
+  const awardRules = req.body?.awardRules ?? {};
+
+  if (!name || name.length > 100) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Название серии обязательно и не должно превышать 100 символов.'
+    });
+  }
+
+  if (
+    !Number.isSafeInteger(plannedTournaments) ||
+    plannedTournaments < 1 ||
+    plannedTournaments > 100
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Количество турниров должно быть от 1 до 100.'
+    });
+  }
+
+  if (
+    !awardRules ||
+    typeof awardRules !== 'object' ||
+    Array.isArray(awardRules)
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Правила наград должны быть объектом.'
+    });
+  }
+
+  const c = await pgPool.connect();
+
+  try {
+    await c.query('BEGIN');
+
+    const q = await c.query(`
+      UPDATE pokereza_series
+      SET
+        name = $1,
+        planned_tournaments = $2,
+        award_rules = $3::jsonb,
+        updated_at = NOW()
+      WHERE id = $4
+        AND status = 'active'
+      RETURNING *
+    `, [
+      name,
+      plannedTournaments,
+      JSON.stringify(awardRules),
+      req.params.id
+    ]);
+
+    if (!q.rowCount) {
+      throw new Error(
+        'Серия не найдена или уже завершена.'
+      );
+    }
+
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'series.updated',
+      'series',
+      req.params.id,
+      null,
+      {
+        name,
+        planned_tournaments: plannedTournaments
+      }
+    );
+
+    await c.query('COMMIT');
+
+    return res.json({
+      ok: true,
+      series: q.rows[0]
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+
+    return res.status(400).json({
+      ok: false,
+      error: e.message
+    });
+  } finally {
+    c.release();
+  }
+});
+
 // Публичная проверка режима технических работ.
 // Не требует Telegram-авторизации: вызывается до запуска Mini App.
 app.get('/api/maintenance/status', async (req, res) => {
