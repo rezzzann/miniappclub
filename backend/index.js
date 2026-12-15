@@ -5984,7 +5984,6 @@ await setBalanceHistoryContext(c, {
     !Number.isSafeInteger(seriesId) || seriesId <= 0 ||
     !Number.isSafeInteger(seasonId) || seasonId <= 0 ||
     !tournamentIds.every(id => Number.isSafeInteger(id) && id > 0) ||
-    !rewards.length
   ) {
     throw new Error(
       'В записи завершения серии отсутствует полный снимок для безопасного отката.'
