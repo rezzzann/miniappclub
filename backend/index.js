@@ -2618,7 +2618,42 @@ await c.query(
   req.tgUser.id,
   id
 ]);
-    await writeAudit(c,req.tgUser.id,'result.updated','result',id,before.telegram_id,{tournament_id:before.tournament_id,tournament_name:before.tournament_name,before:{id:before.id,tournament_id:before.tournament_id,telegram_id:before.telegram_id,place:before.place,field_size:before.field_size,tour_k:Number(before.tour_k),points_awarded:Number(before.points_awarded),created_by:before.created_by},after:{id:Number(id),tournament_id:before.tournament_id,telegram_id:before.telegram_id,place:Number(place),field_size:Number(fieldSize),tour_k:Number(tourK),points_awarded:points,created_by:String(req.tgUser.id)}});
+  await writeAudit(
+  c,
+  req.tgUser.id,
+  'result.updated',
+  'result',
+  id,
+  before.telegram_id,
+  {
+    tournament_id:before.tournament_id,
+    tournament_name:before.tournament_name,
+    before:{
+      id:before.id,
+      tournament_id:before.tournament_id,
+      telegram_id:before.telegram_id,
+      place:before.place,
+      field_size:before.field_size,
+      tour_k:Number(before.tour_k),
+      points_awarded:Number(before.points_awarded),
+      season_id:before.season_id,
+      season_points_awarded:Number(before.season_points_awarded || 0),
+      created_by:before.created_by
+    },
+    after:{
+      id:Number(id),
+      tournament_id:before.tournament_id,
+      telegram_id:before.telegram_id,
+      place:Number(place),
+      field_size:Number(fieldSize),
+      tour_k:Number(tourK),
+      points_awarded:points,
+      season_id:before.season_id,
+      season_points_awarded:before.season_id != null ? points : Number(before.season_points_awarded || 0),
+      created_by:String(req.tgUser.id)
+    }
+  }
+);
     await c.query('COMMIT'); res.json({ok:true,result:updated.rows[0]});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
@@ -2926,26 +2961,30 @@ await setBalanceHistoryContext(c, {
         'result',before.id,String(telegramId),{
           tournament_id:tournamentId,
           tournament_name:t.rows[0].name,
-          before:{
-            id:Number(before.id),
-            tournament_id:before.tournament_id,
-            telegram_id:before.telegram_id,
-            place:Number(before.place),
-            field_size:Number(before.field_size),
-            tour_k:Number(before.tour_k),
-            points_awarded:Number(before.points_awarded),
-            created_by:before.created_by
-          },
-          after:{
-            id:Number(before.id),
-            tournament_id:before.tournament_id,
-            telegram_id:before.telegram_id,
-            place:Number(place),
-            field_size:fieldSize,
-            tour_k:tourK,
-            points_awarded:grossPoints,
-            created_by:String(req.tgUser.id)
-          }
+         before:{
+  id:Number(before.id),
+  tournament_id:before.tournament_id,
+  telegram_id:before.telegram_id,
+  place:Number(before.place),
+  field_size:Number(before.field_size),
+  tour_k:Number(before.tour_k),
+  points_awarded:Number(before.points_awarded),
+  season_id:before.season_id,
+  season_points_awarded:Number(before.season_points_awarded || 0),
+  created_by:before.created_by
+},
+after:{
+  id:Number(before.id),
+  tournament_id:before.tournament_id,
+  telegram_id:before.telegram_id,
+  place:Number(place),
+  field_size:fieldSize,
+  tour_k:tourK,
+  points_awarded:grossPoints,
+  season_id:before.season_id,
+  season_points_awarded:before.season_id != null ? grossPoints : Number(before.season_points_awarded || 0),
+  created_by:String(req.tgUser.id)
+}
         }
       );
 
@@ -4275,6 +4314,14 @@ if(
           'Результат связан с погашением штрафа. Используй удаление результата, чтобы восстановить остаток штрафа.'
         );
       }
+  if (r.season_id != null) {
+  await applySeasonPointsDelta(
+    c,
+    r.season_id,
+    r.telegram_id,
+    -Number(r.season_points_awarded || 0)
+  );
+}
       if(String(r.telegram_id)!==String(a.target_telegram_id)||Number(r.points_awarded)!==Number(d.points_awarded)||Number(r.place)!==Number(d.place)) throw new Error('Результат изменён после исходной операции. Сначала разберись с последующими изменениями.');
       await setBalanceHistoryContext(c, {   description: `Отмена начисления PTS за результат турнира: ${d.tournament_name || 'Турнир'}`,   tournamentId: Number(r.tournament_id),   tournamentName: d.tournament_name || null,   place: Number(r.place),   details: {     operation: 'rollback_result_created',     original_audit_id: Number(a.id),     removed_points: Number(r.points_awarded)   } });  await c.query(   'UPDATE pokereza_users SET rating_pts=rating_pts-$1,updated_at=NOW() WHERE telegram_id=$2 AND rating_pts >= $1',   [Number(r.points_awarded),r.telegram_id] );
       await c.query('DELETE FROM pokereza_results WHERE id=$1',[r.id]); description='Удалён результат и списаны начисленные PTS';
@@ -4285,7 +4332,29 @@ if(
       const r=q.rows[0], after=d.after, before=d.before;
       if(Number(r.place)!==Number(after.place)||Number(r.field_size)!==Number(after.field_size)||Number(r.points_awarded)!==Number(after.points_awarded)) throw new Error('После изменения результат уже редактировался. Откат запрещён.');
       const delta=Number(before.points_awarded)-Number(after.points_awarded);
+const beforeSeasonId = before.season_id ?? null;
+const afterSeasonId = after.season_id ?? null;
 
+if (
+  String(beforeSeasonId) !== String(afterSeasonId)
+) {
+  throw new Error(
+    'Историческая привязка результата к сезону изменилась. Автоматический откат запрещён.'
+  );
+}
+
+if (beforeSeasonId != null) {
+  const seasonDelta =
+    Number(before.season_points_awarded || 0) -
+    Number(after.season_points_awarded || 0);
+
+  await applySeasonPointsDelta(
+    c,
+    beforeSeasonId,
+    r.telegram_id,
+    seasonDelta
+  );
+}
 if (delta !== 0) {
   await setBalanceHistoryContext(c, {
     description: `Откат корректировки результата турнира: ${d.tournament_name || 'Турнир'}`,
@@ -4314,7 +4383,7 @@ if(delta<0) {
   );
   if(!u.rowCount) throw new Error('Недостаточно текущих PTS для обратного начисления.');
 }
-      await c.query('UPDATE pokereza_results SET place=$1,field_size=$2,tour_k=$3,points_awarded=$4,created_by=$5 WHERE id=$6',[before.place,before.field_size,before.tour_k,before.points_awarded,before.created_by,r.id]); description='Восстановлены прежнее место и начисление PTS';
+      await c.query(`   UPDATE pokereza_results   SET place=$1,       field_size=$2,       tour_k=$3,       points_awarded=$4,       season_id=$5,       season_points_awarded=$6,       created_by=$7   WHERE id=$8 `,[   before.place,   before.field_size,   before.tour_k,   before.points_awarded,   beforeSeasonId,   Number(before.season_points_awarded || 0),   before.created_by,   r.id ]); description='Восстановлены прежнее место и начисление PTS';
     } else if(a.action==='result.deleted') {
       const later=await c.query(`SELECT id FROM pokereza_audit_log WHERE id>$1 AND target_telegram_id=$2 AND action IN ('result.created','result.updated','result.deleted','player.stats.updated','tournament.deleted','audit.rollback') LIMIT 1`,[a.id,String(a.target_telegram_id)]);
       if(later.rowCount) throw new Error('После удаления PTS этого игрока были другие операции. Восстановление запрещено, чтобы не затронуть последующие начисления.');
@@ -4330,8 +4399,16 @@ if(delta<0) {
 }
       const exists=await c.query('SELECT id FROM pokereza_results WHERE id=$1 OR (tournament_id=$2 AND telegram_id=$3)',[b.id,b.tournament_id,b.telegram_id]);
       if(exists.rowCount) throw new Error('Для игрока уже существует результат этого турнира. Восстановление создало бы дубликат.');
-      await c.query(`INSERT INTO pokereza_results(id,tournament_id,telegram_id,place,field_size,tour_k,points_awarded,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[b.id,b.tournament_id,b.telegram_id,b.place,b.field_size,b.tour_k,b.points_awarded,b.created_by,b.created_at]);
-      await setBalanceHistoryContext(c, {   description: `Восстановление PTS после отмены удаления результата: ${b.tournament_name || 'Турнир'}`,   tournamentId: Number(b.tournament_id),   tournamentName: b.tournament_name || null,   place: Number(b.place),   details: {     operation: 'rollback_result_deleted',     original_audit_id: Number(a.id),     restored_points: Number(b.points_awarded)   } });  const u=await c.query(   'UPDATE pokereza_users SET rating_pts=rating_pts+$1,updated_at=NOW() WHERE telegram_id=$2',   [Number(b.points_awarded),b.telegram_id] );
+      await c.query(`   INSERT INTO pokereza_results (     id,tournament_id,telegram_id,place,     field_size,tour_k,points_awarded,     created_by,created_at,     season_id,season_points_awarded   )   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) `,[   b.id,   b.tournament_id,   b.telegram_id,   b.place,   b.field_size,   b.tour_k,   b.points_awarded,   b.created_by,   b.created_at,   b.season_id ?? null,   Number(b.season_points_awarded || 0) ]);
+  if (b.season_id != null) {
+  await applySeasonPointsDelta(
+    c,
+    b.season_id,
+    b.telegram_id,
+    Number(b.season_points_awarded || 0)
+  );
+}    
+  await setBalanceHistoryContext(c, {   description: `Восстановление PTS после отмены удаления результата: ${b.tournament_name || 'Турнир'}`,   tournamentId: Number(b.tournament_id),   tournamentName: b.tournament_name || null,   place: Number(b.place),   details: {     operation: 'rollback_result_deleted',     original_audit_id: Number(a.id),     restored_points: Number(b.points_awarded)   } });  const u=await c.query(   'UPDATE pokereza_users SET rating_pts=rating_pts+$1,updated_at=NOW() WHERE telegram_id=$2',   [Number(b.points_awarded),b.telegram_id] );
       if(!u.rowCount) throw new Error('Игрок для восстановления не найден.');
       await c.query(`SELECT setval(pg_get_serial_sequence('pokereza_results','id'),GREATEST((SELECT COALESCE(MAX(id),1) FROM pokereza_results),1))`); description='Восстановлен удалённый результат и начислены PTS';
     } else if(a.action==='player.stats.updated') {
