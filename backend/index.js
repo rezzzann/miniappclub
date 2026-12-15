@@ -451,6 +451,36 @@ $$;
       UNIQUE (id, season_id)
     );
 
+-- Журнал итоговых наград за завершение серии.
+-- Одна запись на игрока в каждой серии.
+CREATE TABLE IF NOT EXISTS pokereza_series_rewards (
+  id BIGSERIAL PRIMARY KEY,
+  series_id BIGINT NOT NULL
+    REFERENCES pokereza_series(id) ON DELETE RESTRICT,
+  telegram_id TEXT NOT NULL
+    REFERENCES pokereza_users(telegram_id) ON DELETE RESTRICT,
+
+  final_place INTEGER NOT NULL CHECK (final_place > 0),
+  participations INTEGER NOT NULL CHECK (participations >= 0),
+
+  base_pts BIGINT NOT NULL CHECK (base_pts >= 0),
+  base_tj BIGINT NOT NULL CHECK (base_tj >= 0),
+
+  coefficient NUMERIC(4,2) NOT NULL
+    CHECK (coefficient >= 1),
+
+  bonus_pts BIGINT NOT NULL CHECK (bonus_pts >= 0),
+  bonus_tj BIGINT NOT NULL CHECK (bonus_tj >= 0),
+
+  awarded_by TEXT REFERENCES pokereza_users(telegram_id),
+  awarded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  UNIQUE (series_id, telegram_id)
+);
+
+CREATE INDEX IF NOT EXISTS pokereza_series_rewards_player_idx
+  ON pokereza_series_rewards(telegram_id, awarded_at DESC);
+
     CREATE INDEX IF NOT EXISTS pokereza_series_season_idx
       ON pokereza_series(season_id, status);
 
