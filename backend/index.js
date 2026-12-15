@@ -3979,20 +3979,120 @@ await setBalanceHistoryContext(c, {
   }
 );
 
-app.post('/api/tournaments', telegramAuth, requireAppAdmin, async (req,res) => {
-  const t=req.body||{}; if(!String(t.name||'').trim()) return res.status(400).json({ok:false,error:'Укажи название турнира.'});
-  const q=await pgPool.query(`INSERT INTO pokereza_tournaments(name,date_label,start_time,re_cost,re_max,addon_enabled,addon_cost,addon_chips,addon_level,addon_window,tour_k,players,description,created_by)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-    [t.name,t.date||'',new Date(t.startTime||Date.now()),t.reCost||0,t.reMax||0,!!t.addonEnabled,t.addonCost||0,t.addonChips||0,t.addonLevel||4,t.addonWindow||5,t.tourK||1,t.players||6,t.description||'',req.tgUser.id]);
-  await writeAudit(pgPool,req.tgUser.id,'tournament.created','tournament',q.rows[0].id,null,{name:q.rows[0].name,published:false});
-  res.status(201).json({ok:true,tournament:q.rows[0]});
+
+app.post('/api/tournaments', telegramAuth, requireAppAdmin, async (req, res) => {
+  const t = req.body || {};
+  const c = await pgPool.connect();
+
+  try {
+    if (!String(t.name || '').trim()) {
+      throw new Error('Укажи название турнира.');
+    }
+
+    await c.query('BEGIN');
+
+    const binding = await resolveTournamentSeriesBinding(c, t);
+
+    const q = await c.query(`
+      INSERT INTO pokereza_tournaments (
+        name, date_label, start_time,
+        re_cost, re_max,
+        addon_enabled, addon_cost, addon_chips,
+        addon_level, addon_window,
+        tour_k, players, description, created_by,
+        season_id, series_id, series_order
+      )
+      VALUES (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+        $11,$12,$13,$14,$15,$16,$17
+      )
+      RETURNING *
+    `, [
+      t.name.trim(),
+      t.date || '',
+      new Date(t.startTime || Date.now()),
+      t.reCost || 0,
+      t.reMax || 0,
+      !!t.addonEnabled,
+      t.addonCost || 0,
+      t.addonChips || 0,
+      t.addonLevel || 4,
+      t.addonWindow || 5,
+      t.tourK || 1,
+      t.players || 6,
+      t.description || '',
+      req.tgUser.id,
+      binding.seasonId,
+      binding.seriesId,
+      binding.seriesOrder
+    ]);
+
+    await writeAudit(
+      c,
+      req.tgUser.id,
+      'tournament.created',
+      'tournament',
+      q.rows[0].id,
+      null,
+      {
+        name: q.rows[0].name,
+        published: false,
+        season_id: binding.seasonId,
+        series_id: binding.seriesId,
+        series_order: binding.seriesOrder
+      }
+    );
+
+    await c.query('COMMIT');
+
+    res.status(201).json({
+      ok: true,
+      tournament: q.rows[0]
+    });
+
+  } catch (e) {
+    await c.query('ROLLBACK');
+    res.status(400).json({ ok: false, error: e.message });
+  } finally {
+    c.release();
+  }
 });
-app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res) => {
+
+
+app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req, res) => {
   const t = req.body || {};
   const c = await pgPool.connect();
 
   try {
     await c.query('BEGIN');
+
+    // Получаем прежнюю привязку.
+    // Если клиент не передал новые поля, сохраняем существующие.
+    const current = await c.query(`
+      SELECT season_id, series_id, series_order
+      FROM pokereza_tournaments
+      WHERE id = $1
+    `, [req.params.id]);
+
+    if (!current.rowCount) {
+      throw new Error('Турнир не найден.');
+    }
+
+    const old = current.rows[0];
+
+    const binding = await resolveTournamentSeriesBinding(c, {
+      seasonId: Object.prototype.hasOwnProperty.call(t, 'seasonId')
+        ? t.seasonId
+        : old.season_id,
+
+      seriesId: Object.prototype.hasOwnProperty.call(t, 'seriesId')
+        ? t.seriesId
+        : old.series_id,
+
+      seriesOrder: Object.prototype.hasOwnProperty.call(t, 'seriesOrder')
+        ? t.seriesOrder
+        : old.series_order
+    });
 
     const q = await c.query(`
       UPDATE pokereza_tournaments
@@ -4009,8 +4109,11 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res) =
         addon_window=$10,
         tour_k=$11,
         players=$12,
-        description=$13
-      WHERE id=$14
+        description=$13,
+        season_id=$14,
+        series_id=$15,
+        series_order=$16
+      WHERE id=$17
       RETURNING *
     `, [
       t.name,
@@ -4026,12 +4129,11 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res) =
       t.tourK || 1,
       t.players || 6,
       t.description || '',
+      binding.seasonId,
+      binding.seriesId,
+      binding.seriesOrder,
       req.params.id
     ]);
-
-    if (!q.rowCount) {
-      throw new Error('Турнир не найден.');
-    }
 
     await syncTournamentPlayerLimits(c, req.params.id);
 
@@ -4047,21 +4149,28 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req,res) =
         re_cost: q.rows[0].re_cost,
         re_max: q.rows[0].re_max,
         addon_enabled: q.rows[0].addon_enabled,
-        addon_cost: q.rows[0].addon_cost
+        addon_cost: q.rows[0].addon_cost,
+        season_id: binding.seasonId,
+        series_id: binding.seriesId,
+        series_order: binding.seriesOrder
       }
     );
 
     await c.query('COMMIT');
 
-    res.json({ok:true,tournament:q.rows[0]});
+    res.json({
+      ok: true,
+      tournament: q.rows[0]
+    });
 
-  } catch(e) {
+  } catch (e) {
     await c.query('ROLLBACK');
-    res.status(400).json({ok:false,error:e.message});
+    res.status(400).json({ ok: false, error: e.message });
   } finally {
     c.release();
   }
 });
+
 app.post('/api/tournaments/:id/publish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET published=TRUE WHERE id=$1 RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(404).json({ok:false,error:'Турнир не найден.'});await writeAudit(pgPool,req.tgUser.id,'tournament.published','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
 app.post('/api/tournaments/:id/finish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET finished=TRUE,finished_at=NOW() WHERE id=$1 AND published=TRUE RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(400).json({ok:false,error:'Нельзя завершить неопубликованный или отсутствующий турнир.'});await writeAudit(pgPool,req.tgUser.id,'tournament.finished','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
 app.get('/api/admin/players', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.rating_pts,u.balance_tj,u.wins_override,COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id GROUP BY u.telegram_id ORDER BY u.first_name NULLS LAST,u.username NULLS LAST`);res.json({ok:true,players:q.rows.map(r=>({...r,rating_pts:Number(r.rating_pts),balance_tj:Number(r.balance_tj),wins:Number(r.wins)}))}); });
