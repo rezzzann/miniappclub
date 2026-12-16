@@ -1402,7 +1402,7 @@ app.post('/api/admin/seasons', telegramAuth, requireAppAdmin, async (req, res) =
   }
 });
 
-// Редактирование только запланированного сезона.
+
 app.put('/api/admin/seasons/:id', telegramAuth, requireAppAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
   const startDate = String(req.body?.startDate || '').trim();
@@ -1427,7 +1427,7 @@ app.put('/api/admin/seasons/:id', telegramAuth, requireAppAdmin, async (req, res
   if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
     return res.status(400).json({
       ok: false,
-      error: 'Укажи корректные даты сезона.'
+      error: 'Укажи корректные даты сезона. Дата окончания не может быть раньше даты начала.'
     });
   }
 
@@ -1436,7 +1436,59 @@ app.put('/api/admin/seasons/:id', telegramAuth, requireAppAdmin, async (req, res
   try {
     await c.query('BEGIN');
 
-    const q = await c.query(`
+    // Синхронизация с активацией и другими изменениями сезонов.
+    await c.query('SELECT pg_advisory_xact_lock(2026121501)');
+
+    const current = await c.query(`
+      SELECT *
+      FROM pokereza_seasons
+      WHERE id = $1
+      FOR UPDATE
+    `, [req.params.id]);
+
+    if (!current.rowCount) {
+      throw new Error('Сезон не найден.');
+    }
+
+    const season = current.rows[0];
+
+    if (!['planned', 'active'].includes(season.status)) {
+      throw new Error('Завершённый сезон редактировать нельзя.');
+    }
+
+    // Активный сезон обязан включать текущую дату.
+    if (season.status === 'active') {
+      const dateCheck = await c.query(`
+        SELECT
+          (NOW() AT TIME ZONE 'Asia/Yekaterinburg')::date
+          BETWEEN $1::date AND $2::date AS is_in_range
+      `, [startDate, endDate]);
+
+      if (!dateCheck.rows[0].is_in_range) {
+        throw new Error(
+          'Даты активного сезона должны включать сегодняшний день по Екатеринбургу.'
+        );
+      }
+    }
+
+    // Не допускаем пересечения с другими запланированными и активными сезонами.
+    const overlap = await c.query(`
+      SELECT id, name
+      FROM pokereza_seasons
+      WHERE id <> $1
+        AND status IN ('planned', 'active')
+        AND daterange(start_date, end_date, '[]')
+            && daterange($2::date, $3::date, '[]')
+      LIMIT 1
+    `, [season.id, startDate, endDate]);
+
+    if (overlap.rowCount) {
+      throw new Error(
+        `Указанные даты пересекаются с сезоном «${overlap.rows[0].name}».`
+      );
+    }
+
+    const updated = await c.query(`
       UPDATE pokereza_seasons
       SET
         name = $1,
@@ -1444,26 +1496,14 @@ app.put('/api/admin/seasons/:id', telegramAuth, requireAppAdmin, async (req, res
         end_date = $3::date,
         updated_at = NOW()
       WHERE id = $4
-        AND status = 'planned'
       RETURNING *
-    `, [
-      name,
-      startDate,
-      endDate,
-      req.params.id
-    ]);
-
-    if (!q.rowCount) {
-      throw new Error(
-        'Сезон не найден или уже активирован. Редактировать можно только запланированные сезоны.'
-      );
-    }
+    `, [name, startDate, endDate, season.id]);
 
     await c.query('COMMIT');
 
     return res.json({
       ok: true,
-      season: q.rows[0]
+      season: updated.rows[0]
     });
 
   } catch (e) {
@@ -1477,6 +1517,7 @@ app.put('/api/admin/seasons/:id', telegramAuth, requireAppAdmin, async (req, res
     c.release();
   }
 });
+
 
 // Активация сезона.
 app.post('/api/admin/seasons/:id/activate', telegramAuth, requireAppAdmin, async (req, res) => {
