@@ -1647,7 +1647,49 @@ app.post('/api/admin/seasons/:id/activate', telegramAuth, requireAppAdmin, async
     c.release();
   }
 });
+// ======================================================
+// ПУБЛИЧНЫЙ API АКТИВНЫХ СЕРИЙ
+// ======================================================
 
+app.get('/api/series', telegramAuth, async (req, res) => {
+  try {
+    const q = await pool.query(`
+      SELECT
+        s.id,
+        s.name,
+        s.status,
+        s.planned_tournaments,
+        COUNT(DISTINCT t.id)
+          FILTER (WHERE t.finished = TRUE)::INTEGER AS completed_tournaments
+      FROM pokereza_series s
+      JOIN pokereza_seasons se ON se.id = s.season_id
+      LEFT JOIN pokereza_tournaments t ON t.series_id = s.id
+      WHERE s.status = 'active'
+        AND se.status IN ('planned', 'active')
+      GROUP BY s.id
+      ORDER BY s.created_at DESC, s.id DESC
+    `);
+
+    return res.json({
+      ok: true,
+      series: q.rows.map(row => ({
+        id: Number(row.id),
+        name: row.name,
+        status: row.status,
+        planned_tournaments: Number(row.planned_tournaments),
+        completed_tournaments: Number(row.completed_tournaments)
+      }))
+    });
+
+  } catch (e) {
+    console.error('GET /api/series error:', e);
+
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось загрузить серии турниров.'
+    });
+  }
+});
 // ======================================================
 // API УПРАВЛЕНИЯ СЕРИЯМИ
 // ======================================================
