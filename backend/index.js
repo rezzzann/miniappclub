@@ -7440,6 +7440,69 @@ async function trackBotSubscriber(ctx) {
     { upsert: true }
   );
 }
+// Единый список получателей рассылки.
+async function getBroadcastRecipients() {
+  const [usersResult, legacyPlayers, subscribers] = await Promise.all([
+    pgPool.query(`
+      SELECT telegram_id, username, first_name, last_name
+      FROM pokereza_users
+      WHERE telegram_id IS NOT NULL
+    `),
+    players.find(
+      {},
+      { projection: { userId: 1, username: 1, name: 1 } }
+    ).toArray(),
+    botSubscribers.find({}).toArray()
+  ]);
+
+  const recipients = new Map();
+
+  for (const user of usersResult.rows) {
+    const userId = String(user.telegram_id);
+    recipients.set(userId, {
+      userId,
+      chatId: userId,
+      username: user.username || null,
+      firstName: user.first_name || null,
+      source: 'app'
+    });
+  }
+
+  for (const player of legacyPlayers) {
+    const userId = String(player.userId);
+    if (!userId || userId === 'undefined') continue;
+
+    if (!recipients.has(userId)) {
+      recipients.set(userId, {
+        userId,
+        chatId: userId,
+        username: player.username || null,
+        firstName: player.name || null,
+        source: 'players'
+      });
+    }
+  }
+
+  for (const subscriber of subscribers) {
+    const userId = String(subscriber.userId);
+    if (!userId || userId === 'undefined') continue;
+
+    if (subscriber.isBlocked === true) {
+      recipients.delete(userId);
+      continue;
+    }
+
+    recipients.set(userId, {
+      userId,
+      chatId: String(subscriber.chatId || userId),
+      username: subscriber.username || null,
+      firstName: subscriber.firstName || null,
+      source: 'bot_subscribers'
+    });
+  }
+
+  return [...recipients.values()];
+}
 // Главное приветствие с картинкой и меню.
 // /start больше не записывает пользователя на турнир.
 bot.start(async ctx => {
