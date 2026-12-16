@@ -796,7 +796,16 @@ header {
 .panel{background:linear-gradient(145deg,#161819,#101213);border:1px solid #ffffff12;border-radius:16px;padding:14px}.empty{display:flex;align-items:center;gap:12px}.empty-icon{width:39px;height:39px;border-radius:12px;background:#d9ad5812;border:1px solid #d9ad5833;display:grid;place-items:center;color:var(--gold);font-size:17px}.empty strong{font-size:12px;display:block;margin-bottom:4px}.empty p{font-size:10px;color:var(--muted);margin:0;line-height:1.4}
 .leader{display:flex;align-items:center;gap:11px;padding:12px 2px;border-bottom:1px solid #ffffff0d}.leader:last-child{border:0;padding-bottom:2px}.rank{width:23px;text-align:center;color:#b8a47c;font-weight:800;font-size:12px}.leader-avatar{width:32px;height:32px;border-radius:10px;background:#24211a;border:1px solid #6f572e;display:grid;place-items:center;color:#d9b873;font-size:11px}.leader-name{font-size:11px;font-weight:650;flex:1}.leader-name small{display:block;color:var(--muted);font-size:9px;margin-top:3px;font-weight:400}.leader-score{font-size:11px;color:var(--gold2);font-weight:750}
  /* ===== ПЬЕДЕСТАЛ РЕЙТИНГА ===== */
-
+.season-board-title {
+  width: 100%;
+  margin: 0 0 12px;
+  text-align: center;
+  color: var(--gold2);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .5px;
+  text-shadow: 0 0 12px #d9ad5830;
+}
 .leaderboard-podium {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2575,9 +2584,8 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     >Общий рейтинг</button>
   </div>
 
-  <div id="seasonRatingContent">
-    <div class="sub" id="seasonRatingName">Загрузка сезона…</div>
-    <div class="panel" id="seasonLeaderboardList" style="margin-top:20px">
+ <div id="seasonRatingContent">
+  <div class="panel" id="seasonLeaderboardList" style="margin-top:20px">
       <div class="sub">Загрузка сезонного рейтинга…</div>
     </div>
   </div>
@@ -6865,7 +6873,16 @@ function switchRatingTab(tab) {
   seasonContent.hidden = !isSeason;
   generalContent.hidden = isSeason;
 }
+function setSeasonBoardTitle(hostId, title) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
 
+  const heading = document.createElement('div');
+  heading.className = 'season-board-title';
+  heading.textContent = title;
+
+  host.prepend(heading);
+}
 function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreField = 'rating_pts' ) {
   const host = document.getElementById(hostId);
   if (!host) return;
@@ -7966,11 +7983,11 @@ renderAchievementControls();
   populateResultTournamentOptions();
   renderLeaderboard(leaderboardPlayers);
  renderLeaderboard(leaderboardPlayers, 'homeLeaderboardList');
- const seasonName = document.getElementById('seasonRatingName');
 const seasonList = document.getElementById('seasonLeaderboardList');
+let seasonDisplayName = 'Сейчас нет активного сезона';
 
 if (seasonData.ok && seasonData.season) {
-  seasonName.textContent = seasonData.season.name || 'Активный сезон';
+  seasonDisplayName = seasonData.season.name || 'Активный сезон';
 
   renderLeaderboard(
     Array.isArray(seasonData.players) ? seasonData.players : [],
@@ -7978,18 +7995,15 @@ if (seasonData.ok && seasonData.season) {
     'season_pts'
   );
 } else if (seasonData.ok) {
-  seasonName.textContent = 'Сейчас нет активного сезона';
   seasonList.textContent = 'Сезонный рейтинг пока недоступен.';
 } else {
-  seasonName.textContent = 'Не удалось загрузить сезон';
-  seasonList.textContent = seasonData.error || 'Ошибка загрузки сезонного рейтинга.';
+  seasonDisplayName = 'Не удалось загрузить сезон';
+  seasonList.textContent =
+    seasonData.error || 'Ошибка загрузки сезонного рейтинга.';
 }
-  if(document.getElementById('resultTournament')?.value) {
-    populateResultPlayers(leaderboardPlayers);
-  } else {
-    const rp = document.getElementById('resultPlayer');
-    if(rp) { rp.innerHTML = '<option value="">Сначала выбери турнир</option>'; rp.disabled = true; }
-  }
+
+setSeasonBoardTitle('homeLeaderboardList', seasonDisplayName);
+setSeasonBoardTitle('seasonLeaderboardList', seasonDisplayName);
   
 
 myTournamentResults = rData.results || [];
