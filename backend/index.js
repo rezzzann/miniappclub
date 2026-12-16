@@ -2644,7 +2644,7 @@ app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) =>
       error: 'Правила наград должны быть объектом.'
     });
   }
-
+  const normalizedAwardRules = normalizeSeriesAwardRules(awardRules);
   const c = await pgPool.connect();
 
   try {
@@ -2774,7 +2774,7 @@ app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res)
       error: 'Правила наград должны быть объектом.'
     });
   }
-
+  const normalizedAwardRules = normalizeSeriesAwardRules(awardRules);
   const c = await pgPool.connect();
 
   try {
