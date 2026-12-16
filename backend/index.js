@@ -8097,6 +8097,11 @@ bot.command('help', async ctx => {
     '/players — участники, username и Telegram ID\n' +
     '/initseats — первоначальное создание мест\n' +
     '/clearplaces — очистить рассадку\n\n' +
+        'РАССЫЛКИ:\n' +
+    '/bc_new — создать кампанию\n' +
+    '/bc_text — изменить текст\n' +
+    '/bc_photo — изменить фотографию\n' +
+    '/bc_preview — предпросмотр\n\n' +
     'Дополнительно:\n' +
     'Отправь фотографию боту — он вернёт FILE_ID.'
   );
@@ -8121,7 +8126,24 @@ bot.on('photo', async ctx => {
 async function main() {
   await client.connect();
   await initPostgres();
-
+  // Меню команд Telegram для организатора.
+  await bot.telegram.setMyCommands(
+    [
+      { command: 'start', description: 'Открыть Pokereza' },
+      { command: 'help', description: 'Справка и список команд' },
+      { command: 'bc_new', description: 'Создать рассылку' },
+      { command: 'bc_text', description: 'Изменить текст рассылки' },
+      { command: 'bc_photo', description: 'Изменить фото рассылки' },
+      { command: 'bc_preview', description: 'Предпросмотр рассылки' }
+    ],
+    {
+      scope: {
+        type: 'chat',
+        chat_id: Number(ADMIN_ID)
+      },
+      language_code: 'ru'
+    }
+  );
   // Проверяем просроченные сезоны сразу после запуска сервера.
   try {
     await resetExpiredSeasons();
