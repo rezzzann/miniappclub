@@ -36,6 +36,8 @@ let players;
 let slots;
 let config;
 let botSubscribers;
+let broadcastCampaigns;
+let broadcastDeliveries;
 
 const isAdmin = ctx => String(ctx.from?.id) === ADMIN_ID;
 
@@ -7950,6 +7952,22 @@ async function main() {
   slots = db.collection('slots');
   config = db.collection('config');
 botSubscribers = db.collection('bot_subscribers');
+  broadcastCampaigns = db.collection('broadcast_campaigns');
+broadcastDeliveries = db.collection('broadcast_deliveries');
+
+await broadcastCampaigns.createIndex(
+  { campaignId: 1 },
+  { unique: true }
+);
+
+await broadcastDeliveries.createIndex(
+  { campaignId: 1, userId: 1 },
+  { unique: true }
+);
+
+await broadcastDeliveries.createIndex(
+  { campaignId: 1, status: 1 }
+);
   await botSubscribers.createIndex(
   { userId: 1 },
   { unique: true }
