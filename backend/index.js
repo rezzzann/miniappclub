@@ -2677,7 +2677,7 @@ app.post('/api/admin/series', telegramAuth, requireAppAdmin, async (req, res) =>
       name,
       plannedTournaments,
       requiredParticipations,
-      JSON.stringify(awardRules),
+      JSON.stringify(normalizedAwardRules),
       String(req.tgUser.id)
     ]);
 
@@ -2827,7 +2827,7 @@ app.put('/api/admin/series/:id', telegramAuth, requireAppAdmin, async (req, res)
       name,
       plannedTournaments,
       requiredParticipations,
-      JSON.stringify(awardRules),
+      JSON.stringify(normalizedAwardRules),
       seriesId
     ]);
 
