@@ -50,6 +50,7 @@ const express = require('express');
 const { Pool } = require('pg');
 const crypto = require('crypto');
 const app = express();
+let seasonResetPromise = null;
 let seasonResetInterval = null;
 let httpServer = null;
 let shuttingDown = false;
@@ -8543,7 +8544,18 @@ bot.on('photo', async ctx => {
   }
 });
 
+async function runSeasonResetCheck(label) {
+  if (shuttingDown) return;
+  if (seasonResetPromise) return seasonResetPromise;
 
+  seasonResetPromise = resetExpiredSeasons()
+    .catch(e => console.error(label, e))
+    .finally(() => {
+      seasonResetPromise = null;
+    });
+
+  return seasonResetPromise;
+}
 async function main() {
   await client.connect();
   await initPostgres();
@@ -8568,20 +8580,14 @@ async function main() {
     }
   );
   // Проверяем просроченные сезоны сразу после запуска сервера.
-  try {
-    await resetExpiredSeasons();
-  } catch (e) {
-    console.error('Initial season reset check failed:', e);
-  }
+ await runSeasonResetCheck('Initial season reset check failed:');
 
   // Повторная проверка каждую минуту.
-  seasonResetInterval = setInterval(async () => {
-    try {
-      await resetExpiredSeasons();
-    } catch (e) {
-      console.error('Scheduled season reset check failed:', e);
-    }
-  }, 60 * 1000);
+ seasonResetInterval = setInterval(() => {
+  runSeasonResetCheck('Scheduled season reset check failed:');
+}, 60 * 1000);
+
+seasonResetInterval.unref();
 
   // Не мешаем штатному завершению процесса.
   seasonResetInterval.unref();
@@ -8664,6 +8670,9 @@ async function shutdown(signal) {
 
   await Promise.allSettled([
     client.close(),
+    if (seasonResetPromise) {
+  await seasonResetPromise;
+}
     pgPool.end()
   ]);
 
