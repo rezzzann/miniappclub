@@ -1303,6 +1303,140 @@ body.organizer-keyboard-open .bottom {
   box-shadow:0 0 9px #d9ad5866;
   transition:width .3s ease;
 }
+ /* Окно с описанием серии турниров */
+.home-series-info-overlay{
+  position:fixed;
+  inset:0;
+  z-index:100001;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:18px;
+  background:rgba(0,0,0,.84);
+  backdrop-filter:blur(9px);
+}
+
+.home-series-info-overlay[hidden]{
+  display:none;
+}
+
+.home-series-info-card{
+  width:100%;
+  max-width:390px;
+  max-height:90vh;
+  overflow-y:auto;
+  padding:22px 19px;
+  border:1px solid #d9ad5870;
+  border-radius:20px;
+  background:linear-gradient(155deg,#211d15,#111415 75%);
+  box-shadow:0 20px 70px #000b;
+}
+
+.home-series-info-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:18px;
+}
+
+.home-series-info-title{
+  color:#f1d18a;
+  font-size:17px;
+  font-weight:900;
+  letter-spacing:.8px;
+}
+
+.home-series-info-close{
+  width:32px;
+  height:32px;
+  border:1px solid #ffffff25;
+  border-radius:9px;
+  background:#242729;
+  color:#e4e0d7;
+  font-size:22px;
+  cursor:pointer;
+}
+
+.home-series-info-steps{
+  display:grid;
+  gap:17px;
+}
+
+.home-series-info-step{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+
+.home-series-info-number{
+  flex:none;
+  width:39px;
+  height:39px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid #d9ad5870;
+  border-radius:11px;
+  background:linear-gradient(145deg,#49351a,#241b10);
+  color:#f1d18a;
+  font-size:14px;
+  font-weight:900;
+}
+
+.home-series-info-step-content{
+  min-width:0;
+}
+
+.home-series-info-step-title{
+  color:#f3e8d2;
+  font-size:13px;
+  font-weight:850;
+  margin-bottom:3px;
+}
+
+.home-series-info-step-text{
+  color:#bdb19b;
+  font-size:11px;
+  line-height:1.5;
+}
+
+.home-series-info-note{
+  margin-top:19px;
+  padding-top:14px;
+  border-top:1px solid #d9ad5835;
+  color:#a99f8c;
+  font-size:10px;
+  line-height:1.55;
+  text-align:center;
+}
+
+.home-series-info-ok{
+  width:100%;
+  margin-top:17px;
+  padding:13px;
+  border:1px solid #d9ad58;
+  border-radius:11px;
+  background:linear-gradient(100deg,#a9792f,#e2bf75);
+  color:#17120a;
+  font-size:11px;
+  font-weight:900;
+  cursor:pointer;
+}
+
+.home-series-card{
+  cursor:pointer;
+  transition:border-color .2s,transform .2s,box-shadow .2s;
+}
+
+.home-series-card:active{
+  transform:scale(.99);
+  border-color:#f1d18a;
+}
+
+.home-series-card:focus-visible{
+  outline:2px solid #f1d18a;
+  outline-offset:3px;
+}
  .event-card{border:1px solid #d9ad5830;background:linear-gradient(145deg,#1c1a15,#111415);border-radius:15px;padding:14px;margin-bottom:10px;position:relative;overflow:hidden}
 .event-card:before{content:"";position:absolute;right:-28px;top:-35px;width:100px;height:100px;border-radius:50%;background:#d9ad5810;filter:blur(14px);pointer-events:none}
 .event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
@@ -2604,7 +2738,76 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
   </div>
 </div>
+<div class="home-series-info-overlay" id="homeSeriesInfoModal" hidden>
+  <div class="home-series-info-card">
 
+    <div class="home-series-info-header">
+      <div class="home-series-info-title">СЕРИЯ ТУРНИРОВ</div>
+
+      <button
+        class="home-series-info-close"
+        id="homeSeriesInfoClose"
+        type="button"
+        aria-label="Закрыть"
+      >×</button>
+    </div>
+
+    <div class="home-series-info-steps">
+
+      <div class="home-series-info-step">
+        <div class="home-series-info-number">01</div>
+        <div class="home-series-info-step-content">
+          <div class="home-series-info-step-title">Участвуй в турнирах</div>
+          <div class="home-series-info-step-text">
+            Играй в турнирах, входящих в серию.
+          </div>
+        </div>
+      </div>
+
+      <div class="home-series-info-step">
+        <div class="home-series-info-number">02</div>
+        <div class="home-series-info-step-content">
+          <div class="home-series-info-step-title">Накапливай очки</div>
+          <div class="home-series-info-step-text">
+            Результаты турниров формируют твой рейтинг серии.
+          </div>
+        </div>
+      </div>
+
+      <div class="home-series-info-step">
+        <div class="home-series-info-number">03</div>
+        <div class="home-series-info-step-content">
+          <div class="home-series-info-step-title">Поднимайся в рейтинге</div>
+          <div class="home-series-info-step-text">
+            Соревнуйся с другими участниками серии.
+          </div>
+        </div>
+      </div>
+
+      <div class="home-series-info-step">
+        <div class="home-series-info-number">04</div>
+        <div class="home-series-info-step-content">
+          <div class="home-series-info-step-title">Получай бонус</div>
+          <div class="home-series-info-step-text">
+            По итогам серии лучшие участники получают дополнительные PTS и TJ.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="home-series-info-note">
+      Награды начисляются с учётом итогового места и минимального количества участий.
+    </div>
+
+    <button
+      class="home-series-info-ok"
+      id="homeSeriesInfoOk"
+      type="button"
+    >ПОНЯТНО</button>
+
+  </div>
+</div>
 <div class="app">
 <header>   <div class="brand">     <div class="brandmark">♠</div>     <div class="brandname">POKEREZA<span>TOURNAMENT</span></div>   </div>    <div class="server-notice" id="serverNotice" hidden></div>    <div class="status">● ТУРНИРНЫЙ КЛУБ</div> </header>
 <main>
@@ -7980,7 +8183,18 @@ function renderHomeSeriesCards(series) {
 
     const card = document.createElement('div');
     card.className = 'home-series-card';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', 'Информация о серии турниров');
 
+    card.addEventListener('click', openHomeSeriesInfo);
+
+    card.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openHomeSeriesInfo();
+      }
+    });
     const status = document.createElement('div');
     status.className = 'home-series-status';
     status.textContent = '♠ ОБЪЯВЛЕНА СЕРИЯ ТУРНИРОВ';
@@ -8013,6 +8227,34 @@ function renderHomeSeriesCards(series) {
     host.append(card);
   });
 }
+ function openHomeSeriesInfo() {
+  const modal = document.getElementById('homeSeriesInfoModal');
+  if (modal) modal.hidden = false;
+}
+
+function closeHomeSeriesInfo() {
+  const modal = document.getElementById('homeSeriesInfoModal');
+  if (modal) modal.hidden = true;
+}
+
+document.getElementById('homeSeriesInfoClose')
+  ?.addEventListener('click', closeHomeSeriesInfo);
+
+document.getElementById('homeSeriesInfoOk')
+  ?.addEventListener('click', closeHomeSeriesInfo);
+
+document.getElementById('homeSeriesInfoModal')
+  ?.addEventListener('click', event => {
+    if (event.target.id === 'homeSeriesInfoModal') {
+      closeHomeSeriesInfo();
+    }
+  });
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    closeHomeSeriesInfo();
+  }
+});
 async function loadSharedData() {
 
 const [
