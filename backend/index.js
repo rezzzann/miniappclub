@@ -7505,6 +7505,42 @@ async function getBroadcastRecipients() {
 
   return [...recipients.values()];
 }
+// Восстановление незавершённых рассылок после перезапуска.
+async function recoverInterruptedBroadcasts() {
+  const now = new Date();
+
+  const interrupted = await broadcastDeliveries.updateMany(
+    { status: 'sending' },
+    {
+      $set: {
+        status: 'uncertain',
+        updatedAt: now,
+        lastError: 'Сервер перезапустился во время отправки. Результат доставки неизвестен.'
+      }
+    }
+  );
+
+  const campaigns = await broadcastCampaigns.updateMany(
+    { status: 'sending' },
+    {
+      $set: {
+        status: 'completed_with_errors',
+        updatedAt: now,
+        executionError: 'Рассылка была прервана перезапуском сервера. Неопределённые доставки требуют проверки.'
+      }
+    }
+  );
+
+  if (interrupted.modifiedCount || campaigns.modifiedCount) {
+    console.log(
+      'Broadcast recovery:',
+      interrupted.modifiedCount,
+      'uncertain deliveries,',
+      campaigns.modifiedCount,
+      'interrupted campaigns.'
+    );
+  }
+}
 // Главное приветствие с картинкой и меню.
 // /start больше не записывает пользователя на турнир.
 bot.start(async ctx => {
@@ -8156,6 +8192,8 @@ bot.action(/^bc_cancel:([a-f0-9]{24})$/, async ctx => {
 });
 
 // Подтверждение и выполнение рассылки.
+
+// Подтверждение и выполнение рассылки.
 bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
   if (!isAdmin(ctx)) {
     return ctx.answerCbQuery('Нет доступа.', { show_alert: true });
@@ -8192,9 +8230,24 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
       _id: campaignObjectId
     });
 
+    if (campaign.photoFileId && campaign.text.length > 1024) {
+      await broadcastCampaigns.updateOne(
+        { _id: campaignObjectId },
+        { $set: { status: 'draft', updatedAt: new Date() } }
+      );
+
+      await ctx.answerCbQuery('Слишком длинный текст.', {
+        show_alert: true
+      });
+
+      return ctx.reply(
+        'Текст с фотографией должен быть не длиннее 1024 символов. Сократи текст или убери фотографию.'
+      );
+    }
+
     await ctx.answerCbQuery('Рассылка запущена.');
     await ctx.editMessageText(
-      `Рассылка ${campaign.campaignId} запущена.\nПодготавливаю получателей...`
+      `Рассылка ${campaign.campaignId} запущена.`
     );
 
     const recipients = await getBroadcastRecipients();
@@ -8202,6 +8255,7 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
     let sent = 0;
     let failed = 0;
     let skipped = 0;
+    let uncertain = 0;
 
     for (const recipient of recipients) {
       const userId = recipient.userId;
@@ -8212,71 +8266,59 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
         userId
       });
 
-      if (previous?.status === 'sent') {
+      if (
+        previous?.status === 'sent' ||
+        previous?.status === 'uncertain' ||
+        previous?.status === 'sending'
+      ) {
         skipped++;
+
+        if (
+          previous.status === 'uncertain' ||
+          previous.status === 'sending'
+        ) {
+          uncertain++;
+        }
+
         continue;
       }
 
-      try {
-        await broadcastDeliveries.updateOne(
-          {
-            campaignId: campaign.campaignId,
-            userId
+      await broadcastDeliveries.updateOne(
+        { campaignId: campaign.campaignId, userId },
+        {
+          $set: {
+            status: 'sending',
+            updatedAt: new Date(),
+            lastError: null
           },
-          {
-            $set: {
-              status: 'sending',
-              updatedAt: new Date(),
-              lastError: null
-            },
-            $setOnInsert: {
-              createdAt: new Date()
-            },
-            $inc: {
-              attempts: 1
-            }
+          $setOnInsert: {
+            createdAt: new Date()
           },
-          { upsert: true }
-        );
+          $inc: { attempts: 1 }
+        },
+        { upsert: true }
+      );
 
+      try {
         if (campaign.photoFileId) {
-          if (campaign.text.length <= 1024) {
-            await bot.telegram.sendPhoto(
-              chatId,
-              campaign.photoFileId,
-              { caption: campaign.text }
-            );
-          } else {
-            await bot.telegram.sendPhoto(
-              chatId,
-              campaign.photoFileId
-            );
-            await bot.telegram.sendMessage(
-              chatId,
-              campaign.text
-            );
-          }
-        } else {
-          await bot.telegram.sendMessage(
+          await bot.telegram.sendPhoto(
             chatId,
-            campaign.text
+            campaign.photoFileId,
+            { caption: campaign.text }
           );
+        } else {
+          await bot.telegram.sendMessage(chatId, campaign.text);
         }
 
         await broadcastDeliveries.updateOne(
-          {
-            campaignId: campaign.campaignId,
-            userId
-          },
+          { campaignId: campaign.campaignId, userId },
           {
             $set: {
               status: 'sent',
               sentAt: new Date(),
               updatedAt: new Date()
             },
-            $unset: {
-              lastError: ''
-            }
+            $unset: { lastError: '' }
           }
         );
 
@@ -8285,14 +8327,21 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
         const errorMessage = String(e.description || e.message || e)
           .slice(0, 1000);
 
+        // Если Telegram вернул конкретную ошибку API,
+        // доставку можно безопасно считать неуспешной.
+        // Если ответа Telegram нет, результат неизвестен:
+        // повторно такому пользователю не отправляем.
+        const hasTelegramResponse = Boolean(e.response?.error_code);
+
+        const deliveryStatus = hasTelegramResponse
+          ? 'failed'
+          : 'uncertain';
+
         await broadcastDeliveries.updateOne(
-          {
-            campaignId: campaign.campaignId,
-            userId
-          },
+          { campaignId: campaign.campaignId, userId },
           {
             $set: {
-              status: 'failed',
+              status: deliveryStatus,
               lastError: errorMessage,
               updatedAt: new Date()
             }
@@ -8315,15 +8364,22 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
           );
         }
 
-        failed++;
-        console.error(`Broadcast ${campaign.campaignId}, user ${userId}:`, errorMessage);
+        if (deliveryStatus === 'failed') {
+          failed++;
+        } else {
+          uncertain++;
+        }
+
+        console.error(
+          `Broadcast ${campaign.campaignId}, user ${userId}:`,
+          errorMessage
+        );
       }
 
-      // Ограничиваем скорость отправки.
       await new Promise(resolve => setTimeout(resolve, 40));
     }
 
-    const finalStatus = failed > 0
+    const finalStatus = failed > 0 || uncertain > 0
       ? 'completed_with_errors'
       : 'completed';
 
@@ -8334,7 +8390,7 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
           status: finalStatus,
           completedAt: new Date(),
           updatedAt: new Date(),
-          lastStats: { sent, failed, skipped }
+          lastStats: { sent, failed, skipped, uncertain }
         }
       }
     );
@@ -8343,11 +8399,10 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
       `РАССЫЛКА ЗАВЕРШЕНА\n\n` +
       `Кампания: ${campaign.campaignId}\n` +
       `Успешно отправлено: ${sent}\n` +
-      `Ошибок: ${failed}\n` +
-      `Пропущено (уже отправлено): ${skipped}\n\n` +
-      (failed > 0
-        ? 'Ошибочные доставки сохранены. Их можно будет повторить отдельно.'
-        : 'Все доступные получатели обработаны.')
+      `Ошибок Telegram: ${failed}\n` +
+      `Пропущено: ${skipped}\n` +
+      `Неопределённый результат: ${uncertain}\n\n` +
+      `Неопределённые доставки автоматически повторяться не будут.`
     );
   } catch (e) {
     console.error('Broadcast execution:', e);
@@ -8368,6 +8423,7 @@ bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
     );
   }
 });
+
 
 // Справка
 bot.command('help', async ctx => {
@@ -8430,7 +8486,7 @@ async function main() {
       { command: 'bc_new', description: 'Создать рассылку' },
       { command: 'bc_text', description: 'Изменить текст рассылки' },
       { command: 'bc_photo', description: 'Изменить фото рассылки' },
-      { command: 'bc_preview', description: 'Предпросмотр рассылки' }
+      { command: 'bc_preview', description: 'Предпросмотр рассылки' },
       { command: 'bc_send', description: 'Запустить рассылку' }
     ],
     {
@@ -8504,7 +8560,7 @@ await broadcastDeliveries.createIndex(
     { key: 1 },
     { unique: true }
   );
-
+await recoverInterruptedBroadcasts();
 await bot.launch();
 
 
