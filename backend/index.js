@@ -162,7 +162,34 @@ req.profile.wins_override =
   } catch (e) { res.status(401).json({ ok:false, error:e.message || 'Ошибка авторизации Telegram.' }); }
 }
 function requireAppAdmin(req,res,next) { if (!req.isAppAdmin) return res.status(403).json({ok:false,error:'Недостаточно прав.'}); next(); }
+function normalizeSeriesAwardRules(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value
+    : {};
 
+  const readCoefficient = (key, fallback) => {
+    const number = Number(source[key] ?? fallback);
+
+    if (
+      !Number.isFinite(number) ||
+      number < 1 ||
+      number > 10 ||
+      Math.abs(number * 100 - Math.round(number * 100)) > 0.000001
+    ) {
+      throw new Error(
+        'Коэффициенты должны быть от 1.00 до 10.00 с точностью до двух знаков.'
+      );
+    }
+
+    return Number(number.toFixed(2));
+  };
+
+  return {
+    first_place: readCoefficient('first_place', 2.00),
+    second_place: readCoefficient('second_place', 1.50),
+    third_place: readCoefficient('third_place', 1.20)
+  };
+}
 async function resolveTournamentSeriesBinding(db, data) {
   const seasonId = data.seasonId == null || data.seasonId === ''
     ? null
