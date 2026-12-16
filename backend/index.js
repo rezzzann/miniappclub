@@ -8589,8 +8589,7 @@ async function main() {
 
 seasonResetInterval.unref();
 
-  // Не мешаем штатному завершению процесса.
-  seasonResetInterval.unref();
+
 
   const port = Number(process.env.PORT || 80);
 
@@ -8668,11 +8667,13 @@ async function shutdown(signal) {
     await new Promise(resolve => httpServer.close(resolve));
   }
 
+  // Дожидаемся завершения текущей проверки сезона.
+  if (seasonResetPromise) {
+    await seasonResetPromise;
+  }
+
   await Promise.allSettled([
     client.close(),
-    if (seasonResetPromise) {
-  await seasonResetPromise;
-}
     pgPool.end()
   ]);
 
