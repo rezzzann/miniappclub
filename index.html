@@ -7011,8 +7011,21 @@ if (hostId === 'homeLeaderboardList') return;
     name.textContent = p.nickname || 'Игрок';
 
     const small = document.createElement('small');
-    small.textContent =
-      `${p.tournaments} турниров · ${p.wins} побед`;
+    const formatCount = (value, one, few, many) => {
+  const n = Math.abs(Number(value) || 0);
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+
+  if (mod10 === 1 && mod100 !== 11) return `${n} ${one}`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${n} ${few}`;
+  }
+  return `${n} ${many}`;
+};
+
+small.textContent =
+  `${formatCount(p.tournaments, 'турнир', 'турнира', 'турниров')} · ` +
+  `${formatCount(p.wins, 'победа', 'победы', 'побед')}`;
 
     name.append(small);
 
