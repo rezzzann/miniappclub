@@ -7982,24 +7982,39 @@ renderAchievementControls();
   window.cachedLeaderboardPlayers = leaderboardPlayers;
   populateResultTournamentOptions();
   renderLeaderboard(leaderboardPlayers);
- renderLeaderboard(leaderboardPlayers, 'homeLeaderboardList');
 const seasonList = document.getElementById('seasonLeaderboardList');
+const homeSeasonList = document.getElementById('homeLeaderboardList');
 let seasonDisplayName = 'Сейчас нет активного сезона';
 
 if (seasonData.ok && seasonData.season) {
   seasonDisplayName = seasonData.season.name || 'Активный сезон';
 
+  const seasonPlayers = Array.isArray(seasonData.players)
+    ? seasonData.players
+    : [];
+
   renderLeaderboard(
-    Array.isArray(seasonData.players) ? seasonData.players : [],
+    seasonPlayers,
     'seasonLeaderboardList',
+    'season_pts'
+  );
+
+  renderLeaderboard(
+    seasonPlayers,
+    'homeLeaderboardList',
     'season_pts'
   );
 } else if (seasonData.ok) {
   seasonList.textContent = 'Сезонный рейтинг пока недоступен.';
+  homeSeasonList.textContent = 'Сейчас нет активного сезонного рейтинга.';
 } else {
   seasonDisplayName = 'Не удалось загрузить сезон';
-  seasonList.textContent =
+
+  const errorMessage =
     seasonData.error || 'Ошибка загрузки сезонного рейтинга.';
+
+  seasonList.textContent = errorMessage;
+  homeSeasonList.textContent = errorMessage;
 }
 
 setSeasonBoardTitle('homeLeaderboardList', seasonDisplayName);
