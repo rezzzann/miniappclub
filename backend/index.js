@@ -51,6 +51,9 @@ const { Pool } = require('pg');
 const crypto = require('crypto');
 const app = express();
 const pgPool = new Pool({
+  let seasonResetInterval = null;
+let httpServer = null;
+let shuttingDown = false;
   host: process.env.PGHOST,
   port: Number(process.env.PGPORT || 5432),
   database: process.env.PGDATABASE,
@@ -8571,7 +8574,7 @@ async function main() {
   }
 
   // Повторная проверка каждую минуту.
-  const seasonResetInterval = setInterval(async () => {
+  seasonResetInterval = setInterval(async () => {
     try {
       await resetExpiredSeasons();
     } catch (e) {
@@ -8584,7 +8587,7 @@ async function main() {
 
   const port = Number(process.env.PORT || 80);
 
-  app.listen(port, '0.0.0.0', () => console.log(`Pokereza API listening on ${port}`));
+  httpServer = app.listen(port, '0.0.0.0', () => {   console.log(`Pokereza API listening on ${port}`); });
 
   const db = client.db(DATABASE_NAME);
 
@@ -8638,14 +8641,38 @@ main().catch(e => {
   process.exit(1);
 });
 
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+
+  console.log(`Shutting down: ${signal}`);
+
+  if (seasonResetInterval) {
+    clearInterval(seasonResetInterval);
+  }
+
+  try {
+    bot.stop(signal);
+  } catch (e) {
+    console.error('Bot shutdown:', e);
+  }
+
+  if (httpServer) {
+    await new Promise(resolve => httpServer.close(resolve));
+  }
+
+  await Promise.allSettled([
+    client.close(),
+    pgPool.end()
+  ]);
+
+  console.log('Shutdown complete.');
+}
+
 process.once('SIGINT', () => {
-  bot.stop('SIGINT');
-  client.close().catch(console.error);
-  pgPool.end().catch(console.error);
+  shutdown('SIGINT').catch(console.error);
 });
 
 process.once('SIGTERM', () => {
-  bot.stop('SIGTERM');
-  client.close().catch(console.error);
-  pgPool.end().catch(console.error);
+  shutdown('SIGTERM').catch(console.error);
 });
