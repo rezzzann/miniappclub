@@ -1653,7 +1653,7 @@ app.post('/api/admin/seasons/:id/activate', telegramAuth, requireAppAdmin, async
 
 app.get('/api/series', telegramAuth, async (req, res) => {
   try {
-    const q = await pool.query(`
+    const q = await pgPool.query(`
       SELECT
         s.id,
         s.name,
