@@ -4117,11 +4117,13 @@ function renderSeasonSeriesAdmin() {
     actions.className = 'admin-grid';
     actions.style.marginTop = '10px';
 
-    if (season.status === 'planned') {
+
+    if (season.status === 'planned' || season.status === 'active') {
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'action';
       edit.textContent = 'РЕДАКТИРОВАТЬ';
+
       edit.addEventListener('click', () => {
         document.getElementById('seasonEditId').value = season.id;
         document.getElementById('seasonName').value = season.name;
@@ -4129,18 +4131,29 @@ function renderSeasonSeriesAdmin() {
           seasonDateValue(season.start_date);
         document.getElementById('seasonEndDate').value =
           seasonDateValue(season.end_date);
+
         document.getElementById('seasonAdminMessage').textContent =
           'Редактирование сезона: ' + season.name;
+
+        document.getElementById('seasonName').scrollIntoView({
+          behavior: 'smooth',
+          block: 'center'
+        });
       });
 
-      const activate = document.createElement('button');
-      activate.type = 'button';
-      activate.className = 'action';
-      activate.textContent = 'АКТИВИРОВАТЬ';
-      activate.addEventListener('click', () => activateSeason(season));
+      actions.appendChild(edit);
 
-      actions.append(edit, activate);
+      if (season.status === 'planned') {
+        const activate = document.createElement('button');
+        activate.type = 'button';
+        activate.className = 'action';
+        activate.textContent = 'АКТИВИРОВАТЬ';
+        activate.addEventListener('click', () => activateSeason(season));
+
+        actions.appendChild(activate);
+      }
     }
+
 
     card.appendChild(actions);
     seasonHost.appendChild(card);
