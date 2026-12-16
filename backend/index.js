@@ -50,10 +50,11 @@ const express = require('express');
 const { Pool } = require('pg');
 const crypto = require('crypto');
 const app = express();
-const pgPool = new Pool({
-  let seasonResetInterval = null;
+let seasonResetInterval = null;
 let httpServer = null;
 let shuttingDown = false;
+
+const pgPool = new Pool({
   host: process.env.PGHOST,
   port: Number(process.env.PGPORT || 5432),
   database: process.env.PGDATABASE,
