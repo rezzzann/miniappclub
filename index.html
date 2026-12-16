@@ -4223,6 +4223,10 @@ function renderSeasonSeriesAdmin() {
       Number(series.required_participations || 1);
 
     card.append(title, status, progress);
+
+    const actions = document.createElement('div');
+    actions.className = 'admin-grid';
+    actions.style.marginTop = '10px';
 if (series.status === 'active') {
   const distributionButton = document.createElement('button');
   distributionButton.type = 'button';
@@ -4345,10 +4349,6 @@ if (series.status === 'active') {
   actions.appendChild(distributionButton);
   card.appendChild(distributionHost);
 }
-    const actions = document.createElement('div');
-    actions.className = 'admin-grid';
-    actions.style.marginTop = '10px';
-
     if (series.status === 'active') {
      const parentSeason = adminSeasons.find(
   season => String(season.id) === String(series.season_id)
