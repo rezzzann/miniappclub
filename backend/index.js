@@ -2133,7 +2133,7 @@ app.post('/api/admin/series/:id/complete', telegramAuth, requireAppAdmin, async 
       series.required_participations
     );
 const awardRules = normalizeSeriesAwardRules(
-  series.rows[0].award_rules
+  series.award_rules
 );
     // 2. Блокируем турниры в постоянном порядке.
     // Порядок соответствует обработчику отката:
