@@ -7979,17 +7979,15 @@ bot.command('bc_text', async ctx => {
 
     if (!existing) return ctx.reply('Кампания не найдена.');
 
-    const sentCount = await broadcastDeliveries.countDocuments({
-      campaignId: parsed.campaignId,
-      status: 'sent'
-    });
+    const deliveryCount = await broadcastDeliveries.countDocuments({
+  campaignId: parsed.campaignId
+});
 
-    if (sentCount > 0) {
-      return ctx.reply(
-        'Нельзя менять текст: часть пользователей уже получила эту кампанию. Создай новую кампанию с другим ID.'
-      );
-    }
-
+if (deliveryCount > 0) {
+  return ctx.reply(
+    'Нельзя менять содержание кампании после начала отправки. Создай новую кампанию с другим ID.'
+  );
+}
     await broadcastCampaigns.updateOne(
       { campaignId: parsed.campaignId },
       {
@@ -8026,16 +8024,15 @@ bot.command('bc_photo', async ctx => {
 
     if (!existing) return ctx.reply('Кампания не найдена.');
 
-    const sentCount = await broadcastDeliveries.countDocuments({
-      campaignId: parsed.campaignId,
-      status: 'sent'
-    });
+    const deliveryCount = await broadcastDeliveries.countDocuments({
+  campaignId: parsed.campaignId
+});
 
-    if (sentCount > 0) {
-      return ctx.reply(
-        'Нельзя менять фото: часть пользователей уже получила эту кампанию. Создай новую кампанию с другим ID.'
-      );
-    }
+if (deliveryCount > 0) {
+  return ctx.reply(
+    'Нельзя менять содержание кампании после начала отправки. Создай новую кампанию с другим ID.'
+  );
+}
 
     await broadcastCampaigns.updateOne(
       { campaignId: parsed.campaignId },
