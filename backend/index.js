@@ -7874,7 +7874,206 @@ bot.command('clearplaces', async ctx => {
     return ctx.reply('Ошибка очистки: ' + e.message);
   }
 });
+// ---------------- УПРАВЛЕНИЕ РАССЫЛКАМИ ----------------
 
+function parseBroadcastCommand(ctx, command) {
+  const text = ctx.message?.text || '';
+  const match = text.match(
+    new RegExp(`^/${command}(?:@\\w+)?\\s+([a-zA-Z0-9_-]{3,64})(?:\\s+([\\s\\S]*))?$`)
+  );
+
+  return match
+    ? { campaignId: match[1], value: (match[2] || '').trim() }
+    : null;
+}
+
+// Создание новой кампании.
+bot.command('bc_new', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Нет доступа.');
+
+  const parsed = parseBroadcastCommand(ctx, 'bc_new');
+
+  if (!parsed) {
+    return ctx.reply('Формат: /bc_new campaign_id');
+  }
+
+  try {
+    await broadcastCampaigns.insertOne({
+      campaignId: parsed.campaignId,
+      text: '',
+      photoFileId: null,
+      status: 'draft',
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+
+    return ctx.reply(
+      `Кампания ${parsed.campaignId} создана.\n\n` +
+      `Теперь установи текст командой:\n` +
+      `/bc_text ${parsed.campaignId} Текст сообщения\n\n` +
+      `И при необходимости фото:\n` +
+      `/bc_photo ${parsed.campaignId} FILE_ID`
+    );
+  } catch (e) {
+    if (e.code === 11000) {
+      return ctx.reply('Кампания с таким ID уже существует.');
+    }
+
+    console.error('/bc_new:', e);
+    return ctx.reply('Ошибка создания кампании.');
+  }
+});
+
+// Изменение текста кампании.
+bot.command('bc_text', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Нет доступа.');
+
+  const parsed = parseBroadcastCommand(ctx, 'bc_text');
+
+  if (!parsed || !parsed.value) {
+    return ctx.reply(
+      'Формат:\n/bc_text campaign_id Текст сообщения'
+    );
+  }
+
+  try {
+    const existing = await broadcastCampaigns.findOne({
+      campaignId: parsed.campaignId
+    });
+
+    if (!existing) return ctx.reply('Кампания не найдена.');
+
+    const sentCount = await broadcastDeliveries.countDocuments({
+      campaignId: parsed.campaignId,
+      status: 'sent'
+    });
+
+    if (sentCount > 0) {
+      return ctx.reply(
+        'Нельзя менять текст: часть пользователей уже получила эту кампанию. Создай новую кампанию с другим ID.'
+      );
+    }
+
+    await broadcastCampaigns.updateOne(
+      { campaignId: parsed.campaignId },
+      {
+        $set: {
+          text: parsed.value,
+          updatedAt: new Date()
+        }
+      }
+    );
+
+    return ctx.reply('Текст кампании сохранён.');
+  } catch (e) {
+    console.error('/bc_text:', e);
+    return ctx.reply('Ошибка сохранения текста.');
+  }
+});
+
+// Изменение фотографии кампании.
+bot.command('bc_photo', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Нет доступа.');
+
+  const parsed = parseBroadcastCommand(ctx, 'bc_photo');
+
+  if (!parsed || !parsed.value) {
+    return ctx.reply(
+      'Формат:\n/bc_photo campaign_id FILE_ID'
+    );
+  }
+
+  try {
+    const existing = await broadcastCampaigns.findOne({
+      campaignId: parsed.campaignId
+    });
+
+    if (!existing) return ctx.reply('Кампания не найдена.');
+
+    const sentCount = await broadcastDeliveries.countDocuments({
+      campaignId: parsed.campaignId,
+      status: 'sent'
+    });
+
+    if (sentCount > 0) {
+      return ctx.reply(
+        'Нельзя менять фото: часть пользователей уже получила эту кампанию. Создай новую кампанию с другим ID.'
+      );
+    }
+
+    await broadcastCampaigns.updateOne(
+      { campaignId: parsed.campaignId },
+      {
+        $set: {
+          photoFileId: parsed.value,
+          updatedAt: new Date()
+        }
+      }
+    );
+
+    return ctx.reply('Фото кампании сохранено.');
+  } catch (e) {
+    console.error('/bc_photo:', e);
+    return ctx.reply('Ошибка сохранения фотографии.');
+  }
+});
+
+// Предпросмотр кампании.
+bot.command('bc_preview', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Нет доступа.');
+
+  const parsed = parseBroadcastCommand(ctx, 'bc_preview');
+
+  if (!parsed) {
+    return ctx.reply('Формат: /bc_preview campaign_id');
+  }
+
+  try {
+    const campaign = await broadcastCampaigns.findOne({
+      campaignId: parsed.campaignId
+    });
+
+    if (!campaign) return ctx.reply('Кампания не найдена.');
+
+    if (!campaign.text) {
+      return ctx.reply('Сначала добавь текст через /bc_text.');
+    }
+
+    const recipients = await getBroadcastRecipients();
+
+    const sent = await broadcastDeliveries.countDocuments({
+      campaignId: parsed.campaignId,
+      status: 'sent'
+    });
+
+    const failed = await broadcastDeliveries.countDocuments({
+      campaignId: parsed.campaignId,
+      status: 'failed'
+    });
+
+    await ctx.reply(
+      `Предпросмотр кампании: ${campaign.campaignId}\n` +
+      `Получателей: ${recipients.length}\n` +
+      `Уже отправлено: ${sent}\n` +
+      `Ошибок: ${failed}`
+    );
+
+    if (campaign.photoFileId) {
+      if (campaign.text.length <= 1024) {
+        return ctx.replyWithPhoto(campaign.photoFileId, {
+          caption: campaign.text
+        });
+      }
+
+      await ctx.replyWithPhoto(campaign.photoFileId);
+    }
+
+    return ctx.reply(campaign.text);
+  } catch (e) {
+    console.error('/bc_preview:', e);
+    return ctx.reply('Ошибка предпросмотра.');
+  }
+});
 // Справка
 bot.command('help', async ctx => {
   const userCommands =
