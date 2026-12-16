@@ -4042,6 +4042,9 @@ function resetSeriesEditor() {
   document.getElementById('seriesName').value = '';
   document.getElementById('seriesPlanned').value = '8';
   document.getElementById('seriesRequired').value = '5';
+ document.getElementById('seriesCoeffFirst').value = '2.00';
+document.getElementById('seriesCoeffSecond').value = '1.50';
+document.getElementById('seriesCoeffThird').value = '1.20';
   document.getElementById('seriesAdminMessage').textContent = '';
 }
 
@@ -4244,6 +4247,16 @@ function renderSeasonSeriesAdmin() {
           series.planned_tournaments;
         document.getElementById('seriesRequired').value =
           series.required_participations || 1;
+       const rules = series.award_rules || {};
+
+document.getElementById('seriesCoeffFirst').value =
+  rules.first_place ?? 2.00;
+
+document.getElementById('seriesCoeffSecond').value =
+  rules.second_place ?? 1.50;
+
+document.getElementById('seriesCoeffThird').value =
+  rules.third_place ?? 1.20;
         document.getElementById('seriesAdminMessage').textContent =
           'Редактирование серии: ' + series.name;
       });
@@ -4335,7 +4348,18 @@ async function saveSeries() {
     ),
     requiredParticipations: Number(
       document.getElementById('seriesRequired').value
-    )
+    ),
+   awardRules: {
+  first_place: Number(
+    document.getElementById('seriesCoeffFirst').value
+  ),
+  second_place: Number(
+    document.getElementById('seriesCoeffSecond').value
+  ),
+  third_place: Number(
+    document.getElementById('seriesCoeffThird').value
+  )
+}
   };
 
   if (!payload.name || !payload.seasonId) {
@@ -4355,7 +4379,22 @@ async function saveSeries() {
       'Проверь количество турниров и обязательных участий.';
     return;
   }
+const coefficients = [
+  payload.awardRules.first_place,
+  payload.awardRules.second_place,
+  payload.awardRules.third_place
+];
 
+if (coefficients.some(value =>
+  !Number.isFinite(value) ||
+  value < 1 ||
+  value > 10 ||
+  Math.round(value * 100) !== value * 100
+)) {
+  message.textContent =
+    'Коэффициенты должны быть от 1.00 до 10.00 с точностью до двух знаков.';
+  return;
+}
   try {
     if (id) {
       const existing = adminSeries.find(
@@ -4368,7 +4407,7 @@ async function saveSeries() {
           name: payload.name,
           plannedTournaments: payload.plannedTournaments,
           requiredParticipations: payload.requiredParticipations,
-          awardRules: existing?.award_rules || {}
+          awardRules: payload.awardRules
         })
       });
     } else {
@@ -4376,7 +4415,7 @@ async function saveSeries() {
         method: 'POST',
         body: JSON.stringify({
           ...payload,
-          awardRules: {}
+          awardRules: payload.awardRules
         })
       });
     }
