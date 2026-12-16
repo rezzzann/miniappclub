@@ -2865,7 +2865,14 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       onclick="switchRatingTab('general')"
     >Общий рейтинг</button>
   </div>
-
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+  <a href="#faq-season-info" class="faq-link" style="margin:0;flex:1">
+    О сезонах ↗
+  </a>
+  <a href="#faq-series-info" class="faq-link" style="margin:0;flex:1">
+    О сериях ↗
+  </a>
+</div>
  <div id="seasonRatingContent">
   <div class="panel" id="seasonLeaderboardList" style="margin-top:20px">
       <div class="sub">Загрузка сезонного рейтинга…</div>
@@ -8469,6 +8476,16 @@ const pokerezaFaq = [
     q: 'Как получить достижение?',
     a: 'Достижения начисляются организатором после завершения турнира, если ты выполнил необходимые условия. Полученное достижение появится в твоём профиле.'
 },
+   {
+    id: 'season-info',
+    q: 'Что такое сезонный рейтинг и когда он обнуляется?',
+    a: 'Сезонный рейтинг — отдельный рейтинг игроков за текущий сезон. Очки начисляются за результаты турниров и одновременно учитываются в общем рейтинге. <strong>Общий рейтинг не обнуляется.</strong> Сезонные очки обнуляются автоматически после окончания последнего календарного дня сезона по времени Екатеринбурга (UTC+5). История результатов и набранных очков за завершённые сезоны сохраняется.'
+  },
+  {
+    id: 'series-info',
+    q: 'Что такое серия турниров и как начисляются бонусы?',
+    a: 'Серия — несколько объединённых турниров внутри одного сезона. Очки серии складываются из результатов игрока в турнирах этой серии. Задания, выполненные в этих турнирах, также учитываются при расчёте наград TJ. Для получения награды необходимо выполнить установленный минимум участий. По итогам серии игроки распределяются по местам и получают дополнительные PTS и TJ согласно правилам награждения серии. Бонусные PTS добавляются к общему и сезонному рейтингам, а TJ — к балансу игрока. Серия может быть завершена досрочно организатором.'
+  },
   {
     id: 'rating-calc',
     q: 'Как начисляются очки рейтинга?',
@@ -8541,7 +8558,7 @@ function renderPokerezaFaq(targetId, questions, title) {
       </div>
       <div class="faq-list">
         ${questions.map(item => `
-          <div class="faq-item">
+          <div class="faq-item" id="faq-${item.id}">
             <button
               class="faq-question"
               type="button"
@@ -8584,7 +8601,7 @@ function initPokerezaFaq() {
   renderPokerezaFaq(
     'faq-rating',
     pokerezaFaq.filter(item =>
-      ['rating-calc', 'rating-time', 'rating-loss'].includes(item.id)
+      [   'season-info',   'series-info',   'rating-calc',   'rating-time',   'rating-loss' ].includes(item.id)
     ),
     'Вопросы о рейтинге'
   );
