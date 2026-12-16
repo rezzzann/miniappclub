@@ -7963,14 +7963,64 @@ async function renderPenaltyNotifications(notifications) {
 
   modal.hidden = false;
 }
+function renderHomeSeriesCards(series) {
+  const host = document.getElementById('homeSeriesCards');
+  if (!host) return;
 
+  host.replaceChildren();
+
+  if (!Array.isArray(series) || !series.length) return;
+
+  series.forEach(item => {
+    const completed = Math.max(0, Number(item.completed_tournaments) || 0);
+    const planned = Math.max(0, Number(item.planned_tournaments) || 0);
+    const progress = planned > 0
+      ? Math.min(100, Math.round(completed / planned * 100))
+      : 0;
+
+    const card = document.createElement('div');
+    card.className = 'home-series-card';
+
+    const status = document.createElement('div');
+    status.className = 'home-series-status';
+    status.textContent = '♠ ОБЪЯВЛЕНА СЕРИЯ ТУРНИРОВ';
+
+    const name = document.createElement('div');
+    name.className = 'home-series-name';
+    name.textContent = item.name || 'Серия турниров';
+
+    const progressRow = document.createElement('div');
+    progressRow.className = 'home-series-progress';
+
+    const label = document.createElement('span');
+    label.textContent = 'Проведено турниров';
+
+    const value = document.createElement('span');
+    value.className = 'home-series-progress-value';
+    value.textContent = `${completed} / ${planned}`;
+
+    progressRow.append(label, value);
+
+    const track = document.createElement('div');
+    track.className = 'home-series-progress-track';
+
+    const fill = document.createElement('div');
+    fill.className = 'home-series-progress-fill';
+    fill.style.width = `${progress}%`;
+
+    track.append(fill);
+    card.append(status, name, progressRow, track);
+    host.append(card);
+  });
+}
 async function loadSharedData() {
 
 const [
   tData,
   aData,
   lData,
-  seasonData,
+   seasonData,
+  seriesData,
   rData,
   meData,
   myAwardsData
@@ -7987,6 +8037,10 @@ const [
     error: error.message || 'Не удалось загрузить сезонный рейтинг.'
   };
 }),
+   apiRequest('/api/series').catch(error => {
+    console.error('[HOME SERIES ERROR]', error);
+    return { ok: false, series: [] };
+  }),
   apiRequest('/api/my-results').catch(error => {
     console.error('[MY-RESULTS ERROR]', error);
     return {
@@ -8001,6 +8055,9 @@ const [
     return { ok: false, awards: [] };
   })
 ]);
+ renderHomeSeriesCards(
+  seriesData.ok ? seriesData.series : []
+);
 console.log('[MY-RESULTS DIAGNOSTIC]', {
   ok: rData.ok,
   count: rData.results?.length,
