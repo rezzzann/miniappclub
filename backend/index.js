@@ -8074,6 +8074,301 @@ bot.command('bc_preview', async ctx => {
     return ctx.reply('Ошибка предпросмотра.');
   }
 });
+
+// Запрос на запуск рассылки.
+bot.command('bc_send', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Нет доступа.');
+
+  const parsed = parseBroadcastCommand(ctx, 'bc_send');
+
+  if (!parsed) {
+    return ctx.reply('Формат: /bc_send campaign_id');
+  }
+
+  try {
+    const campaign = await broadcastCampaigns.findOne({
+      campaignId: parsed.campaignId
+    });
+
+    if (!campaign) return ctx.reply('Кампания не найдена.');
+    if (!campaign.text) return ctx.reply('Сначала добавь текст кампании.');
+
+    if (campaign.status === 'sending') {
+      return ctx.reply('Эта кампания уже отправляется.');
+    }
+
+    const recipients = await getBroadcastRecipients();
+
+    const sent = await broadcastDeliveries.countDocuments({
+      campaignId: campaign.campaignId,
+      status: 'sent'
+    });
+
+    const failed = await broadcastDeliveries.countDocuments({
+      campaignId: campaign.campaignId,
+      status: 'failed'
+    });
+
+    const remaining = recipients.filter(
+      user => !user.isBlocked
+    ).length;
+
+    if (!remaining) {
+      return ctx.reply('Нет доступных получателей.');
+    }
+
+    await ctx.reply(
+      `ПОДТВЕРЖДЕНИЕ РАССЫЛКИ\n\n` +
+      `Кампания: ${campaign.campaignId}\n` +
+      `Получателей сейчас: ${remaining}\n` +
+      `Уже доставлено: ${sent}\n` +
+      `Предыдущие ошибки: ${failed}\n\n` +
+      `После подтверждения начнётся отправка.`,
+      Markup.inlineKeyboard([
+        [
+          Markup.button.callback(
+            'Подтвердить отправку',
+            `bc_send:${campaign._id.toString()}`
+          )
+        ],
+        [
+          Markup.button.callback(
+            'Отмена',
+            `bc_cancel:${campaign._id.toString()}`
+          )
+        ]
+      ])
+    );
+  } catch (e) {
+    console.error('/bc_send:', e);
+    return ctx.reply('Ошибка подготовки рассылки.');
+  }
+});
+
+// Отмена подтверждения.
+bot.action(/^bc_cancel:([a-f0-9]{24})$/, async ctx => {
+  if (!isAdmin(ctx)) {
+    return ctx.answerCbQuery('Нет доступа.', { show_alert: true });
+  }
+
+  await ctx.answerCbQuery('Рассылка отменена.');
+  return ctx.editMessageText('Рассылка отменена. Сообщения не отправлялись.');
+});
+
+// Подтверждение и выполнение рассылки.
+bot.action(/^bc_send:([a-f0-9]{24})$/, async ctx => {
+  if (!isAdmin(ctx)) {
+    return ctx.answerCbQuery('Нет доступа.', { show_alert: true });
+  }
+
+  const campaignObjectId = new (require('mongodb').ObjectId)(
+    ctx.match[1]
+  );
+
+  try {
+    const lock = await broadcastCampaigns.updateOne(
+      {
+        _id: campaignObjectId,
+        status: { $in: ['draft', 'completed', 'completed_with_errors'] }
+      },
+      {
+        $set: {
+          status: 'sending',
+          sendingStartedAt: new Date(),
+          updatedAt: new Date()
+        }
+      }
+    );
+
+    if (!lock.modifiedCount) {
+      await ctx.answerCbQuery(
+        'Кампания уже отправляется или недоступна.',
+        { show_alert: true }
+      );
+      return;
+    }
+
+    const campaign = await broadcastCampaigns.findOne({
+      _id: campaignObjectId
+    });
+
+    await ctx.answerCbQuery('Рассылка запущена.');
+    await ctx.editMessageText(
+      `Рассылка ${campaign.campaignId} запущена.\nПодготавливаю получателей...`
+    );
+
+    const recipients = await getBroadcastRecipients();
+
+    let sent = 0;
+    let failed = 0;
+    let skipped = 0;
+
+    for (const recipient of recipients) {
+      const userId = recipient.userId;
+      const chatId = recipient.chatId;
+
+      const previous = await broadcastDeliveries.findOne({
+        campaignId: campaign.campaignId,
+        userId
+      });
+
+      if (previous?.status === 'sent') {
+        skipped++;
+        continue;
+      }
+
+      try {
+        await broadcastDeliveries.updateOne(
+          {
+            campaignId: campaign.campaignId,
+            userId
+          },
+          {
+            $set: {
+              status: 'sending',
+              updatedAt: new Date(),
+              lastError: null
+            },
+            $setOnInsert: {
+              createdAt: new Date()
+            },
+            $inc: {
+              attempts: 1
+            }
+          },
+          { upsert: true }
+        );
+
+        if (campaign.photoFileId) {
+          if (campaign.text.length <= 1024) {
+            await bot.telegram.sendPhoto(
+              chatId,
+              campaign.photoFileId,
+              { caption: campaign.text }
+            );
+          } else {
+            await bot.telegram.sendPhoto(
+              chatId,
+              campaign.photoFileId
+            );
+            await bot.telegram.sendMessage(
+              chatId,
+              campaign.text
+            );
+          }
+        } else {
+          await bot.telegram.sendMessage(
+            chatId,
+            campaign.text
+          );
+        }
+
+        await broadcastDeliveries.updateOne(
+          {
+            campaignId: campaign.campaignId,
+            userId
+          },
+          {
+            $set: {
+              status: 'sent',
+              sentAt: new Date(),
+              updatedAt: new Date()
+            },
+            $unset: {
+              lastError: ''
+            }
+          }
+        );
+
+        sent++;
+      } catch (e) {
+        const errorMessage = String(e.description || e.message || e)
+          .slice(0, 1000);
+
+        await broadcastDeliveries.updateOne(
+          {
+            campaignId: campaign.campaignId,
+            userId
+          },
+          {
+            $set: {
+              status: 'failed',
+              lastError: errorMessage,
+              updatedAt: new Date()
+            }
+          }
+        );
+
+        if (
+          e.response?.error_code === 403 ||
+          /bot was blocked|user is deactivated/i.test(errorMessage)
+        ) {
+          await botSubscribers.updateOne(
+            { userId },
+            {
+              $set: {
+                isBlocked: true,
+                blockedAt: new Date()
+              }
+            },
+            { upsert: true }
+          );
+        }
+
+        failed++;
+        console.error(`Broadcast ${campaign.campaignId}, user ${userId}:`, errorMessage);
+      }
+
+      // Ограничиваем скорость отправки.
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
+
+    const finalStatus = failed > 0
+      ? 'completed_with_errors'
+      : 'completed';
+
+    await broadcastCampaigns.updateOne(
+      { _id: campaignObjectId },
+      {
+        $set: {
+          status: finalStatus,
+          completedAt: new Date(),
+          updatedAt: new Date(),
+          lastStats: { sent, failed, skipped }
+        }
+      }
+    );
+
+    return ctx.reply(
+      `РАССЫЛКА ЗАВЕРШЕНА\n\n` +
+      `Кампания: ${campaign.campaignId}\n` +
+      `Успешно отправлено: ${sent}\n` +
+      `Ошибок: ${failed}\n` +
+      `Пропущено (уже отправлено): ${skipped}\n\n` +
+      (failed > 0
+        ? 'Ошибочные доставки сохранены. Их можно будет повторить отдельно.'
+        : 'Все доступные получатели обработаны.')
+    );
+  } catch (e) {
+    console.error('Broadcast execution:', e);
+
+    await broadcastCampaigns.updateOne(
+      { _id: campaignObjectId, status: 'sending' },
+      {
+        $set: {
+          status: 'completed_with_errors',
+          updatedAt: new Date(),
+          executionError: String(e.message || e).slice(0, 1000)
+        }
+      }
+    );
+
+    return ctx.reply(
+      'Рассылка остановлена из-за системной ошибки. Проверь журнал сервера.'
+    );
+  }
+});
+
 // Справка
 bot.command('help', async ctx => {
   const userCommands =
@@ -8102,6 +8397,7 @@ bot.command('help', async ctx => {
     '/bc_text — изменить текст\n' +
     '/bc_photo — изменить фотографию\n' +
     '/bc_preview — предпросмотр\n\n' +
+    '/bc_send — запустить рассылку с подтверждением\n\n' +
     'Дополнительно:\n' +
     'Отправь фотографию боту — он вернёт FILE_ID.'
   );
@@ -8135,6 +8431,7 @@ async function main() {
       { command: 'bc_text', description: 'Изменить текст рассылки' },
       { command: 'bc_photo', description: 'Изменить фото рассылки' },
       { command: 'bc_preview', description: 'Предпросмотр рассылки' }
+      { command: 'bc_send', description: 'Запустить рассылку' }
     ],
     {
       scope: {
