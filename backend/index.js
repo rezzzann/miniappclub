@@ -35,6 +35,7 @@ const client = new MongoClient(MONGODB_URI);
 let players;
 let slots;
 let config;
+let botSubscribers;
 
 const isAdmin = ctx => String(ctx.from?.id) === ADMIN_ID;
 
@@ -7413,11 +7414,42 @@ async function getStatusText() {
     (free.map(s => s.seat).join(', ') || 'нет')
   );
 }
+// Учёт пользователей, запустивших бота.
+async function trackBotSubscriber(ctx) {
+  if (!ctx.from?.id || ctx.chat?.type !== 'private') return;
 
+  const now = new Date();
+  const userId = String(ctx.from.id);
+
+  await botSubscribers.updateOne(
+    { userId },
+    {
+      $set: {
+        chatId: String(ctx.chat.id),
+        username: ctx.from.username || null,
+        firstName: ctx.from.first_name || null,
+        lastName: ctx.from.last_name || null,
+        lastSeenAt: now,
+        isBlocked: false
+      },
+      $setOnInsert: {
+        firstStartedAt: now,
+        createdAt: now
+      }
+    },
+    { upsert: true }
+  );
+}
 // Главное приветствие с картинкой и меню.
 // /start больше не записывает пользователя на турнир.
 bot.start(async ctx => {
   const userId = String(ctx.from.id);
+
+  try {
+    await trackBotSubscriber(ctx);
+  } catch (e) {
+    console.error('Регистрация подписчика бота:', e);
+  }
 
   try {
     const existing = await players.findOne({ userId });
@@ -7854,7 +7886,11 @@ async function main() {
   players = db.collection('players');
   slots = db.collection('slots');
   config = db.collection('config');
-
+botSubscribers = db.collection('bot_subscribers');
+  await botSubscribers.createIndex(
+  { userId: 1 },
+  { unique: true }
+);
   await players.createIndex(
     { userId: 1 },
     { unique: true }
