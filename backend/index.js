@@ -1900,6 +1900,7 @@ app.get('/api/admin/series/:id/reward-preview', telegramAuth, requireAppAdmin, a
     const series = await pgPool.query(`
       SELECT
         id,
+        award_rules,
         season_id,
         name,
         status,
@@ -1926,7 +1927,9 @@ app.get('/api/admin/series/:id/reward-preview', telegramAuth, requireAppAdmin, a
     const requiredParticipations = Number(
       series.rows[0].required_participations
     );
-
+const awardRules = normalizeSeriesAwardRules(
+  series.rows[0].award_rules
+);
     const q = await pgPool.query(`
       WITH points_by_player AS (
         SELECT
@@ -1997,12 +2000,12 @@ app.get('/api/admin/series/:id/reward-preview', telegramAuth, requireAppAdmin, a
         SELECT
           *,
           CASE
-            WHEN NOT eligible THEN 1.00
-            WHEN final_place = 1 THEN 2.00
-            WHEN final_place = 2 THEN 1.50
-            WHEN final_place = 3 THEN 1.20
-            ELSE 1.00
-          END::NUMERIC(4,2) AS coefficient
+  WHEN NOT eligible THEN 1.00
+  WHEN final_place = 1 THEN $3::NUMERIC
+  WHEN final_place = 2 THEN $4::NUMERIC
+  WHEN final_place = 3 THEN $5::NUMERIC
+  ELSE 1.00
+END::NUMERIC(4,2) AS coefficient
         FROM ranked
       )
 
@@ -2026,7 +2029,13 @@ app.get('/api/admin/series/:id/reward-preview', telegramAuth, requireAppAdmin, a
         participations DESC,
         base_pts DESC,
         player_name ASC
-    `, [seriesId, requiredParticipations]);
+    `, [
+  seriesId,
+  requiredParticipations,
+  awardRules.first_place,
+  awardRules.second_place,
+  awardRules.third_place
+]);
 
     return res.json({
       ok: true,
@@ -2098,6 +2107,7 @@ app.post('/api/admin/series/:id/complete', telegramAuth, requireAppAdmin, async 
     const seriesQuery = await c.query(`
       SELECT
         id,
+        award_rules,
         season_id,
         name,
         status,
@@ -2122,7 +2132,9 @@ app.post('/api/admin/series/:id/complete', telegramAuth, requireAppAdmin, async 
     const requiredParticipations = Number(
       series.required_participations
     );
-
+const awardRules = normalizeSeriesAwardRules(
+  series.rows[0].award_rules
+);
     // 2. Блокируем турниры в постоянном порядке.
     // Порядок соответствует обработчику отката:
     // серия → турниры → сезон.
@@ -2250,12 +2262,12 @@ app.post('/api/admin/series/:id/complete', telegramAuth, requireAppAdmin, async 
         SELECT
           *,
           CASE
-            WHEN NOT eligible THEN 1.00
-            WHEN final_place = 1 THEN 2.00
-            WHEN final_place = 2 THEN 1.50
-            WHEN final_place = 3 THEN 1.20
-            ELSE 1.00
-          END::NUMERIC(4,2) AS coefficient
+  WHEN NOT eligible THEN 1.00
+  WHEN final_place = 1 THEN $3::NUMERIC
+  WHEN final_place = 2 THEN $4::NUMERIC
+  WHEN final_place = 3 THEN $5::NUMERIC
+  ELSE 1.00
+END::NUMERIC(4,2) AS coefficient
         FROM ranked
       )
 
@@ -2279,7 +2291,13 @@ app.post('/api/admin/series/:id/complete', telegramAuth, requireAppAdmin, async 
         participations DESC,
         base_pts DESC,
         player_name ASC
-    `, [seriesId, requiredParticipations]);
+    `, [
+  seriesId,
+  requiredParticipations,
+  awardRules.first_place,
+  awardRules.second_place,
+  awardRules.third_place
+]);
 
     // В награждении участвуют только допущенные игроки.
     // Пустой список разрешён: серия всё равно завершится.
