@@ -8108,6 +8108,73 @@ bot.command('bc_preview', async ctx => {
   }
 });
 
+ // Статистика массовой рассылки.
+bot.command('bc_status', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Нет доступа.');
+
+  const parsed = parseBroadcastCommand(ctx, 'bc_status');
+
+  if (!parsed) {
+    return ctx.reply('Формат: /bc_status campaign_id');
+  }
+
+  try {
+    const campaign = await broadcastCampaigns.findOne({
+      campaignId: parsed.campaignId
+    });
+
+    if (!campaign) return ctx.reply('Кампания не найдена.');
+
+    const recipients = await getBroadcastRecipients();
+
+    const [sent, failed, uncertain, sending] = await Promise.all([
+      broadcastDeliveries.countDocuments({
+        campaignId: parsed.campaignId,
+        status: 'sent'
+      }),
+      broadcastDeliveries.countDocuments({
+        campaignId: parsed.campaignId,
+        status: 'failed'
+      }),
+      broadcastDeliveries.countDocuments({
+        campaignId: parsed.campaignId,
+        status: 'uncertain'
+      }),
+      broadcastDeliveries.countDocuments({
+        campaignId: parsed.campaignId,
+        status: 'sending'
+      })
+    ]);
+
+    const pending = Math.max(
+      0,
+      recipients.length - sent - failed - uncertain - sending
+    );
+
+    return ctx.reply(
+      `СТАТИСТИКА РАССЫЛКИ\n\n` +
+      `Кампания: ${campaign.campaignId}\n` +
+      `Статус: ${campaign.status}\n\n` +
+      `Всего получателей: ${recipients.length}\n` +
+      `Успешно отправлено: ${sent}\n` +
+      `Ошибки доставки: ${failed}\n` +
+      `Неопределённый результат: ${uncertain}\n` +
+      `В процессе отправки: ${sending}\n` +
+      `Ожидают отправки: ${pending}\n\n` +
+      `Завершена: ${
+        campaign.completedAt
+          ? new Date(campaign.completedAt).toLocaleString('ru-RU', {
+              timeZone: 'Asia/Yekaterinburg'
+            })
+          : 'Нет'
+      }`
+    );
+  } catch (e) {
+    console.error('/bc_status:', e);
+    return ctx.reply('Ошибка получения статистики рассылки.');
+  }
+});
+
 // Запрос на запуск рассылки.
 bot.command('bc_send', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Нет доступа.');
@@ -8450,6 +8517,7 @@ bot.command('help', async ctx => {
     '/bc_text — изменить текст\n' +
     '/bc_photo — изменить фотографию\n' +
     '/bc_preview — предпросмотр\n\n' +
+    '/bc_status — статистика отправки кампании\n' +
     '/bc_send — запустить рассылку с подтверждением\n\n' +
     'Дополнительно:\n' +
     'Отправь фотографию боту — он вернёт FILE_ID.'
@@ -8484,6 +8552,7 @@ async function main() {
       { command: 'bc_text', description: 'Изменить текст рассылки' },
       { command: 'bc_photo', description: 'Изменить фото рассылки' },
       { command: 'bc_preview', description: 'Предпросмотр рассылки' },
+      { command: 'bc_status', description: 'Статистика рассылки' },
       { command: 'bc_send', description: 'Запустить рассылку' }
     ],
     {
