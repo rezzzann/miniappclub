@@ -5049,8 +5049,10 @@ function openTournament(id){
  document.getElementById('editorHeading').textContent=selectedTournament.name+' · настройки';
  document.getElementById('admName').value=selectedTournament.name;
  document.getElementById('admStartTime').value=localDateTimeValue(new Date(selectedTournament.startTime));
- document.getElementById('admStartingStack').value =
-  Number(selectedTournament.startingStack) || 10000;
+document.getElementById('admStartingStack').value =
+  selectedTournament.startingStack == null
+    ? ''
+    : String(selectedTournament.startingStack);
 
 document.getElementById('admStartingStack').disabled =
   !!selectedTournament.finished;
@@ -5204,9 +5206,16 @@ function onTournamentSeriesChange() {
 
  function applyTournament(){
  if(!selectedTournament)return;
-  const startingStack = Math.floor(
-  Number(document.getElementById('admStartingStack').value) || 10000
-);
+ const stackValue =
+  document.getElementById('admStartingStack').value.trim();
+
+const startingStack = stackValue === ''
+  ? (
+      selectedTournament.startingStack == null
+        ? null
+        : Number(selectedTournament.startingStack)
+    )
+  : Number(stackValue);
 
 selectedTournament.startingStack = startingStack;
  const name=document.getElementById('admName').value.trim()||'Новый турнир';
@@ -5269,7 +5278,9 @@ if (
 
 stackTag.className = 'conditional-meta';
 stackTag.textContent =
-  'Стек: ' + startingStack.toLocaleString('ru-RU');
+  startingStack == null
+    ? 'Стек не задан'
+    : 'Стек: ' + startingStack.toLocaleString('ru-RU');
 
 previewMeta.insertBefore(
   stackTag,
@@ -5294,7 +5305,7 @@ async function tournamentPayload(t) {
     date: t.date || '',
     startTime: new Date(t.startTime).toISOString(),
 
-    startingStack: Number(t.startingStack) || 10000,
+    startingStack:   t.startingStack == null     ? null     : Number(t.startingStack),
 
     reCost: t.reCost,
     reMax: t.reMax,
@@ -5316,13 +5327,16 @@ async function saveTournament() {
   const stackInput = document.getElementById('admStartingStack');
   const stackMsg = document.getElementById('admStackMsg');
 
-  const startingStack = Number(stackInput.value);
+  const stackValue = stackInput.value.trim();  const startingStack = stackValue === ''   ? (       selectedTournament.startingStack == null         ? null         : Number(selectedTournament.startingStack)     )   : Number(stackValue);
 
-  if (
+ if (
+  startingStack !== null &&
+  (
     !Number.isSafeInteger(startingStack) ||
     startingStack <= 0 ||
     startingStack > 2147483647
-  ) {
+  )
+) {
     stackMsg.textContent =
       'Укажи корректное положительное значение стартового стека.';
 
@@ -5352,16 +5366,18 @@ async function saveTournament() {
       }
     );
 
-    const savedStack = Number(
-      data.tournament.starting_stack
-    ) || startingStack;
+    const savedStack =
+  data.tournament.starting_stack == null
+    ? null
+    : Number(data.tournament.starting_stack);
 
     document.getElementById('admSaveMsg').textContent =
       'Изменения сохранены на сервере.';
 
-    stackMsg.textContent =
-      'Стартовый стек сохранён: ' +
-      savedStack.toLocaleString('ru-RU') + '.';
+   stackMsg.textContent = savedStack == null
+  ? 'Настройки сохранены. Стартовый стек пока не задан.'
+  : 'Стартовый стек сохранён: ' +
+    savedStack.toLocaleString('ru-RU') + '.';
 
     await loadSharedData();
 
@@ -5369,7 +5385,12 @@ async function saveTournament() {
       tournaments.find(
         t => t.id === String(data.tournament.id)
       ) || selectedTournament;
+stackInput.value =
+  selectedTournament.startingStack == null
+    ? ''
+    : String(selectedTournament.startingStack);
 
+stackInput.disabled = !!selectedTournament.finished;
     await loadTournamentPurchases();
 
     document.getElementById('editorState').textContent =
@@ -5672,12 +5693,16 @@ secondaryRow.className='event-meta-secondary';
 
 const secondaryItems=[];
 secondaryItems.push(
-  'Стек: ' + Number(t.startingStack || 10000).toLocaleString('ru-RU')
+  t.startingStack == null
+    ? 'Стек не задан'
+    : 'Стек: ' + Number(t.startingStack).toLocaleString('ru-RU')
 );
 if(Number(t.reMax)!==0){
   secondaryItems.push(
-    'Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax)
-  );
+  t.startingStack == null
+    ? 'Стек не задан'
+    : 'Стек: ' + Number(t.startingStack).toLocaleString('ru-RU')
+);
 }
 
 if(t.addonEnabled){
@@ -5837,7 +5862,9 @@ function makeFinishedTournamentCard(t, place = null){
 
   const items = [];
 items.push(
-  'Стек: ' + Number(t.startingStack || 10000).toLocaleString('ru-RU')
+  t.startingStack == null
+    ? 'Стек не задан'
+    : 'Стек: ' + Number(t.startingStack).toLocaleString('ru-RU')
 );
   if(Number(t.reMax) !== 0){
     items.push('Реэнтри: ' + t.reCost + ' TJ · ' + reentryLabel(t.reMax));
@@ -5917,9 +5944,13 @@ if (seriesLine) {
   const meta = card.querySelector('.event-meta');
 
  meta.innerHTML =
-    '<span>Стек: ' +
-      Number(t.startingStack || 10000).toLocaleString('ru-RU') +
-    '</span>' +
+    '<span>' +
+  (
+    t.startingStack == null
+      ? 'Стек не задан'
+      : 'Стек: ' + Number(t.startingStack).toLocaleString('ru-RU')
+  ) +
+'</span>' +
 
     (Number(t.reMax) !== 0
       ? '<span>Реэнтри: ' + t.reCost + ' TJ · ' +
@@ -6084,8 +6115,12 @@ function refreshTournamentStatus(){
  const live=published.find(t=>now>=t.startTime)||null;const upcoming=published.filter(t=>now<t.startTime);
  const homeCard=document.getElementById('homeCurrentTournament'),noCurrent=document.getElementById('homeNoCurrentTournament'),upHost=document.getElementById('homePublishedEvents');
  homeCard.style.display=live?'block':'none';noCurrent.style.display=live||upcoming.length?'none':'flex';upHost.innerHTML='';
- if(live){document.getElementById('homeLiveName').textContent=live.name;document.getElementById('homeLiveStart').textContent='Начало: '+formatLocalDate(new Date(live.startTime));document.getElementById('homeLiveElapsed').textContent=formatDuration(now-live.startTime);document.getElementById('homeLiveMeta').innerHTML='<span>Стек: ' +
-  Number(live.startingStack || 10000).toLocaleString('ru-RU') +
+ if(live){document.getElementById('homeLiveName').textContent=live.name;document.getElementById('homeLiveStart').textContent='Начало: '+formatLocalDate(new Date(live.startTime));document.getElementById('homeLiveElapsed').textContent=formatDuration(now-live.startTime);document.getElementById('homeLiveMeta').innerHTML='<span>' +
+  (
+    live.startingStack == null
+      ? 'Стек не задан'
+      : 'Стек: ' + Number(live.startingStack).toLocaleString('ru-RU')
+  ) +
 '</span>' +(Number(live.reMax)!==0?'<span>Реэнтри: '+live.reCost+' TJ · '+reentryLabel(live.reMax)+'</span>':'')+(live.addonEnabled?'<span>Аддон: '+live.addonChips+' фишек · '+live.addonCost+' TJ</span>':'')+'<span>Участников: '+live.players+'</span>';document.getElementById('homeLiveDesc').textContent=live.description;}
  upcoming.forEach(t=>upHost.append(makePublicEventCard(t)));
  const stackInput = document.getElementById('admStartingStack');
@@ -8495,7 +8530,7 @@ seriesPlannedTournaments: t.series_planned_tournaments == null
   : Number(t.series_planned_tournaments),
     date: t.date_label || '',
     startTime: new Date(t.start_time).getTime(),
-   startingStack: Number(t.starting_stack) || 10000,
+   startingStack:   t.starting_stack == null     ? null     : Number(t.starting_stack),
     reCost: Number(t.re_cost),
     reMax: Number(t.re_max),
     addonEnabled: t.addon_enabled,
