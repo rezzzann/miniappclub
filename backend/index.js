@@ -313,7 +313,7 @@ async function initPostgres() {
       addon_enabled BOOLEAN NOT NULL DEFAULT FALSE, addon_cost INTEGER NOT NULL DEFAULT 0,
       addon_chips INTEGER NOT NULL DEFAULT 0, addon_level INTEGER NOT NULL DEFAULT 4,
       addon_window INTEGER NOT NULL DEFAULT 5, tour_k NUMERIC(6,2) NOT NULL DEFAULT 1,
-      players INTEGER NOT NULL DEFAULT 6, description TEXT NOT NULL DEFAULT '',
+      players INTEGER NOT NULL DEFAULT 6, starting_stack INTEGER NOT NULL DEFAULT 10000   CHECK (starting_stack > 0), description TEXT NOT NULL DEFAULT '',
       published BOOLEAN NOT NULL DEFAULT FALSE, finished BOOLEAN NOT NULL DEFAULT FALSE,
       created_by TEXT REFERENCES pokereza_users(telegram_id), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ
     );
@@ -632,7 +632,10 @@ CREATE INDEX IF NOT EXISTS pokereza_series_rewards_player_idx
         REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
       ADD COLUMN IF NOT EXISTS series_id BIGINT,
       ADD COLUMN IF NOT EXISTS series_order INTEGER;
-
+-- Стартовый стек турнира.
+ALTER TABLE pokereza_tournaments
+  ADD COLUMN IF NOT EXISTS starting_stack INTEGER NOT NULL DEFAULT 10000
+  CHECK (starting_stack > 0);
     DO $$
     BEGIN
       IF NOT EXISTS (
@@ -4372,17 +4375,46 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req, res) 
 
     // Получаем прежнюю привязку.
     // Если клиент не передал новые поля, сохраняем существующие.
-    const current = await c.query(`
-      SELECT season_id, series_id, series_order
-      FROM pokereza_tournaments
-      WHERE id = $1
-    `, [req.params.id]);
+ const current = await c.query(`
+  SELECT
+    season_id,
+    series_id,
+    series_order,
+    finished,
+    starting_stack
+  FROM pokereza_tournaments
+  WHERE id = $1
+  FOR UPDATE
+`, [req.params.id]);
 
     if (!current.rowCount) {
       throw new Error('Турнир не найден.');
     }
 
     const old = current.rows[0];
+    const startingStack = Object.prototype.hasOwnProperty.call(
+  t,
+  'startingStack'
+)
+  ? Number(t.startingStack)
+  : Number(old.starting_stack);
+
+if (
+  !Number.isSafeInteger(startingStack) ||
+  startingStack <= 0 ||
+  startingStack > 2147483647
+) {
+  throw new Error('Стартовый стек должен быть положительным целым числом.');
+}
+
+if (
+  old.finished &&
+  startingStack !== Number(old.starting_stack)
+) {
+  throw new Error(
+    'Нельзя изменить стартовый стек завершённого турнира.'
+  );
+}
     if (old.series_id != null) {
       const oldSeries = await c.query(
         `SELECT status
@@ -4429,10 +4461,11 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req, res) 
         players=$12,
         description=$13,
         season_id=$14,
-        series_id=$15,
-        series_order=$16
-      WHERE id=$17
-      RETURNING *
+series_id=$15,
+series_order=$16,
+starting_stack=$17
+WHERE id=$18
+RETURNING *
     `, [
       t.name,
       t.date || '',
@@ -4448,9 +4481,10 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req, res) 
       t.players || 6,
       t.description || '',
       binding.seasonId,
-      binding.seriesId,
-      binding.seriesOrder,
-      req.params.id
+binding.seriesId,
+binding.seriesOrder,
+startingStack,
+req.params.id
     ]);
 
     await syncTournamentPlayerLimits(c, req.params.id);
@@ -4464,6 +4498,7 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req, res) 
       null,
       {
         name: q.rows[0].name,
+        starting_stack: q.rows[0].starting_stack,
         re_cost: q.rows[0].re_cost,
         re_max: q.rows[0].re_max,
         addon_enabled: q.rows[0].addon_enabled,
