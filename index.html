@@ -3124,31 +3124,21 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 </div>
  
 <div class="section-head">
-  <h2>Статистика фишек</h2>
+  <h2>Результативность игрока</h2>
 </div>
 
 <div class="panel chip-stats-panel" id="profileChipStats">
   <div class="chip-stats-grid">
-    <div class="chip-stat-item chip-stat-balance">
-      <strong id="profileChipBalance">0</strong>
-      <span>Общий баланс</span>
-    </div>
-
-    <div class="chip-stat-item chip-stat-winrate">
-      <strong id="profileChipWinRate">0%</strong>
-      <span>Процент побед</span>
-    </div>
-
-    <div class="chip-stat-item">
-      <strong id="profileChipEarned">0</strong>
-      <span>Заработано</span>
-    </div>
-
-    <div class="chip-stat-item">
-      <strong id="profileChipLost">0</strong>
-      <span>Потеряно</span>
-    </div>
+  <div class="chip-stat-item chip-stat-balance">
+    <strong id="profileChipBalance">0</strong>
+    <span>Общий баланс</span>
   </div>
+
+  <div class="chip-stat-item chip-stat-winrate">
+    <strong id="profileChipWinRate">0%</strong>
+    <span>Процент побед</span>
+  </div>
+</div>
 
   <div class="chip-distribution">
     <div class="chip-distribution-earned" id="profileChipBarEarned"></div>
@@ -3156,9 +3146,9 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   </div>
 
   <div class="chip-distribution-legend">
-    <span>Заработано</span>
-    <span>Потеряно</span>
-  </div>
+  <span>Заработано: <strong id="profileChipEarned">0</strong></span>
+  <span>Потеряно: <strong id="profileChipLost">0</strong></span>
+</div>
 </div>
 
 <div class="panel" style="margin-top:14px">
