@@ -5699,12 +5699,10 @@ secondaryItems.push(
     ? 'Стек не задан'
     : 'Стек: ' + Number(t.startingStack).toLocaleString('ru-RU')
 );
-if(Number(t.reMax)!==0){
+if (Number(t.reMax) !== 0) {
   secondaryItems.push(
-  t.startingStack == null
-    ? 'Стек не задан'
-    : 'Стек: ' + Number(t.startingStack).toLocaleString('ru-RU')
-);
+    'Реэнтри: ' + t.reCost + ' TJ · ' + reentryLabel(t.reMax)
+  );
 }
 
 if(t.addonEnabled){
