@@ -1134,6 +1134,7 @@ function calculateAwardedPoints(
     (base[p] || 0) * fk * multiplier * purchaseBonus
   );
 }
+
 async function recalculateTournamentChipResults(db, tournamentId) {
   const tournament = await db.query(`
     SELECT id, finished, starting_stack
@@ -1149,7 +1150,7 @@ async function recalculateTournamentChipResults(db, tournamentId) {
   const t = tournament.rows[0];
 
   // Удаляем предыдущий расчёт.
-  // Все действия выполняются в общей транзакции.
+  // Все действия выполняются внутри общей транзакции.
   await db.query(`
     DELETE FROM pokereza_tournament_chip_results
     WHERE tournament_id=$1
@@ -1169,23 +1170,85 @@ async function recalculateTournamentChipResults(db, tournamentId) {
     };
   }
 
+  // Проверяем полный состав участников и соответствие результатов.
   const summary = await db.query(`
+    WITH registered AS (
+      SELECT telegram_id
+      FROM pokereza_tournament_registrations
+      WHERE tournament_id=$1
+        AND status='registered'
+    ),
+    results AS (
+      SELECT telegram_id, place
+      FROM pokereza_results
+      WHERE tournament_id=$1
+    )
     SELECT
-      COUNT(*)::INTEGER AS participants,
+      (SELECT COUNT(*) FROM registered)::INTEGER
+        AS registered_count,
+
+      (SELECT COUNT(*) FROM results)::INTEGER
+        AS results_count,
+
       COUNT(*) FILTER (
-        WHERE place=1
-      )::INTEGER AS winners
-    FROM pokereza_results
-    WHERE tournament_id=$1
+        WHERE registered.telegram_id IS NOT NULL
+          AND results.telegram_id IS NULL
+      )::INTEGER AS missing_results,
+
+      COUNT(*) FILTER (
+        WHERE registered.telegram_id IS NULL
+          AND results.telegram_id IS NOT NULL
+      )::INTEGER AS unregistered_results,
+
+      COUNT(results.place)::INTEGER AS places_count,
+
+      COUNT(DISTINCT results.place)::INTEGER
+        AS unique_places,
+
+      COUNT(*) FILTER (
+        WHERE results.place=1
+      )::INTEGER AS winners,
+
+      MIN(results.place)::INTEGER AS min_place,
+      MAX(results.place)::INTEGER AS max_place
+
+    FROM registered
+    FULL OUTER JOIN results
+      ON results.telegram_id=registered.telegram_id
   `, [tournamentId]);
 
-  const participants = Number(summary.rows[0].participants);
-  const winners = Number(summary.rows[0].winners);
+  const s = summary.rows[0];
 
-  if (participants === 0) {
+  const registeredCount = Number(s.registered_count);
+  const participants = Number(s.results_count);
+  const missingResults = Number(s.missing_results);
+  const unregisteredResults = Number(s.unregistered_results);
+  const winners = Number(s.winners);
+  const uniquePlaces = Number(s.unique_places);
+  const minPlace = s.min_place == null ? null : Number(s.min_place);
+  const maxPlace = s.max_place == null ? null : Number(s.max_place);
+
+  if (registeredCount === 0 || participants === 0) {
     return {
       calculated: false,
-      reason: 'no_results'
+      reason: 'no_results',
+      registered: registeredCount,
+      participants
+    };
+  }
+
+  if (
+    missingResults > 0 ||
+    unregisteredResults > 0 ||
+    registeredCount !== participants
+  ) {
+    return {
+      calculated: false,
+      reason: 'incomplete_results',
+      registered: registeredCount,
+      participants,
+      missing_results: missingResults,
+      unregistered_results: unregisteredResults
     };
   }
 
@@ -1195,6 +1258,22 @@ async function recalculateTournamentChipResults(db, tournamentId) {
       reason: 'invalid_winner_count',
       participants,
       winners
+    };
+  }
+
+  // Каждое место должно быть уникальным и идти от 1 до N.
+  if (
+    uniquePlaces !== participants ||
+    minPlace !== 1 ||
+    maxPlace !== participants
+  ) {
+    return {
+      calculated: false,
+      reason: 'invalid_places',
+      participants,
+      unique_places: uniquePlaces,
+      min_place: minPlace,
+      max_place: maxPlace
     };
   }
 
@@ -1217,6 +1296,11 @@ async function recalculateTournamentChipResults(db, tournamentId) {
 
       FROM pokereza_results r
 
+      JOIN pokereza_tournament_registrations reg
+        ON reg.tournament_id=r.tournament_id
+        AND reg.telegram_id=r.telegram_id
+        AND reg.status='registered'
+
       JOIN pokereza_tournaments t
         ON t.id=r.tournament_id
 
@@ -1237,7 +1321,6 @@ async function recalculateTournamentChipResults(db, tournamentId) {
     player_chips AS (
       SELECT
         *,
-
         (
           starting_stack::BIGINT *
           (
@@ -1246,7 +1329,6 @@ async function recalculateTournamentChipResults(db, tournamentId) {
             + addon_count::BIGINT * 2::BIGINT
           )
         )::BIGINT AS chips_issued
-
       FROM player_inputs
     ),
 
@@ -1297,6 +1379,7 @@ async function recalculateTournamentChipResults(db, tournamentId) {
     pool_chips: calculated.rows[0].pool_chips
   };
 }
+
 async function applySeasonPointsDelta(db, seasonId, telegramId, delta) {
   if (seasonId == null || Number(delta) === 0) return;
 
@@ -4503,38 +4586,40 @@ const binding = await resolveTournamentSeriesBinding(c, {
 });
 
     const q = await c.query(`
-      INSERT INTO pokereza_tournaments (
-        name, date_label, start_time,
-        re_cost, re_max,
-        addon_enabled, addon_cost, addon_chips,
-        addon_level, addon_window,
-        tour_k, players, description, created_by,
-        season_id, series_id, series_order
-      )
-      VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-        $11,$12,$13,$14,$15,$16,$17
-      )
-      RETURNING *
-    `, [
-      t.name.trim(),
-      t.date || '',
-      new Date(t.startTime || Date.now()),
-      t.reCost || 0,
-      t.reMax || 0,
-      !!t.addonEnabled,
-      t.addonCost || 0,
-      t.addonChips || 0,
-      t.addonLevel || 4,
-      t.addonWindow || 5,
-      t.tourK || 1,
-      t.players || 6,
-      t.description || '',
-      req.tgUser.id,
-      binding.seasonId,
-      binding.seriesId,
-      binding.seriesOrder
-    ]);
+     
+const q = await c.query(`
+  INSERT INTO pokereza_tournaments (
+    name, date_label, start_time,
+    re_cost, re_max,
+    addon_enabled, addon_cost,
+    addon_level, addon_window,
+    tour_k, players, description, created_by,
+    season_id, series_id, series_order
+  )
+  VALUES (
+    $1,$2,$3,$4,$5,$6,$7,$8,
+    $9,$10,$11,$12,$13,$14,$15,$16
+  )
+  RETURNING *
+`, [
+  t.name.trim(),
+  t.date || '',
+  new Date(t.startTime || Date.now()),
+  t.reCost || 0,
+  t.reMax || 0,
+  !!t.addonEnabled,
+  t.addonCost || 0,
+  t.addonLevel || 4,
+  t.addonWindow || 5,
+  t.tourK || 1,
+  t.players || 6,
+  t.description || '',
+  req.tgUser.id,
+  binding.seasonId,
+  binding.seriesId,
+  binding.seriesOrder
+]);
+
 
     await writeAudit(
       c,
@@ -4660,48 +4745,48 @@ if (
         : old.series_order
     });
 
-    const q = await c.query(`
-      UPDATE pokereza_tournaments
-      SET
-        name=$1,
-        date_label=$2,
-        start_time=$3,
-        re_cost=$4,
-        re_max=$5,
-        addon_enabled=$6,
-        addon_cost=$7,
-        addon_chips=$8,
-        addon_level=$9,
-        addon_window=$10,
-        tour_k=$11,
-        players=$12,
-        description=$13,
-        season_id=$14,
-series_id=$15,
-series_order=$16,
-starting_stack=$17
-WHERE id=$18
-RETURNING *
-    `, [
-      t.name,
-      t.date || '',
-      new Date(t.startTime || Date.now()),
-      t.reCost || 0,
-      t.reMax || 0,
-      !!t.addonEnabled,
-      t.addonCost || 0,
-      t.addonChips || 0,
-      t.addonLevel || 4,
-      t.addonWindow || 5,
-      t.tourK || 1,
-      t.players || 6,
-      t.description || '',
-      binding.seasonId,
-binding.seriesId,
-binding.seriesOrder,
-startingStack,
-req.params.id
-    ]);
+   
+const q = await c.query(`
+  UPDATE pokereza_tournaments
+  SET
+    name=$1,
+    date_label=$2,
+    start_time=$3,
+    re_cost=$4,
+    re_max=$5,
+    addon_enabled=$6,
+    addon_cost=$7,
+    addon_level=$8,
+    addon_window=$9,
+    tour_k=$10,
+    players=$11,
+    description=$12,
+    season_id=$13,
+    series_id=$14,
+    series_order=$15,
+    starting_stack=$16
+  WHERE id=$17
+  RETURNING *
+`, [
+  t.name,
+  t.date || '',
+  new Date(t.startTime || Date.now()),
+  t.reCost || 0,
+  t.reMax || 0,
+  !!t.addonEnabled,
+  t.addonCost || 0,
+  t.addonLevel || 4,
+  t.addonWindow || 5,
+  t.tourK || 1,
+  t.players || 6,
+  t.description || '',
+  binding.seasonId,
+  binding.seriesId,
+  binding.seriesOrder,
+  startingStack,
+  req.params.id
+]);
+
 
     await syncTournamentPlayerLimits(c, req.params.id);
 
