@@ -313,7 +313,10 @@ async function initPostgres() {
       addon_enabled BOOLEAN NOT NULL DEFAULT FALSE, addon_cost INTEGER NOT NULL DEFAULT 0,
       addon_chips INTEGER NOT NULL DEFAULT 0, addon_level INTEGER NOT NULL DEFAULT 4,
       addon_window INTEGER NOT NULL DEFAULT 5, tour_k NUMERIC(6,2) NOT NULL DEFAULT 1,
-      players INTEGER NOT NULL DEFAULT 6, starting_stack INTEGER NOT NULL DEFAULT 10000   CHECK (starting_stack > 0), description TEXT NOT NULL DEFAULT '',
+      players INTEGER NOT NULL DEFAULT 6,
+starting_stack INTEGER DEFAULT 10000
+  CHECK (starting_stack IS NULL OR starting_stack > 0),
+description TEXT NOT NULL DEFAULT '',
       published BOOLEAN NOT NULL DEFAULT FALSE, finished BOOLEAN NOT NULL DEFAULT FALSE,
       created_by TEXT REFERENCES pokereza_users(telegram_id), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ
     );
@@ -633,41 +636,30 @@ CREATE INDEX IF NOT EXISTS pokereza_series_rewards_player_idx
       ADD COLUMN IF NOT EXISTS series_id BIGINT,
       ADD COLUMN IF NOT EXISTS series_order INTEGER;
 -- Стартовый стек турнира.
+-- Старым турнирам оставляем NULL.
+-- Новым автоматически назначаем 10000.
 ALTER TABLE pokereza_tournaments
-  ADD COLUMN IF NOT EXISTS starting_stack INTEGER NOT NULL DEFAULT 10000
-  CHECK (starting_stack > 0);
-    DO $$
-    BEGIN
-      IF NOT EXISTS (
-        SELECT 1
-        FROM pg_constraint
-        WHERE conname = 'pokereza_tournaments_series_season_fk'
-          AND conrelid = 'pokereza_tournaments'::regclass
-      ) THEN
-        ALTER TABLE pokereza_tournaments
-          ADD CONSTRAINT pokereza_tournaments_series_season_fk
-          FOREIGN KEY (series_id, season_id)
-          REFERENCES pokereza_series(id, season_id)
-          ON DELETE RESTRICT;
-      END IF;
+  ADD COLUMN IF NOT EXISTS starting_stack INTEGER;
 
-      IF NOT EXISTS (
-        SELECT 1
-        FROM pg_constraint
-        WHERE conname = 'pokereza_tournaments_series_order_check'
-          AND conrelid = 'pokereza_tournaments'::regclass
-      ) THEN
-        ALTER TABLE pokereza_tournaments
-          ADD CONSTRAINT pokereza_tournaments_series_order_check
-          CHECK (
-            (series_id IS NULL AND series_order IS NULL)
-            OR
-            (series_id IS NOT NULL AND series_order IS NOT NULL
-              AND series_order > 0)
-          );
-      END IF;
-    END $$;
+ALTER TABLE pokereza_tournaments
+  ALTER COLUMN starting_stack DROP NOT NULL;
 
+ALTER TABLE pokereza_tournaments
+  ALTER COLUMN starting_stack SET DEFAULT 10000;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'pokereza_tournaments_starting_stack_check'
+      AND conrelid = 'pokereza_tournaments'::regclass
+  ) THEN
+    ALTER TABLE pokereza_tournaments
+      ADD CONSTRAINT pokereza_tournaments_starting_stack_check
+      CHECK (starting_stack IS NULL OR starting_stack > 0);
+  END IF;
+END $$;
     CREATE INDEX IF NOT EXISTS pokereza_tournaments_season_idx
       ON pokereza_tournaments(season_id);
 
@@ -4392,24 +4384,38 @@ app.put('/api/tournaments/:id', telegramAuth, requireAppAdmin, async (req, res) 
     }
 
     const old = current.rows[0];
-    const startingStack = Object.prototype.hasOwnProperty.call(
-  t,
-  'startingStack'
-)
-  ? Number(t.startingStack)
-  : Number(old.starting_stack);
+    const startingStack =
+  t.startingStack === null ||
+  t.startingStack === undefined ||
+  t.startingStack === ''
+    ? (
+        old.starting_stack == null
+          ? null
+          : Number(old.starting_stack)
+      )
+    : Number(t.startingStack);
 
 if (
-  !Number.isSafeInteger(startingStack) ||
-  startingStack <= 0 ||
-  startingStack > 2147483647
+  startingStack !== null &&
+  (
+    !Number.isSafeInteger(startingStack) ||
+    startingStack <= 0 ||
+    startingStack > 2147483647
+  )
 ) {
-  throw new Error('Стартовый стек должен быть положительным целым числом.');
+  throw new Error(
+    'Стартовый стек должен быть положительным целым числом.'
+  );
 }
+
+const oldStartingStack =
+  old.starting_stack == null
+    ? null
+    : Number(old.starting_stack);
 
 if (
   old.finished &&
-  startingStack !== Number(old.starting_stack)
+  startingStack !== oldStartingStack
 ) {
   throw new Error(
     'Нельзя изменить стартовый стек завершённого турнира.'
