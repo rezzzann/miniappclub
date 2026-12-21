@@ -4584,9 +4584,6 @@ const binding = await resolveTournamentSeriesBinding(c, {
   ...t,
   seasonId: defaultSeasonId
 });
-
-    const q = await c.query(`
-     
 const q = await c.query(`
   INSERT INTO pokereza_tournaments (
     name, date_label, start_time,
