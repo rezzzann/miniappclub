@@ -383,6 +383,41 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_history_idx
 
 CREATE INDEX IF NOT EXISTS pokereza_tournament_purchases_player_idx
   ON pokereza_tournament_purchases(tournament_id, telegram_id, purchase_type, status);
+  CREATE TABLE IF NOT EXISTS pokereza_tournament_chip_results (
+  id BIGSERIAL PRIMARY KEY,
+
+  tournament_id BIGINT NOT NULL
+    REFERENCES pokereza_tournaments(id) ON DELETE CASCADE,
+
+  telegram_id TEXT NOT NULL
+    REFERENCES pokereza_users(telegram_id) ON DELETE CASCADE,
+
+  place INTEGER NOT NULL CHECK (place > 0),
+
+  starting_stack INTEGER NOT NULL
+    CHECK (starting_stack > 0),
+
+  reentry_count INTEGER NOT NULL DEFAULT 0
+    CHECK (reentry_count >= 0),
+
+  addon_count INTEGER NOT NULL DEFAULT 0
+    CHECK (addon_count >= 0),
+
+  chips_issued BIGINT NOT NULL
+    CHECK (chips_issued >= 0),
+
+  pool_chips BIGINT NOT NULL
+    CHECK (pool_chips >= 0),
+
+  net_result BIGINT NOT NULL,
+
+  calculated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  UNIQUE (tournament_id, telegram_id)
+);
+
+CREATE INDEX IF NOT EXISTS pokereza_tournament_chip_results_player_idx
+  ON pokereza_tournament_chip_results(telegram_id, tournament_id);
     CREATE INDEX IF NOT EXISTS pokereza_users_rating_idx ON pokereza_users(rating_pts DESC);
     CREATE INDEX IF NOT EXISTS pokereza_tournaments_start_idx ON pokereza_tournaments(start_time);
     CREATE INDEX IF NOT EXISTS pokereza_results_user_idx ON pokereza_results(telegram_id);
@@ -1099,7 +1134,169 @@ function calculateAwardedPoints(
     (base[p] || 0) * fk * multiplier * purchaseBonus
   );
 }
+async function recalculateTournamentChipResults(db, tournamentId) {
+  const tournament = await db.query(`
+    SELECT id, finished, starting_stack
+    FROM pokereza_tournaments
+    WHERE id=$1
+    FOR UPDATE
+  `, [tournamentId]);
 
+  if (!tournament.rowCount) {
+    throw new Error('Турнир для расчёта фишек не найден.');
+  }
+
+  const t = tournament.rows[0];
+
+  // Удаляем предыдущий расчёт.
+  // Все действия выполняются в общей транзакции.
+  await db.query(`
+    DELETE FROM pokereza_tournament_chip_results
+    WHERE tournament_id=$1
+  `, [tournamentId]);
+
+  if (!t.finished) {
+    return {
+      calculated: false,
+      reason: 'not_finished'
+    };
+  }
+
+  if (t.starting_stack == null) {
+    return {
+      calculated: false,
+      reason: 'starting_stack_not_set'
+    };
+  }
+
+  const summary = await db.query(`
+    SELECT
+      COUNT(*)::INTEGER AS participants,
+      COUNT(*) FILTER (
+        WHERE place=1
+      )::INTEGER AS winners
+    FROM pokereza_results
+    WHERE tournament_id=$1
+  `, [tournamentId]);
+
+  const participants = Number(summary.rows[0].participants);
+  const winners = Number(summary.rows[0].winners);
+
+  if (participants === 0) {
+    return {
+      calculated: false,
+      reason: 'no_results'
+    };
+  }
+
+  if (winners !== 1) {
+    return {
+      calculated: false,
+      reason: 'invalid_winner_count',
+      participants,
+      winners
+    };
+  }
+
+  const calculated = await db.query(`
+    WITH player_inputs AS (
+      SELECT
+        r.tournament_id,
+        r.telegram_id,
+        r.place,
+
+        COUNT(p.id) FILTER (
+          WHERE p.purchase_type='reentry'
+        )::INTEGER AS reentry_count,
+
+        COUNT(p.id) FILTER (
+          WHERE p.purchase_type='addon'
+        )::INTEGER AS addon_count,
+
+        t.starting_stack
+
+      FROM pokereza_results r
+
+      JOIN pokereza_tournaments t
+        ON t.id=r.tournament_id
+
+      LEFT JOIN pokereza_tournament_purchases p
+        ON p.tournament_id=r.tournament_id
+        AND p.telegram_id=r.telegram_id
+        AND p.status='active'
+
+      WHERE r.tournament_id=$1
+
+      GROUP BY
+        r.tournament_id,
+        r.telegram_id,
+        r.place,
+        t.starting_stack
+    ),
+
+    player_chips AS (
+      SELECT
+        *,
+
+        (
+          starting_stack::BIGINT *
+          (
+            1::BIGINT
+            + reentry_count::BIGINT
+            + addon_count::BIGINT * 2::BIGINT
+          )
+        )::BIGINT AS chips_issued
+
+      FROM player_inputs
+    ),
+
+    pool AS (
+      SELECT
+        COALESCE(SUM(chips_issued),0)::BIGINT AS pool_chips
+      FROM player_chips
+    )
+
+    INSERT INTO pokereza_tournament_chip_results (
+      tournament_id,
+      telegram_id,
+      place,
+      starting_stack,
+      reentry_count,
+      addon_count,
+      chips_issued,
+      pool_chips,
+      net_result
+    )
+
+    SELECT
+      p.tournament_id,
+      p.telegram_id,
+      p.place,
+      p.starting_stack,
+      p.reentry_count,
+      p.addon_count,
+      p.chips_issued,
+      pool.pool_chips,
+
+      CASE
+        WHEN p.place=1
+          THEN pool.pool_chips-p.chips_issued
+        ELSE -p.chips_issued
+      END
+
+    FROM player_chips p
+    CROSS JOIN pool
+
+    RETURNING *
+  `, [tournamentId]);
+
+  return {
+    calculated: true,
+    participants: calculated.rowCount,
+    starting_stack: Number(t.starting_stack),
+    pool_chips: calculated.rows[0].pool_chips
+  };
+}
 async function applySeasonPointsDelta(db, seasonId, telegramId, delta) {
   if (seasonId == null || Number(delta) === 0) return;
 
@@ -4087,7 +4284,17 @@ app.post(
 
       const tournamentId = String(req.params.tournamentId);
       const purchaseId = String(req.params.purchaseId);
+const tournamentLock = await c.query(
+  `SELECT id
+   FROM pokereza_tournaments
+   WHERE id=$1
+   FOR UPDATE`,
+  [tournamentId]
+);
 
+if (!tournamentLock.rowCount) {
+  throw new Error('Турнир не найден.');
+}
      const purchase = await c.query(`
         SELECT
           p.*,
@@ -4242,7 +4449,10 @@ await setBalanceHistoryContext(c, {
           original_audit_id:Number(p.audit_log_id)
         }
       );
-
+await recalculateTournamentChipResults(
+  c,
+  tournamentId
+);
       await c.query('COMMIT');
 
       res.json({
@@ -4531,7 +4741,106 @@ req.params.id
 });
 
 app.post('/api/tournaments/:id/publish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET published=TRUE WHERE id=$1 RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(404).json({ok:false,error:'Турнир не найден.'});await writeAudit(pgPool,req.tgUser.id,'tournament.published','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
-app.post('/api/tournaments/:id/finish', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query('UPDATE pokereza_tournaments SET finished=TRUE,finished_at=NOW() WHERE id=$1 AND published=TRUE RETURNING *',[req.params.id]); if(!q.rowCount)return res.status(400).json({ok:false,error:'Нельзя завершить неопубликованный или отсутствующий турнир.'});await writeAudit(pgPool,req.tgUser.id,'tournament.finished','tournament',req.params.id,null,{name:q.rows[0].name});res.json({ok:true,tournament:q.rows[0]}); });
+app.post(
+  '/api/tournaments/:id/finish',
+  telegramAuth,
+  requireAppAdmin,
+  async (req, res) => {
+    const c = await pgPool.connect();
+
+    try {
+      await c.query('BEGIN');
+
+      const q = await c.query(`
+        UPDATE pokereza_tournaments
+        SET
+          finished=TRUE,
+          finished_at=NOW()
+        WHERE id=$1
+          AND published=TRUE
+        RETURNING *
+      `, [req.params.id]);
+
+      if (!q.rowCount) {
+        throw new Error(
+          'Нельзя завершить неопубликованный или отсутствующий турнир.'
+        );
+      }
+
+      const chipStats = await recalculateTournamentChipResults(
+        c,
+        req.params.id
+      );
+
+      await writeAudit(
+        c,
+        req.tgUser.id,
+        'tournament.finished',
+        'tournament',
+        req.params.id,
+        null,
+        {
+          name: q.rows[0].name,
+          chip_stats: chipStats
+        }
+      );
+
+      await c.query('COMMIT');
+
+      res.json({
+        ok: true,
+        tournament: q.rows[0],
+        chipStats
+      });
+
+    } catch (e) {
+      await c.query('ROLLBACK');
+
+      res.status(400).json({
+        ok: false,
+        error: e.message
+      });
+
+    } finally {
+      c.release();
+    }
+  }
+);
+app.post(
+  '/api/admin/tournaments/:id/recalculate-chip-results',
+  telegramAuth,
+  requireAppAdmin,
+  async (req, res) => {
+    const c = await pgPool.connect();
+
+    try {
+      await c.query('BEGIN');
+
+      const chipStats = await recalculateTournamentChipResults(
+        c,
+        req.params.id
+      );
+
+      await c.query('COMMIT');
+
+      res.json({
+        ok: true,
+        chipStats
+      });
+
+    } catch (e) {
+      await c.query('ROLLBACK');
+
+      res.status(400).json({
+        ok: false,
+        error: e.message
+      });
+
+    } finally {
+      c.release();
+    }
+  }
+);
 app.get('/api/admin/players', telegramAuth, requireAppAdmin, async (req,res) => { const q=await pgPool.query(`SELECT u.telegram_id,u.username,u.first_name,u.last_name,u.nickname,u.rating_pts,u.balance_tj,u.wins_override,COALESCE(u.wins_override,COUNT(r.id) FILTER (WHERE r.place=1)::int)::int AS wins FROM pokereza_users u LEFT JOIN pokereza_results r ON r.telegram_id=u.telegram_id GROUP BY u.telegram_id ORDER BY u.first_name NULLS LAST,u.username NULLS LAST`);res.json({ok:true,players:q.rows.map(r=>({...r,rating_pts:Number(r.rating_pts),balance_tj:Number(r.balance_tj),wins:Number(r.wins)}))}); });
 // Полное удаление профиля Mini App. MongoDB старого Telegram-бота рассадки не затрагивается.
 app.delete('/api/admin/players/:telegramId', telegramAuth, requireAppAdmin, async (req,res) => {
@@ -5023,6 +5332,10 @@ await c.query(
     }
   }
 );
+    await recalculateTournamentChipResults(
+  c,
+  before.tournament_id
+);
     await c.query('COMMIT'); res.json({ok:true,result:updated.rows[0]});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
@@ -5121,6 +5434,14 @@ await c.query(
 );
     await writeAudit(c,req.tgUser.id,'result.deleted','result',id,r.telegram_id,{tournament_id:r.tournament_id,tournament_name:r.tournament_name,place:r.place,field_size:r.field_size,points_awarded:Number(r.points_awarded),before:{...r,points_awarded:Number(r.points_awarded),tour_k:Number(r.tour_k)}});
     await c.query('DELETE FROM pokereza_results WHERE id=$1',[id]);
+    await recalculateTournamentChipResults(
+  c,
+  r.tournament_id
+);
+    await recalculateTournamentChipResults(
+  c,
+  tournamentId
+);
     await c.query('COMMIT'); res.json({ok:true});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
@@ -6600,7 +6921,27 @@ app.post('/api/admin/audit-log/:id/rollback', telegramAuth, requireAppAdmin, asy
     const prior=await c.query('SELECT id FROM pokereza_audit_log WHERE rollback_of=$1 LIMIT 1',[a.id]);
     if(prior.rowCount) throw new Error('Для этой операции уже существует запись об отмене.');
     let description='';
+const chipRecalcTournamentId =
+  d.tournament_id ??
+  d.before?.tournament_id ??
+  null;
 
+if (
+  ['result.created','result.updated','result.deleted'].includes(a.action) &&
+  chipRecalcTournamentId != null
+) {
+  const tournamentLock = await c.query(
+    `SELECT id
+     FROM pokereza_tournaments
+     WHERE id=$1
+     FOR UPDATE`,
+    [chipRecalcTournamentId]
+  );
+
+  if (!tournamentLock.rowCount) {
+    throw new Error('Турнир для пересчёта фишек не найден.');
+  }
+}
 if(
   a.action==='registration.created' ||
   a.action==='registration.admin_created'
@@ -7401,7 +7742,15 @@ await setBalanceHistoryContext(c, {
 } else {
   throw new Error('Для этой операции пока нет безопасного обработчика отката. Запись сохранена без изменений.');
 }
-
+if (
+  ['result.created','result.updated','result.deleted'].includes(a.action) &&
+  chipRecalcTournamentId != null
+) {
+  await recalculateTournamentChipResults(
+    c,
+    chipRecalcTournamentId
+  );
+}
     await c.query(`UPDATE pokereza_audit_log SET rollback_status='rolled_back',rolled_back_at=NOW(),rolled_back_by=$1 WHERE id=$2`,[String(req.tgUser.id),a.id]);
     const rollbackAuditId=await writeAudit(c,req.tgUser.id,'audit.rollback','audit',a.id,a.target_telegram_id,{rollback_of:Number(a.id),original_action:a.action,description});
     await c.query('UPDATE pokereza_audit_log SET rollback_of=$1 WHERE id=$2',[a.id,rollbackAuditId]);
