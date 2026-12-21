@@ -298,6 +298,60 @@ function profileJson(row) {
     created_at: row.created_at
   };
 }
+
+async function getPlayerChipStats(telegramId) {
+  const result = await pgPool.query(`
+    SELECT
+      COUNT(*)::int AS participations,
+
+      COUNT(*) FILTER (
+        WHERE place = 1
+      )::int AS wins,
+
+      COALESCE(
+        SUM(net_result::numeric),
+        0
+      )::text AS total_balance,
+
+      COALESCE(
+        SUM(net_result::numeric)
+          FILTER (WHERE net_result > 0),
+        0
+      )::text AS earned,
+
+      COALESCE(
+        SUM(net_result::numeric * -1)
+          FILTER (WHERE net_result < 0),
+        0
+      )::text AS lost
+
+    FROM pokereza_tournament_chip_results
+    WHERE telegram_id = $1
+  `, [String(telegramId)]);
+
+  const row = result.rows[0];
+
+  const participations = Number(row.participations || 0);
+  const wins = Number(row.wins || 0);
+
+  const totalBalance = BigInt(row.total_balance || '0');
+  const earned = BigInt(row.earned || '0');
+  const lost = BigInt(row.lost || '0');
+
+  return {
+    balance: totalBalance > 0n
+      ? totalBalance.toString()
+      : '0',
+
+    earned: earned.toString(),
+    lost: lost.toString(),
+
+    win_rate: participations > 0
+      ? Math.round((wins / participations) * 1000) / 10
+      : 0
+  };
+}
+
 async function initPostgres() {
   await pgPool.query(`
     CREATE TABLE IF NOT EXISTS pokereza_users (
@@ -3302,7 +3356,7 @@ app.post('/api/auth/telegram/check', async (req,res) => {
   }
 });
 app.post('/api/auth/telegram', telegramAuth, (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
-app.get('/api/me', telegramAuth, async (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
+ app.get('/api/me', telegramAuth, async (req, res) => {   try {     const chipStats = await getPlayerChipStats(req.tgUser.id);      res.json({       ok: true,       user: {         ...profileJson(req.profile),         chip_stats: chipStats       }     });   } catch (e) {     console.error('Profile chip statistics:', e);      res.status(500).json({       ok: false,       error: 'Не удалось загрузить статистику фишек.'     });   } });
 
 app.get('/api/profile/balance-history', telegramAuth, async (req,res) => {
   try {
@@ -3642,6 +3696,7 @@ app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
 
     const q=await pgPool.query(`
       SELECT
+      u.telegram_id,
         u.nickname,
         u.photo_url,
         u.rating_pts,
@@ -3671,7 +3726,7 @@ app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
     }
 
     const p=q.rows[0];
-
+const chipStats = await getPlayerChipStats(p.telegram_id);
     res.json({
       ok:true,
       player:{
@@ -3682,6 +3737,7 @@ app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
         tournaments:Number(p.tournaments),
         wins:Number(p.wins),
         top3:Number(p.top3),
+        chip_stats: chipStats,
         created_at:p.created_at
       }
     });
