@@ -3352,7 +3352,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div id="adminEditor" style="display:none">
 <button class="back-admin" onclick="backToTournamentList()">← К СПИСКУ ТУРНИРОВ</button>
 <div class="section-head"><h2 id="editorHeading">Настройки турнира</h2><span id="editorState">ЧЕРНОВИК</span></div>
-<div class="admin-tabs">   <button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button>   <button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Реэнтри и аддон</button>   <button class="admin-tab" id="purchasesTabButton" onclick="showAdminTab('purchasesTab',this)" disabled>Докуп</button>   <button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button> </div>
+<div class="admin-tabs">   <button class="admin-tab active" onclick="showAdminTab('cardTab',this)">Карточка турнира</button>   <button class="admin-tab" onclick="showAdminTab('reentryTab',this)">Стек, реэнтри и аддоны</button>   <button class="admin-tab" id="purchasesTabButton" onclick="showAdminTab('purchasesTab',this)" disabled>Докуп</button>   <button class="admin-tab" onclick="showAdminTab('statusTab',this)">Статус</button> </div>
 <div class="admin-tab-panel" id="cardTab"><div class="panel">
 <label class="sub">Название турнира</label><input id="admName" value="POKEREZA FRIDAY #01" class="adm-input">
  
@@ -3440,11 +3440,50 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <div class="admin-tab-panel" id="reentryTab" style="display:none">
 
   <div class="section-head">
-    <h2>Настройки реэнтри и аддона</h2>
+    <h2>Настройки стека, реэнтри и аддонов</h2>
     <span>УСЛОВИЯ ТУРНИРА</span>
   </div>
 
   <div class="panel">
+
+    <div class="section-head">
+      <h2>Стартовый стек</h2>
+      <span>СТАРТОВЫЕ ФИШКИ</span>
+    </div>
+
+    <div class="admin-grid">
+      <div>
+        <label class="sub" for="admStartingStack">
+          Стартовый стек (фишек)
+        </label>
+
+        <input
+          id="admStartingStack"
+          type="number"
+          min="1"
+          max="2147483647"
+          step="1"
+          value="10000"
+          placeholder="10000"
+          class="adm-input"
+        >
+      </div>
+    </div>
+
+    <p class="muted-note">
+      Укажи количество стартовых фишек для каждого участника.
+      Значение можно изменять до завершения турнира.
+    </p>
+
+    <button class="action" onclick="saveTournament()">
+      СОХРАНИТЬ СТЕК
+    </button>
+
+    <div class="sub" id="admStackMsg" style="margin-top:9px"></div>
+
+    <div class="divider"
+         style="margin:22px 0;border-top:1px solid var(--line)">
+    </div>
 
     <div class="section-head">
       <h2>Реэнтри</h2>
@@ -5010,6 +5049,11 @@ function openTournament(id){
  document.getElementById('editorHeading').textContent=selectedTournament.name+' · настройки';
  document.getElementById('admName').value=selectedTournament.name;
  document.getElementById('admStartTime').value=localDateTimeValue(new Date(selectedTournament.startTime));
+ document.getElementById('admStartingStack').value =
+  Number(selectedTournament.startingStack) || 10000;
+
+document.getElementById('admStartingStack').disabled =
+  !!selectedTournament.finished;
  document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admAddonEnabled').value=selectedTournament.addonEnabled?'yes':'no';document.getElementById('admAddonCost').value=selectedTournament.addonCost||0;document.getElementById('admAddonChips').value=selectedTournament.addonChips||0;document.getElementById('admAddonLevel').value=selectedTournament.addonLevel||4;document.getElementById('admAddonWindow').value=selectedTournament.addonWindow||5;
  document.getElementById('admTourK').value=String(Number(selectedTournament.tourK)||1);document.getElementById('admPlayers').value=selectedTournament.players;
 document.getElementById('admDesc').value=selectedTournament.description;
@@ -5160,6 +5204,11 @@ function onTournamentSeriesChange() {
 
  function applyTournament(){
  if(!selectedTournament)return;
+  const startingStack = Math.floor(
+  Number(document.getElementById('admStartingStack').value) || 10000
+);
+
+selectedTournament.startingStack = startingStack;
  const name=document.getElementById('admName').value.trim()||'Новый турнир';
  const re=Math.max(0,Number(document.getElementById('admReCost').value)||0),max=Math.max(0,Number(document.getElementById('admReMax').value)||0),k=Number(document.getElementById('admTourK').value)||1;
  syncFieldCoefficient();if (
@@ -5216,6 +5265,16 @@ if (
   previewSeriesLine.remove();
 }document.getElementById('previewDate').textContent=formatLocalDate(new Date(selectedTournament.startTime));
  const previewMeta=document.getElementById('previewMeta');previewMeta.querySelectorAll('.conditional-meta').forEach(x=>x.remove());
+  const stackTag = document.createElement('span');
+
+stackTag.className = 'conditional-meta';
+stackTag.textContent =
+  'Стек: ' + startingStack.toLocaleString('ru-RU');
+
+previewMeta.insertBefore(
+  stackTag,
+  document.getElementById('previewK')
+);
  if(max!==0){const reTag=document.createElement('span');reTag.className='conditional-meta';reTag.textContent='Реэнтри: '+re+' TJ · '+reentryLabel(max);previewMeta.insertBefore(reTag,document.getElementById('previewK'));}
  if(selectedTournament.addonEnabled){const addonTag=document.createElement('span');addonTag.className='conditional-meta';addonTag.textContent='Аддон: '+selectedTournament.addonChips+' фишек · '+selectedTournament.addonCost+' TJ · после уровня '+selectedTournament.addonLevel;previewMeta.insertBefore(addonTag,document.getElementById('previewK'));}
  document.getElementById('addonSettingsFields').style.display=selectedTournament.addonEnabled?'block':'none';
@@ -5225,14 +5284,110 @@ if (
  document.getElementById('admSaveMsg').textContent='Изменения подготовлены. Нажми «СОХРАНИТЬ», чтобы записать их на сервер.';
  document.getElementById('editorHeading').textContent=name+' · настройки';renderAdminList();refreshTournamentStatus();
 }
-async function tournamentPayload(t){return {seasonId: t.seasonId || null,
-seriesId: t.seriesId || null,
-seriesOrder: t.seriesOrder || null,name:t.name,date:t.date||'',startTime:new Date(t.startTime).toISOString(),reCost:t.reCost,reMax:t.reMax,addonEnabled:!!t.addonEnabled,addonCost:t.addonCost,addonChips:t.addonChips,addonLevel:t.addonLevel,addonWindow:t.addonWindow,tourK:t.tourK,players:t.players,description:t.description||''};}
-async function saveTournament(){
- if(!selectedTournament)return;
- applyTournament();
- try{const payload=await tournamentPayload(selectedTournament);const data=await apiRequest('/api/tournaments/'+selectedTournament.id,{method:'PUT',body:JSON.stringify(payload)});document.getElementById('admSaveMsg').textContent='Изменения сохранены на сервере.';await loadSharedData();selectedTournament=tournaments.find(t=>t.id===String(data.tournament.id))||selectedTournament;await loadTournamentPurchases();document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';}
- catch(e){document.getElementById('admSaveMsg').textContent='Ошибка сохранения: '+e.message;alert('Не удалось сохранить турнир: '+e.message);}
+async function tournamentPayload(t) {
+  return {
+    seasonId: t.seasonId || null,
+    seriesId: t.seriesId || null,
+    seriesOrder: t.seriesOrder || null,
+
+    name: t.name,
+    date: t.date || '',
+    startTime: new Date(t.startTime).toISOString(),
+
+    startingStack: Number(t.startingStack) || 10000,
+
+    reCost: t.reCost,
+    reMax: t.reMax,
+
+    addonEnabled: !!t.addonEnabled,
+    addonCost: t.addonCost,
+    addonChips: t.addonChips,
+    addonLevel: t.addonLevel,
+    addonWindow: t.addonWindow,
+
+    tourK: t.tourK,
+    players: t.players,
+    description: t.description || ''
+  };
+}
+async function saveTournament() {
+  if (!selectedTournament) return;
+
+  const stackInput = document.getElementById('admStartingStack');
+  const stackMsg = document.getElementById('admStackMsg');
+
+  const startingStack = Number(stackInput.value);
+
+  if (
+    !Number.isSafeInteger(startingStack) ||
+    startingStack <= 0 ||
+    startingStack > 2147483647
+  ) {
+    stackMsg.textContent =
+      'Укажи корректное положительное значение стартового стека.';
+
+    stackInput.focus();
+    return;
+  }
+
+  if (
+    selectedTournament.finished &&
+    startingStack !== Number(selectedTournament.startingStack)
+  ) {
+    stackMsg.textContent =
+      'Нельзя изменить стек завершённого турнира.';
+    return;
+  }
+
+  applyTournament();
+
+  try {
+    const payload = await tournamentPayload(selectedTournament);
+
+    const data = await apiRequest(
+      '/api/tournaments/' + selectedTournament.id,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      }
+    );
+
+    const savedStack = Number(
+      data.tournament.starting_stack
+    ) || startingStack;
+
+    document.getElementById('admSaveMsg').textContent =
+      'Изменения сохранены на сервере.';
+
+    stackMsg.textContent =
+      'Стартовый стек сохранён: ' +
+      savedStack.toLocaleString('ru-RU') + '.';
+
+    await loadSharedData();
+
+    selectedTournament =
+      tournaments.find(
+        t => t.id === String(data.tournament.id)
+      ) || selectedTournament;
+
+    await loadTournamentPurchases();
+
+    document.getElementById('editorState').textContent =
+      selectedTournament.published
+        ? 'ОПУБЛИКОВАН'
+        : 'ЧЕРНОВИК';
+
+    refreshTournamentStatus();
+
+  } catch (e) {
+    document.getElementById('admSaveMsg').textContent =
+      'Ошибка сохранения: ' + e.message;
+
+    stackMsg.textContent =
+      'Не удалось сохранить стек: ' + e.message;
+
+    alert('Не удалось сохранить турнир: ' + e.message);
+  }
 }
 async function publishTournament(id){
  const t=tournaments.find(x=>x.id===String(id));if(!t)return;
@@ -5362,7 +5517,9 @@ const secondaryRow=document.createElement('div');
 secondaryRow.className='tournament-details-row';
 
 const secondaryItems=[];
-
+secondaryItems.push(
+  'Стек: ' + Number(t.startingStack || 10000).toLocaleString('ru-RU')
+);
 if(Number(t.reMax)!==0){
   secondaryItems.push(
     'Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax)
@@ -5514,7 +5671,9 @@ const secondaryRow=document.createElement('div');
 secondaryRow.className='event-meta-secondary';
 
 const secondaryItems=[];
-
+secondaryItems.push(
+  'Стек: ' + Number(t.startingStack || 10000).toLocaleString('ru-RU')
+);
 if(Number(t.reMax)!==0){
   secondaryItems.push(
     'Реэнтри: '+t.reCost+' TJ · '+reentryLabel(t.reMax)
@@ -5677,7 +5836,9 @@ function makeFinishedTournamentCard(t, place = null){
   secondary.className = 'event-meta-secondary';
 
   const items = [];
-
+items.push(
+  'Стек: ' + Number(t.startingStack || 10000).toLocaleString('ru-RU')
+);
   if(Number(t.reMax) !== 0){
     items.push('Реэнтри: ' + t.reCost + ' TJ · ' + reentryLabel(t.reMax));
   }
@@ -5755,7 +5916,11 @@ if (seriesLine) {
 
   const meta = card.querySelector('.event-meta');
 
-  meta.innerHTML =
+ meta.innerHTML =
+    '<span>Стек: ' +
+      Number(t.startingStack || 10000).toLocaleString('ru-RU') +
+    '</span>' +
+
     (Number(t.reMax) !== 0
       ? '<span>Реэнтри: ' + t.reCost + ' TJ · ' +
         reentryLabel(t.reMax) + '</span>'
@@ -5919,8 +6084,15 @@ function refreshTournamentStatus(){
  const live=published.find(t=>now>=t.startTime)||null;const upcoming=published.filter(t=>now<t.startTime);
  const homeCard=document.getElementById('homeCurrentTournament'),noCurrent=document.getElementById('homeNoCurrentTournament'),upHost=document.getElementById('homePublishedEvents');
  homeCard.style.display=live?'block':'none';noCurrent.style.display=live||upcoming.length?'none':'flex';upHost.innerHTML='';
- if(live){document.getElementById('homeLiveName').textContent=live.name;document.getElementById('homeLiveStart').textContent='Начало: '+formatLocalDate(new Date(live.startTime));document.getElementById('homeLiveElapsed').textContent=formatDuration(now-live.startTime);document.getElementById('homeLiveMeta').innerHTML=(Number(live.reMax)!==0?'<span>Реэнтри: '+live.reCost+' TJ · '+reentryLabel(live.reMax)+'</span>':'')+(live.addonEnabled?'<span>Аддон: '+live.addonChips+' фишек · '+live.addonCost+' TJ</span>':'')+'<span>Участников: '+live.players+'</span>';document.getElementById('homeLiveDesc').textContent=live.description;}
+ if(live){document.getElementById('homeLiveName').textContent=live.name;document.getElementById('homeLiveStart').textContent='Начало: '+formatLocalDate(new Date(live.startTime));document.getElementById('homeLiveElapsed').textContent=formatDuration(now-live.startTime);document.getElementById('homeLiveMeta').innerHTML='<span>Стек: ' +
+  Number(live.startingStack || 10000).toLocaleString('ru-RU') +
+'</span>' +(Number(live.reMax)!==0?'<span>Реэнтри: '+live.reCost+' TJ · '+reentryLabel(live.reMax)+'</span>':'')+(live.addonEnabled?'<span>Аддон: '+live.addonChips+' фишек · '+live.addonCost+' TJ</span>':'')+'<span>Участников: '+live.players+'</span>';document.getElementById('homeLiveDesc').textContent=live.description;}
  upcoming.forEach(t=>upHost.append(makePublicEventCard(t)));
+ const stackInput = document.getElementById('admStartingStack');
+
+if (stackInput && selectedTournament) {
+  stackInput.disabled = !!selectedTournament.finished;
+}
  const t=selectedTournament,status=document.getElementById('adminTournamentStatus');if(status){const active=!!t&&t.published&&!t.finished&&now>=t.startTime;status.textContent=!t?'—':t.finished?'Завершён':!t.published?'Черновик · не опубликован':active?'Идёт':'Опубликован · ожидает начала';status.style.color=active?'#8ce0ae':'var(--gold2)';document.getElementById('adminTournamentStartLabel').textContent=t?formatLocalDate(new Date(t.startTime)):'—';document.getElementById('adminTournamentElapsed').textContent=active?formatDuration(now-t.startTime):'—';document.getElementById('finishTournamentBtn').disabled=!active;}
  renderPublicAchievements();
 renderTournamentSections();
@@ -8323,6 +8495,7 @@ seriesPlannedTournaments: t.series_planned_tournaments == null
   : Number(t.series_planned_tournaments),
     date: t.date_label || '',
     startTime: new Date(t.start_time).getTime(),
+   startingStack: Number(t.starting_stack) || 10000,
     reCost: Number(t.re_cost),
     reMax: Number(t.re_max),
     addonEnabled: t.addon_enabled,
