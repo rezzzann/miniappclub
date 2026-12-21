@@ -148,14 +148,18 @@ function renderChipStats(prefix, stats) {
       : '0') + '%';
 
   const earnedPercent = total > 0n
-    ? Number((earned * 10000n) / total) / 100
-    : 0;
+  ? Number((earned * 10000n) / total) / 100
+  : 0;
 
-  document.getElementById(prefix + 'ChipBarEarned').style.width =
-    earnedPercent + '%';
+const lostPercent = total > 0n
+  ? 100 - earnedPercent
+  : 0;
 
-  document.getElementById(prefix + 'ChipBarLost').style.width =
-    (100 - earnedPercent) + '%';
+document.getElementById(prefix + 'ChipBarEarned').style.width =
+  earnedPercent + '%';
+
+document.getElementById(prefix + 'ChipBarLost').style.width =
+  lostPercent + '%';
 }
 
  function telegramInitData(){return window.Telegram?.WebApp?.initData||'';}
