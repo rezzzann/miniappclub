@@ -5344,14 +5344,18 @@ async function saveTournament() {
     return;
   }
 
-  if (
-    selectedTournament.finished &&
-    startingStack !== Number(selectedTournament.startingStack)
-  ) {
-    stackMsg.textContent =
-      'Нельзя изменить стек завершённого турнира.';
-    return;
-  }
+ if (
+  selectedTournament.finished &&
+  startingStack !== (
+    selectedTournament.startingStack == null
+      ? null
+      : Number(selectedTournament.startingStack)
+  )
+) {
+  stackMsg.textContent =
+    'Нельзя изменить стек завершённого турнира.';
+  return;
+}
 
   applyTournament();
 
@@ -5539,7 +5543,9 @@ secondaryRow.className='tournament-details-row';
 
 const secondaryItems=[];
 secondaryItems.push(
-  'Стек: ' + Number(t.startingStack || 10000).toLocaleString('ru-RU')
+  t.startingStack == null
+    ? 'Стек не задан'
+    : 'Стек: ' + Number(t.startingStack).toLocaleString('ru-RU')
 );
 if(Number(t.reMax)!==0){
   secondaryItems.push(
