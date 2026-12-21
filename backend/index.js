@@ -5438,10 +5438,6 @@ await c.query(
   c,
   r.tournament_id
 );
-    await recalculateTournamentChipResults(
-  c,
-  tournamentId
-);
     await c.query('COMMIT'); res.json({ok:true});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
@@ -5847,7 +5843,10 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
         }
       );
     }
-
+    await recalculateTournamentChipResults(
+      c,
+      tournamentId
+    );
     await c.query('COMMIT');
 
     res.json({
