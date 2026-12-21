@@ -84,7 +84,81 @@ function finishPokerezaLoading(){
 }
 function setAuthStatus(message,type=''){const el=document.getElementById('authStatus');if(!el)return;el.textContent=message;el.className='auth-status'+(type?' '+type:'');}
 function formatProfileDate(value){if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric'}).format(d);}
-function telegramInitData(){return window.Telegram?.WebApp?.initData||'';}
+
+function formatChipAmount(value) {
+  let amount;
+
+  try {
+    amount = BigInt(value ?? '0');
+  } catch {
+    amount = 0n;
+  }
+
+  if (amount < 1000n) {
+    return amount.toLocaleString('ru-RU');
+  }
+
+  const divisor = amount >= 1000000n
+    ? 1000000n
+    : 1000n;
+
+  const suffix = amount >= 1000000n
+    ? 'M'
+    : 'K';
+
+  const scaled = (amount * 10000n) / divisor;
+  const whole = scaled / 10000n;
+
+  const fraction = (scaled % 10000n)
+    .toString()
+    .padStart(4, '0')
+    .replace(/0+$/, '');
+
+  return whole.toLocaleString('en-US') +
+    (fraction ? '.' + fraction : '') +
+    suffix;
+}
+
+function renderChipStats(prefix, stats) {
+  const data = stats || {
+    balance: '0',
+    earned: '0',
+    lost: '0',
+    win_rate: 0
+  };
+
+  const earned = BigInt(data.earned || '0');
+  const lost = BigInt(data.lost || '0');
+  const total = earned + lost;
+
+  document.getElementById(prefix + 'ChipBalance').textContent =
+    formatChipAmount(data.balance);
+
+  document.getElementById(prefix + 'ChipEarned').textContent =
+    formatChipAmount(data.earned);
+
+  document.getElementById(prefix + 'ChipLost').textContent =
+    formatChipAmount(data.lost);
+
+  const winRate = Number(data.win_rate || 0);
+
+  document.getElementById(prefix + 'ChipWinRate').textContent =
+    (Number.isFinite(winRate)
+      ? winRate.toFixed(1).replace(/\.0$/, '')
+      : '0') + '%';
+
+  const earnedPercent = total > 0n
+    ? Number((earned * 10000n) / total) / 100
+    : 0;
+
+  document.getElementById(prefix + 'ChipBarEarned').style.width =
+    earnedPercent + '%';
+
+  document.getElementById(prefix + 'ChipBarLost').style.width =
+    (100 - earnedPercent) + '%';
+}
+
+ function telegramInitData(){return window.Telegram?.WebApp?.initData||'';}
 async function apiRequest(path,options={}){
  const initData=telegramInitData();
  if(!initData)throw new Error('Открой Mini App через Telegram.');
@@ -242,6 +316,7 @@ function showTelegramProfile(user){
  document.getElementById('profilePTS').textContent=String(pts);
  document.getElementById('profileTJ').textContent=String(tj);
  document.getElementById('profileCreated').textContent=formatProfileDate(user.created_at);
+ renderChipStats('profile', user.chip_stats);
  const organizer=user.role==='admin';
  document.getElementById('adminAccessPanel').style.display=organizer?'block':'none';
  setAuthStatus('Профиль загружен из PostgreSQL.','ok');
@@ -793,6 +868,102 @@ header {
 .robot{position:relative;width:30px;height:25px;border:2px solid var(--gold);border-radius:8px;background:#17130d}.robot:before{content:"";position:absolute;left:6px;top:7px;width:4px;height:4px;border-radius:50%;background:var(--gold2);box-shadow:12px 0 var(--gold2),0 0 7px var(--gold2),12px 0 7px var(--gold2)}.robot:after{content:"";position:absolute;left:12px;top:-7px;height:6px;border-left:2px solid var(--gold)}.points-label{margin-top:22px;color:#b8ad99;font-size:11px;letter-spacing:1.4px;text-transform:uppercase}.points{font-size:39px;font-weight:850;letter-spacing:-1.5px;margin:2px 0 0;color:var(--gold2);text-shadow:0 0 24px #d9ad5835}.points small{font-size:12px;letter-spacing:1px;color:#c5a96f;font-weight:600}.hero-foot{display:flex;justify-content:space-between;align-items:center;margin-top:17px;padding-top:13px;border-top:1px solid #ffffff12;color:#aaa08e;font-size:10px}.pill{border:1px solid #d9ad5850;color:var(--gold2);border-radius:20px;padding:6px 9px;font-size:9px;letter-spacing:1px}
 .section-head{display:flex;align-items:center;justify-content:space-between;margin:25px 1px 12px}.section-head h2{font-size:14px;letter-spacing:.3px;margin:0}.section-head span{font-size:10px;color:var(--muted)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.stat{background:linear-gradient(150deg,#17191a,#101112);border:1px solid #ffffff12;border-radius:14px;padding:13px 10px}.stat strong{display:block;font-size:21px;color:#f0d39a;margin-bottom:4px}.stat span{font-size:9px;color:var(--muted);letter-spacing:.6px;text-transform:uppercase}
+ 
+.chip-stats-panel {
+  margin-top: 0;
+  padding: 14px;
+}
+
+.chip-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.chip-stat-item {
+  min-width: 0;
+  padding: 12px 10px;
+  border: 1px solid #ffffff12;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1b1d1d, #111313);
+}
+
+.chip-stat-item strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #e8c77e;
+  font-size: 20px;
+  font-weight: 850;
+  margin-bottom: 5px;
+}
+
+.chip-stat-item span {
+  color: #aaa08e;
+  font-size: 9px;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+
+.chip-stat-balance strong {
+  color: var(--gold2);
+}
+
+.chip-stat-winrate strong {
+  color: #e8c77e;
+}
+
+.chip-stat-item:nth-child(3) strong {
+  color: #69c78d;
+}
+
+.chip-stat-item:nth-child(4) strong {
+  color: #e47b70;
+}
+
+.chip-distribution {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  margin-top: 16px;
+  border-radius: 10px;
+  background: #292b2b;
+}
+
+.chip-distribution-earned {
+  width: 0;
+  background: linear-gradient(90deg, #286e48, #69c78d);
+  transition: width .3s ease;
+}
+
+.chip-distribution-lost {
+  width: 0;
+  background: linear-gradient(90deg, #a4473f, #e47b70);
+  transition: width .3s ease;
+}
+
+.chip-distribution-legend {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: #aaa08e;
+  font-size: 9px;
+}
+
+.public-chip-stats {
+  margin-top: 18px;
+  border-color: #d9ad5830;
+  background: linear-gradient(145deg, #201d17, #121414);
+}
+
+.chip-stats-heading {
+  margin-bottom: 12px;
+  color: var(--gold2);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
 .panel{background:linear-gradient(145deg,#161819,#101213);border:1px solid #ffffff12;border-radius:16px;padding:14px}.empty{display:flex;align-items:center;gap:12px}.empty-icon{width:39px;height:39px;border-radius:12px;background:#d9ad5812;border:1px solid #d9ad5833;display:grid;place-items:center;color:var(--gold);font-size:17px}.empty strong{font-size:12px;display:block;margin-bottom:4px}.empty p{font-size:10px;color:var(--muted);margin:0;line-height:1.4}
 .leader{display:flex;align-items:center;gap:11px;padding:12px 2px;border-bottom:1px solid #ffffff0d}.leader:last-child{border:0;padding-bottom:2px}.rank{width:23px;text-align:center;color:#b8a47c;font-weight:800;font-size:12px}.leader-avatar{width:32px;height:32px;border-radius:10px;background:#24211a;border:1px solid #6f572e;display:grid;place-items:center;color:#d9b873;font-size:11px}.leader-name{font-size:11px;font-weight:650;flex:1}.leader-name small{display:block;color:var(--muted);font-size:9px;margin-top:3px;font-weight:400}.leader-score{font-size:11px;color:var(--gold2);font-weight:750}
  /* ===== ПЬЕДЕСТАЛ РЕЙТИНГА ===== */
@@ -2947,6 +3118,45 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <div class="stat"><strong id="profileTJ">0</strong><span>Баланс TJ</span></div>
   <div class="stat"><strong id="profileCreated">—</strong><span>В клубе с</span></div>
 </div>
+ 
+<div class="section-head">
+  <h2>Статистика фишек</h2>
+</div>
+
+<div class="panel chip-stats-panel" id="profileChipStats">
+  <div class="chip-stats-grid">
+    <div class="chip-stat-item chip-stat-balance">
+      <strong id="profileChipBalance">0</strong>
+      <span>Общий баланс</span>
+    </div>
+
+    <div class="chip-stat-item chip-stat-winrate">
+      <strong id="profileChipWinRate">0%</strong>
+      <span>Процент побед</span>
+    </div>
+
+    <div class="chip-stat-item">
+      <strong id="profileChipEarned">0</strong>
+      <span>Заработано</span>
+    </div>
+
+    <div class="chip-stat-item">
+      <strong id="profileChipLost">0</strong>
+      <span>Потеряно</span>
+    </div>
+  </div>
+
+  <div class="chip-distribution">
+    <div class="chip-distribution-earned" id="profileChipBarEarned"></div>
+    <div class="chip-distribution-lost" id="profileChipBarLost"></div>
+  </div>
+
+  <div class="chip-distribution-legend">
+    <span>Заработано</span>
+    <span>Потеряно</span>
+  </div>
+</div>
+
 <div class="panel" style="margin-top:14px">
   <div class="sub">Профиль привязан к Telegram ID и будет доступен при входе с другого устройства через тот же Telegram-аккаунт.</div>
 </div>
@@ -3817,6 +4027,42 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       </div>
 
     </div>
+
+<div class="chip-stats-panel public-chip-stats" id="publicProfileChipStats">
+  <div class="chip-stats-heading">СТАТИСТИКА ФИШЕК</div>
+
+  <div class="chip-stats-grid">
+    <div class="chip-stat-item chip-stat-balance">
+      <strong id="publicProfileChipBalance">0</strong>
+      <span>Общий баланс</span>
+    </div>
+
+    <div class="chip-stat-item chip-stat-winrate">
+      <strong id="publicProfileChipWinRate">0%</strong>
+      <span>Процент побед</span>
+    </div>
+
+    <div class="chip-stat-item">
+      <strong id="publicProfileChipEarned">0</strong>
+      <span>Заработано</span>
+    </div>
+
+    <div class="chip-stat-item">
+      <strong id="publicProfileChipLost">0</strong>
+      <span>Потеряно</span>
+    </div>
+  </div>
+
+  <div class="chip-distribution">
+    <div class="chip-distribution-earned" id="publicProfileChipBarEarned"></div>
+    <div class="chip-distribution-lost" id="publicProfileChipBarLost"></div>
+  </div>
+
+  <div class="chip-distribution-legend">
+    <span>Заработано</span>
+    <span>Потеряно</span>
+  </div>
+</div>
 
     <div
       class="public-profile-since"
@@ -7552,6 +7798,7 @@ async function openPublicPlayerProfile(publicId) {
     if (requestId !== publicProfileRequestId) return;
 
     const p = data.player;
+   renderChipStats('publicProfile', p.chip_stats);
     const avatar = document.getElementById('publicProfileAvatar');
 
     document.getElementById('publicProfileNickname').textContent =
