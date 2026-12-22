@@ -7780,7 +7780,9 @@ function renderLeaderboard(
     return;
   }
 
-  const isSeasonBoard = hostId === 'seasonLeaderboardList';
+  const isSeasonBoard =
+  hostId === 'seasonLeaderboardList' ||
+  hostId === 'homeLeaderboardList';
 
   function makePlayerClickable(element, player) {
     if (!player.public_id) return;
