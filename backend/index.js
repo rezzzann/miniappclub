@@ -9474,6 +9474,7 @@ async function runSeasonResetCheck(label) {
 async function main() {
   await client.connect();
   await initPostgres();
+    await backfillTournamentPerformance();
   // Меню команд Telegram для организатора.
   await bot.telegram.setMyCommands(
     [
