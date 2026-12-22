@@ -1557,10 +1557,17 @@ async function recalculateTournamentPerformance(db, tournamentId) {
     WHERE tournament_id = $1
   `, [tournamentId]);
 
-  if (!t.finished || t.season_id == null) {
+   if (!t.finished) {
     return {
       calculated: false,
-      reason: 'not_finished_or_without_season'
+      reason: 'tournament_not_finished'
+    };
+  }
+
+  if (t.season_id == null) {
+    return {
+      calculated: false,
+      reason: 'season_not_found'
     };
   }
 
@@ -1629,10 +1636,27 @@ async function recalculateTournamentPerformance(db, tournamentId) {
     Number(s.min_place) !== 1 ||
     Number(s.max_place) !== participants
   ) {
+    const details = {
+      tournament_id: Number(tournamentId),
+      participants,
+      registered_count: registeredCount,
+      missing_results: Number(s.missing_results),
+      unregistered_results: Number(s.unregistered_results),
+      unique_places: Number(s.unique_places),
+      winners: Number(s.winners),
+      min_place: s.min_place == null ? null : Number(s.min_place),
+      max_place: s.max_place == null ? null : Number(s.max_place)
+    };
+
+    console.warn(
+      '[Performance] Оценка не пересчитана: неполные или некорректные результаты.',
+      details
+    );
+
     return {
       calculated: false,
       reason: 'incomplete_or_invalid_results',
-      participants
+      ...details
     };
   }
 
@@ -1650,9 +1674,13 @@ async function recalculateTournamentPerformance(db, tournamentId) {
 
     WHERE u.created_at <= $2
 
-    ORDER BY u.created_at, u.telegram_id
-  `, [tournamentId, t.start_time]);
-
+    ORDER BY u.created_at, u.telegram_id`,
+      [tournamentId, t.start_time]);
+  // Старые данные удаляем только после успешной проверки.
+  await db.query(`
+    DELETE FROM pokereza_tournament_performance_results
+    WHERE tournament_id = $1
+  `, [tournamentId]);
   const maxForWinner = calculatePerformancePoints(1, participants);
 
   // Пропуск — отдельная расчётная величина,
