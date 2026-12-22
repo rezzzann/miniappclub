@@ -4031,6 +4031,7 @@ app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
 
     const p=q.rows[0];
 const chipStats = await getPlayerChipStats(p.telegram_id);
+    const performanceStats = await getPlayerPerformanceStats(p.telegram_id);
     res.json({
       ok:true,
       player:{
@@ -4042,6 +4043,7 @@ const chipStats = await getPlayerChipStats(p.telegram_id);
         wins:Number(p.wins),
         top3:Number(p.top3),
         chip_stats: chipStats,
+        performance_stats: performanceStats,
         created_at:p.created_at
       }
     });
