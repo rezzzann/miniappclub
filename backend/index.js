@@ -3660,7 +3660,7 @@ app.post('/api/auth/telegram/check', async (req,res) => {
   }
 });
 app.post('/api/auth/telegram', telegramAuth, (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
- app.get('/api/me', telegramAuth, async (req, res) => {   try {     const chipStats = await getPlayerChipStats(req.tgUser.id);      res.json({       ok: true,       user: {         ...profileJson(req.profile),         chip_stats: chipStats       }     });   } catch (e) {     console.error('Profile chip statistics:', e);      res.status(500).json({       ok: false,       error: 'Не удалось загрузить статистику фишек.'     });   } });
+ app.get('/api/me', telegramAuth, async (req, res) => {   try {     const chipStats = await getPlayerChipStats(req.tgUser.id);  const performanceStats = await getPlayerPerformanceStats(req.tgUser.id);    res.json({       ok: true,       user: {         ...profileJson(req.profile),         chip_stats: chipStats,   performance_stats: performanceStats   }     });   } catch (e) {     console.error('Profile chip statistics:', e);      res.status(500).json({       ok: false,       error: 'Не удалось загрузить статистику фишек.'     });   } });
 
 app.get('/api/profile/balance-history', telegramAuth, async (req,res) => {
   try {
