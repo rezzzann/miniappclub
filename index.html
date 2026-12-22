@@ -1217,6 +1217,61 @@ header {
   white-space: nowrap;
 }
 
+/* Сезонная оценка в рейтинге */
+
+.season-score-layout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.season-score-podium {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.season-performance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border: 1px solid rgba(185, 156, 104, 0.4);
+  border-radius: 5px;
+  line-height: 1;
+}
+
+.season-performance-value {
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.season-performance-arrow {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.season-performance-arrow.is-up {
+  color: #22c55e;
+}
+
+.season-performance-arrow.is-down {
+  color: #ef4444;
+}
+
+.season-performance-pts {
+  color: var(--gold2);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .leaderboard-rest-title {
   margin: 8px 0 5px;
   padding: 13px 0 10px;
@@ -7709,7 +7764,12 @@ function setSeasonBoardTitle(hostId, title) {
 
   host.prepend(heading);
 }
-function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreField = 'rating_pts' ) {
+
+function renderLeaderboard(
+  players,
+  hostId = 'leaderboardList',
+  scoreField = 'rating_pts'
+) {
   const host = document.getElementById(hostId);
   if (!host) return;
 
@@ -7720,7 +7780,8 @@ function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreFiel
     return;
   }
 
-  // Открытие публичного профиля игрока.
+  const isSeasonBoard = hostId === 'seasonLeaderboardList';
+
   function makePlayerClickable(element, player) {
     if (!player.public_id) return;
 
@@ -7744,7 +7805,46 @@ function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreFiel
     });
   }
 
- 
+  function renderPerformance(player, container) {
+    const score = Number(player.performance_score ?? 0);
+    const safeScore = Number.isFinite(score)
+      ? Math.max(0, Math.min(10, score))
+      : 0;
+
+    const value = document.createElement('span');
+    value.className = 'season-performance-value';
+    value.textContent = safeScore.toFixed(1);
+    value.style.color = `hsl(${safeScore * 12}, 65%, 55%)`;
+
+    const badge = document.createElement('span');
+    badge.className = 'season-performance-badge';
+    badge.append(value);
+
+    if (player.performance_trend === 'up') {
+      const arrow = document.createElement('span');
+      arrow.className = 'season-performance-arrow is-up';
+      arrow.textContent = '↑';
+      arrow.setAttribute('aria-label', 'Оценка выросла');
+      badge.append(arrow);
+    } else if (player.performance_trend === 'down') {
+      const arrow = document.createElement('span');
+      arrow.className = 'season-performance-arrow is-down';
+      arrow.textContent = '↓';
+      arrow.setAttribute('aria-label', 'Оценка снизилась');
+      badge.append(arrow);
+    }
+
+    container.append(badge);
+  }
+
+  function renderPts(player, container) {
+    const pts = document.createElement('span');
+    pts.className = 'season-performance-pts';
+    pts.textContent =
+      Number(player[scoreField] || 0).toLocaleString('ru-RU') + ' PTS';
+    container.append(pts);
+  }
+
   // Призовая тройка.
   const topThree = players.slice(0, 3);
 
@@ -7752,7 +7852,6 @@ function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreFiel
     const podium = document.createElement('div');
     podium.className = 'leaderboard-podium';
 
-    // Порядок отображения: 2 место, 1 место, 3 место.
     const podiumOrder = [
       { player: topThree[1], place: 2, className: 'second' },
       { player: topThree[0], place: 1, className: 'first' },
@@ -7800,8 +7899,19 @@ function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreFiel
 
       const score = document.createElement('div');
       score.className = 'podium-score';
-      score.textContent =
-        Number(p[scoreField] || 0).toLocaleString('ru-RU') + ' PTS';
+
+      if (isSeasonBoard) {
+        score.classList.add('season-score-podium');
+        renderPts(p, score);
+
+        const performance = document.createElement('div');
+        performance.className = 'season-score-layout';
+        renderPerformance(p, performance);
+        score.append(performance);
+      } else {
+        score.textContent =
+          Number(p[scoreField] || 0).toLocaleString('ru-RU') + ' PTS';
+      }
 
       card.append(avatar, place, name, score);
 
@@ -7810,11 +7920,11 @@ function renderLeaderboard(   players,   hostId = 'leaderboardList',   scoreFiel
     });
 
     host.append(podium);
-   // На главной странице показываем только призовую тройку.
-if (hostId === 'homeLeaderboardList') return;
+
+    if (hostId === 'homeLeaderboardList') return;
   }
 
-  // Остальные участники — обычным списком, без аватаров.
+  // Остальные участники.
   const remainingPlayers = players.slice(3);
 
   if (remainingPlayers.length) {
@@ -7837,33 +7947,43 @@ if (hostId === 'homeLeaderboardList') return;
     name.textContent = p.nickname || 'Игрок';
 
     const small = document.createElement('small');
+
     const formatCount = (value, one, few, many) => {
-  const n = Math.abs(Number(value) || 0);
-  const mod10 = n % 10;
-  const mod100 = n % 100;
+      const n = Math.abs(Number(value) || 0);
+      const mod10 = n % 10;
+      const mod100 = n % 100;
 
-  if (mod10 === 1 && mod100 !== 11) return `${n} ${one}`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-    return `${n} ${few}`;
-  }
-  return `${n} ${many}`;
-};
+      if (mod10 === 1 && mod100 !== 11) return `${n} ${one}`;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+        return `${n} ${few}`;
+      }
+      return `${n} ${many}`;
+    };
 
-small.textContent =
-  `${formatCount(p.tournaments, 'турнир', 'турнира', 'турниров')} · ` +
-  `${formatCount(p.wins, 'победа', 'победы', 'побед')}`;
+    small.textContent =
+      `${formatCount(p.tournaments, 'турнир', 'турнира', 'турниров')} · ` +
+      `${formatCount(p.wins, 'победа', 'победы', 'побед')}`;
 
     name.append(small);
 
     const score = document.createElement('div');
     score.className = 'leader-score';
-    score.textContent = Number(p[scoreField] || 0).toLocaleString('ru-RU') + ' PTS';
+
+    if (isSeasonBoard) {
+      score.classList.add('season-score-layout');
+      renderPerformance(p, score);
+      renderPts(p, score);
+    } else {
+      score.textContent =
+        Number(p[scoreField] || 0).toLocaleString('ru-RU') + ' PTS';
+    }
 
     row.append(rank, name, score);
     makePlayerClickable(row, p);
     host.append(row);
   });
 }
+
  let publicProfileRequestId = 0;
 
 
