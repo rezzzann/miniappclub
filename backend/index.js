@@ -3943,7 +3943,65 @@ app.get('/api/season/leaderboard', telegramAuth, async (req, res) => {
 
     const season = seasonQuery.rows[0];
 
-    const q = await pgPool.query(`
+        const q = await pgPool.query(`
+      WITH performance_rows AS (
+        SELECT
+          p.telegram_id,
+          p.earned_points,
+          p.base_points,
+          ROW_NUMBER() OVER (
+            PARTITION BY p.telegram_id
+            ORDER BY t.start_time DESC, t.id DESC
+          ) AS rn
+        FROM pokereza_tournament_performance_results p
+        JOIN pokereza_tournaments t
+          ON t.id = p.tournament_id
+        WHERE p.season_id = $1
+      ),
+
+      performance_totals AS (
+        SELECT
+          telegram_id,
+
+          ROUND(
+            COALESCE(
+              SUM(earned_points) /
+              NULLIF(SUM(base_points), 0) * 10,
+              0
+            ),
+            1
+          ) AS current_score,
+
+          ROUND(
+            COALESCE(
+              SUM(earned_points) FILTER (WHERE rn > 1) /
+              NULLIF(
+                SUM(base_points) FILTER (WHERE rn > 1),
+                0
+              ) * 10,
+              0
+            ),
+            1
+          ) AS previous_score
+
+        FROM performance_rows
+        GROUP BY telegram_id
+      ),
+
+      performance AS (
+        SELECT
+          telegram_id,
+          current_score,
+
+          CASE
+            WHEN current_score > previous_score THEN 'up'
+            WHEN current_score < previous_score THEN 'down'
+            ELSE NULL
+          END AS performance_trend
+
+        FROM performance_totals
+      )
+
       SELECT
         u.public_id,
         u.nickname,
@@ -3954,6 +4012,13 @@ app.get('/api/season/leaderboard', telegramAuth, async (req, res) => {
           spt.points_awarded,
           0
         )::BIGINT AS season_pts,
+
+        COALESCE(
+          performance.current_score,
+          0
+        )::NUMERIC(4,1) AS performance_score,
+
+        performance.performance_trend,
 
         COUNT(DISTINCT r.tournament_id)::INTEGER AS tournaments,
 
@@ -3973,13 +4038,18 @@ app.get('/api/season/leaderboard', telegramAuth, async (req, res) => {
         ON r.telegram_id = u.telegram_id
        AND r.season_id = $1
 
+      LEFT JOIN performance
+        ON performance.telegram_id = u.telegram_id
+
       GROUP BY
         u.telegram_id,
         u.public_id,
         u.nickname,
         u.photo_url,
         u.created_at,
-        spt.points_awarded
+        spt.points_awarded,
+        performance.current_score,
+        performance.performance_trend
 
       ORDER BY
         season_pts DESC,
@@ -4005,6 +4075,8 @@ app.get('/api/season/leaderboard', telegramAuth, async (req, res) => {
         nickname: row.nickname,
         photo_url: row.photo_url,
         season_pts: Number(row.season_pts),
+                performance_score: Number(row.performance_score || 0),
+        performance_trend: row.performance_trend || null,
         tournaments: Number(row.tournaments),
         wins: Number(row.wins),
         top3: Number(row.top3),
