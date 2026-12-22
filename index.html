@@ -1565,7 +1565,128 @@ body.organizer-keyboard-open .bottom {
   white-space:nowrap;
 }
  .action{width:100%;margin-top:14px;border:1px solid #d8ad5a88;border-radius:12px;background:linear-gradient(100deg,#a9792f,#e2bf75,#a9792f);color:#17120a;font-weight:850;font-size:11px;letter-spacing:1px;padding:14px;box-shadow:0 5px 22px #d9ad5820;cursor:pointer}.muted-note{font-size:9px;color:#777;margin-top:10px;text-align:center;line-height:1.5}
-/* Карточки серий на главной */
+
+/* Модальное окно общего баланса фишек */
+.chip-balance-info-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100003;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(0,0,0,.84);
+  backdrop-filter: blur(9px);
+}
+
+.chip-balance-info-overlay[hidden] {
+  display: none;
+}
+
+.chip-balance-info-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 22px 19px;
+  border: 1px solid #d9ad5870;
+  border-radius: 20px;
+  background: linear-gradient(155deg,#211d15,#111415 75%);
+  box-shadow: 0 20px 70px #000b;
+}
+
+.chip-balance-info-title {
+  color: #f1d18a;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: .7px;
+  text-align: center;
+}
+
+.chip-balance-info-current {
+  margin: 13px 0 18px;
+  color: #69c78d;
+  font-size: 29px;
+  font-weight: 950;
+  text-align: center;
+}
+
+.chip-balance-info-intro {
+  color: #f3e8d2;
+  font-size: 14px;
+  font-weight: 850;
+  text-align: center;
+  margin-bottom: 7px;
+}
+
+.chip-balance-info-description {
+  color: #bdb19b;
+  font-size: 11px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.chip-balance-info-values {
+  display: grid;
+  gap: 16px;
+  margin-top: 21px;
+  padding: 16px 0;
+  border-top: 1px solid #d9ad5835;
+  border-bottom: 1px solid #d9ad5835;
+}
+
+.chip-balance-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chip-balance-info-row div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chip-balance-info-row div strong {
+  color: #f3e8d2;
+  font-size: 13px;
+}
+
+.chip-balance-info-row div span {
+  color: #aaa08e;
+  font-size: 10px;
+}
+
+.chip-balance-info-row > strong {
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.chip-balance-positive {
+  color: #69c78d;
+}
+
+.chip-balance-negative {
+  color: #e47b70;
+}
+
+.chip-balance-info-note {
+  margin-top: 15px;
+  color: #a99f8c;
+  font-size: 10px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.chip-stat-balance {
+  cursor: pointer;
+}
+
+.chip-stat-balance:focus-visible {
+  outline: 2px solid #f1d18a;
+  outline-offset: 3px;
+}
+
+ /* Карточки серий на главной */
 .home-series-card{
   position:relative;
   overflow:hidden;
@@ -3393,6 +3514,59 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   </div>
 </div>
 
+<div class="chip-balance-info-overlay" id="chipBalanceInfoModal" hidden>
+  <div class="chip-balance-info-card">
+
+    <div class="chip-balance-info-title">
+      ОБЩИЙ БАЛАНС ФИШЕК
+    </div>
+
+    <div class="chip-balance-info-current" id="chipBalanceInfoValue">
+      +0
+    </div>
+
+    <div class="chip-balance-info-intro">
+      Что показывает этот показатель?
+    </div>
+
+    <div class="chip-balance-info-description">
+      Твой суммарный чистый результат по фишкам за все завершённые турниры.
+    </div>
+
+    <div class="chip-balance-info-values">
+
+      <div class="chip-balance-info-row">
+        <div>
+          <strong>Заработано</strong>
+          <span>Чистые доходы фишек</span>
+        </div>
+        <strong class="chip-balance-positive" id="chipBalanceInfoEarned">80K</strong>
+      </div>
+
+      <div class="chip-balance-info-row">
+        <div>
+          <strong>Потеряно</strong>
+          <span>Чистые расходы фишек</span>
+        </div>
+        <strong class="chip-balance-negative" id="chipBalanceInfoLost">50K</strong>
+      </div>
+
+    </div>
+
+    <div class="chip-balance-info-note">
+      Общий баланс — разница между чистыми доходами и расходами.
+      Если итог отрицательный, отображается 0.
+    </div>
+
+    <button
+      class="home-series-info-ok"
+      id="chipBalanceInfoOk"
+      type="button"
+    >ПОНЯТНО</button>
+
+  </div>
+</div>
+
 <div class="app">
 <header>   <div class="brand">     <div class="brandmark">♠</div>     <div class="brandname">POKEREZA<span>TOURNAMENT</span></div>   </div>    <div class="server-notice" id="serverNotice" hidden></div>    <div class="status">● ТУРНИРНЫЙ КЛУБ</div> </header>
 <main>
@@ -3539,10 +3713,16 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
 <div class="panel chip-stats-panel" id="profileChipStats">
   <div class="chip-stats-grid">
-  <div class="chip-stat-item chip-stat-balance">
+ <div
+  class="chip-stat-item chip-stat-balance"
+  id="profileChipBalanceCard"
+  role="button"
+  tabindex="0"
+  aria-label="Подробнее об общем балансе фишек"
+>
     <strong id="profileChipBalance">0</strong>
     <span>Общий баланс</span>
-  </div>
+</div>
 
   <div class="chip-stat-item chip-stat-performance">
   <div
@@ -4444,10 +4624,16 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <div class="chip-stats-heading">РЕЗУЛЬТАТИВНОСТЬ ИГРОКА</div>
 
   <div class="chip-stats-grid">
-  <div class="chip-stat-item chip-stat-balance">
+ <div
+  class="chip-stat-item chip-stat-balance"
+  id="publicProfileChipBalanceCard"
+  role="button"
+  tabindex="0"
+  aria-label="Подробнее об общем балансе фишек"
+>
     <strong id="publicProfileChipBalance">0</strong>
     <span>Общий баланс</span>
-  </div>
+</div>
 
   <div class="chip-stat-item chip-stat-performance">
   <div
@@ -9266,6 +9452,84 @@ function bindPerformanceInfoTrigger(id) {
 
 bindPerformanceInfoTrigger('profileChipPerformance');
 bindPerformanceInfoTrigger('publicProfileChipPerformance');
+
+function openChipBalanceInfo(prefix) {
+  const balance = document.getElementById(prefix + 'ChipBalance');
+  const earned = document.getElementById(prefix + 'ChipEarned');
+  const lost = document.getElementById(prefix + 'ChipLost');
+
+  const modal = document.getElementById('chipBalanceInfoModal');
+  const modalBalance = document.getElementById('chipBalanceInfoValue');
+  const modalEarned = document.getElementById('chipBalanceInfoEarned');
+  const modalLost = document.getElementById('chipBalanceInfoLost');
+
+  if (
+    !balance || !earned || !lost ||
+    !modal || !modalBalance || !modalEarned || !modalLost
+  ) {
+    return;
+  }
+
+  const balanceText = balance.textContent.trim();
+
+  modalBalance.textContent =
+    balanceText === '0' ? '0' : '+' + balanceText;
+
+  modalEarned.textContent = earned.textContent;
+  modalLost.textContent = lost.textContent;
+
+  modal.hidden = false;
+}
+
+function bindChipBalanceTrigger(cardId, prefix) {
+  const card = document.getElementById(cardId);
+  if (!card) return;
+
+  card.addEventListener('click', () => {
+    openChipBalanceInfo(prefix);
+  });
+
+  card.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openChipBalanceInfo(prefix);
+    }
+  });
+}
+
+bindChipBalanceTrigger(
+  'profileChipBalanceCard',
+  'profile'
+);
+
+bindChipBalanceTrigger(
+  'publicProfileChipBalanceCard',
+  'publicProfile'
+);
+
+function closeChipBalanceInfo() {
+  const modal = document.getElementById('chipBalanceInfoModal');
+  if (modal) modal.hidden = true;
+}
+
+document.getElementById('chipBalanceInfoOk')
+  ?.addEventListener('click', closeChipBalanceInfo);
+
+document.getElementById('chipBalanceInfoModal')
+  ?.addEventListener('click', event => {
+    if (event.target.id === 'chipBalanceInfoModal') {
+      closeChipBalanceInfo();
+    }
+  });
+
+document.addEventListener('keydown', event => {
+  if (
+    event.key === 'Escape' &&
+    !document.getElementById('chipBalanceInfoModal')?.hidden
+  ) {
+    closeChipBalanceInfo();
+  }
+});
 
 document.getElementById('performanceInfoOk')
   ?.addEventListener('click', closePerformanceInfo);
