@@ -5784,6 +5784,10 @@ await c.query(
   c,
   before.tournament_id
 );
+        await recalculateTournamentPerformance(
+      c,
+      before.tournament_id
+    );
     await c.query('COMMIT'); res.json({ok:true,result:updated.rows[0]});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
@@ -5886,6 +5890,10 @@ await c.query(
   c,
   r.tournament_id
 );
+        await recalculateTournamentPerformance(
+      c,
+      r.tournament_id
+    );
     await c.query('COMMIT'); res.json({ok:true});
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
