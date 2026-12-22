@@ -119,12 +119,11 @@ function formatChipAmount(value) {
     suffix;
 }
 
-function renderChipStats(prefix, stats) {
+function renderChipStats(prefix, stats, performanceStats) {
   const data = stats || {
     balance: '0',
     earned: '0',
-    lost: '0',
-    win_rate: 0
+    lost: '0'
   };
 
   const earned = BigInt(data.earned || '0');
@@ -140,28 +139,43 @@ function renderChipStats(prefix, stats) {
   document.getElementById(prefix + 'ChipLost').textContent =
     formatChipAmount(data.lost);
 
-  const winRate = Number(data.win_rate || 0);
+  // Сезонная оценка от 0 до 10.
+  const rawScore = Number(performanceStats?.score ?? 0);
+  const score = Number.isFinite(rawScore)
+    ? Math.max(0, Math.min(10, rawScore))
+    : 0;
 
-  document.getElementById(prefix + 'ChipWinRate').textContent =
-    (Number.isFinite(winRate)
-      ? winRate.toFixed(1).replace(/\.0$/, '')
-      : '0') + '%';
+  // Плавный переход цвета: красный → жёлтый → зелёный.
+  const hue = score * 12;
+  const scoreColor = `hsl(${hue}, 65%, 55%)`;
+
+  const scoreCircle = document.getElementById(
+    prefix + 'ChipPerformance'
+  );
+
+  const scoreValue = document.getElementById(
+    prefix + 'ChipPerformanceValue'
+  );
+
+  scoreValue.textContent = score.toFixed(1).replace('.', ',');
+  scoreValue.style.color = scoreColor;
+  scoreCircle.style.borderColor = scoreColor;
+  scoreCircle.style.boxShadow = `0 0 14px ${scoreColor}35`;
 
   const earnedPercent = total > 0n
-  ? Number((earned * 10000n) / total) / 100
-  : 0;
+    ? Number((earned * 10000n) / total) / 100
+    : 0;
 
-const lostPercent = total > 0n
-  ? 100 - earnedPercent
-  : 0;
+  const lostPercent = total > 0n
+    ? 100 - earnedPercent
+    : 0;
 
-document.getElementById(prefix + 'ChipBarEarned').style.width =
-  earnedPercent + '%';
+  document.getElementById(prefix + 'ChipBarEarned').style.width =
+    earnedPercent + '%';
 
-document.getElementById(prefix + 'ChipBarLost').style.width =
-  lostPercent + '%';
+  document.getElementById(prefix + 'ChipBarLost').style.width =
+    lostPercent + '%';
 }
-
  function telegramInitData(){return window.Telegram?.WebApp?.initData||'';}
 async function apiRequest(path,options={}){
  const initData=telegramInitData();
