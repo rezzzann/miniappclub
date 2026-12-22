@@ -964,6 +964,14 @@ header {
   text-transform: uppercase;
 }
 
+.chip-stat-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
 .chip-stat-balance strong {
   color: var(--gold2);
 }
@@ -1056,8 +1064,10 @@ header {
 }
 .public-chip-stats {
   margin-top: 18px;
-  border-color: #d9ad5830;
-  background: linear-gradient(145deg, #201d17, #121414);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .chip-stats-heading {
