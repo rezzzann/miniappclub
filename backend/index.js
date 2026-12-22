@@ -8210,6 +8210,15 @@ if (
     chipRecalcTournamentId
   );
 }
+    if (
+  ['result.created','result.updated','result.deleted'].includes(a.action) &&
+  chipRecalcTournamentId != null
+) {
+  await recalculateTournamentPerformance(
+    c,
+    chipRecalcTournamentId
+  );
+}
     await c.query(`UPDATE pokereza_audit_log SET rollback_status='rolled_back',rolled_back_at=NOW(),rolled_back_by=$1 WHERE id=$2`,[String(req.tgUser.id),a.id]);
     const rollbackAuditId=await writeAudit(c,req.tgUser.id,'audit.rollback','audit',a.id,a.target_telegram_id,{rollback_of:Number(a.id),original_action:a.action,description});
     await c.query('UPDATE pokereza_audit_log SET rollback_of=$1 WHERE id=$2',[a.id,rollbackAuditId]);
