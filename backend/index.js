@@ -556,7 +556,48 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_chip_results_player_idx
     CREATE INDEX IF NOT EXISTS pokereza_season_player_totals_player_idx
       ON pokereza_season_player_totals(telegram_id, season_id);
 
+    -- История спортивной оценки игрока отдельно по каждому сезону.
+    CREATE TABLE IF NOT EXISTS pokereza_tournament_performance_results (
+      id BIGSERIAL PRIMARY KEY,
 
+      season_id BIGINT NOT NULL
+        REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
+
+      tournament_id BIGINT NOT NULL
+        REFERENCES pokereza_tournaments(id) ON DELETE CASCADE,
+
+      telegram_id TEXT NOT NULL
+        REFERENCES pokereza_users(telegram_id) ON DELETE CASCADE,
+
+      field_size INTEGER NOT NULL
+        CHECK (field_size >= 2),
+
+      place INTEGER,
+
+      participated BOOLEAN NOT NULL,
+
+      earned_points NUMERIC(10,2) NOT NULL DEFAULT 0
+        CHECK (earned_points >= 0),
+
+      base_points NUMERIC(10,2) NOT NULL
+        CHECK (base_points > 0),
+
+      calculated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+      CHECK (
+        (participated = TRUE AND place IS NOT NULL AND place > 0)
+        OR
+        (participated = FALSE AND place IS NULL)
+      ),
+
+      UNIQUE (season_id, tournament_id, telegram_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_tournament_performance_player_idx
+      ON pokereza_tournament_performance_results(telegram_id, season_id);
+
+    CREATE INDEX IF NOT EXISTS pokereza_tournament_performance_tournament_idx
+      ON pokereza_tournament_performance_results(tournament_id);
 -- Маркер однократной инициализации первого сезона.
 -- Уникальный singleton гарантирует, что инициализация
 -- сможет выполниться только в одной транзакции.
