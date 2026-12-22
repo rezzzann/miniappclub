@@ -5213,7 +5213,10 @@ app.post(
         c,
         req.params.id
       );
-
+      const performanceStats = await recalculateTournamentPerformance(
+        c,
+        req.params.id
+      );
       await writeAudit(
         c,
         req.tgUser.id,
@@ -5262,7 +5265,10 @@ app.post(
         c,
         req.params.id
       );
-
+      const performanceStats = await recalculateTournamentPerformance(
+        c,
+        req.params.id
+      );
       await c.query('COMMIT');
 
       res.json({
