@@ -7816,7 +7816,11 @@ async function openPublicPlayerProfile(publicId) {
     if (requestId !== publicProfileRequestId) return;
 
     const p = data.player;
-   renderChipStats('publicProfile', p.chip_stats);
+   renderChipStats(
+  'publicProfile',
+  p.chip_stats,
+  p.performance_stats
+);
     const avatar = document.getElementById('publicProfileAvatar');
 
     document.getElementById('publicProfileNickname').textContent =
