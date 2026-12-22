@@ -1474,7 +1474,270 @@ async function recalculateTournamentChipResults(db, tournamentId) {
     pool_chips: calculated.rows[0].pool_chips
   };
 }
+function calculatePerformancePoints(place, fieldSize) {
+  const count = Number(fieldSize);
+  const position = Number(place);
 
+  if (
+    !Number.isInteger(count) ||
+    count < 2 ||
+    !Number.isInteger(position) ||
+    position < 1 ||
+    position > count
+  ) {
+    return 0;
+  }
+
+  const basePoints = {
+    1: 5,
+    2: 3,
+    3: 2,
+    4: 1
+  };
+
+  if (count <= 4) {
+    return basePoints[position] || 0;
+  }
+
+  if (position <= 4) {
+    return basePoints[position] + (count - 4) * 1.5;
+  }
+
+  return (count - position + 1) * 1.5;
+}
+
+
+async function recalculateTournamentPerformance(db, tournamentId) {
+  const tournament = await db.query(`
+    SELECT
+      t.id,
+      t.start_time,
+      t.finished,
+      s.id AS season_id,
+      s.start_date,
+      s.end_date
+    FROM pokereza_tournaments t
+
+    LEFT JOIN LATERAL (
+      SELECT
+        ps.id,
+        ps.start_date,
+        ps.end_date
+      FROM pokereza_seasons ps
+            WHERE
+        (
+          (
+            t.season_id IS NOT NULL
+            AND ps.id = t.season_id
+          )
+          OR
+          t.season_id IS NULL
+        )
+        AND
+        (t.start_time AT TIME ZONE 'Asia/Yekaterinburg')::date
+          BETWEEN ps.start_date AND ps.end_date
+      ORDER BY
+        CASE WHEN ps.status = 'active' THEN 0 ELSE 1 END,
+        ps.id DESC
+      LIMIT 1
+    ) s ON TRUE
+
+    WHERE t.id = $1
+    FOR UPDATE OF t
+  `, [tournamentId]);
+
+  if (!tournament.rowCount) {
+    throw new Error('Турнир для расчёта оценки не найден.');
+  }
+
+  const t = tournament.rows[0];
+
+  await db.query(`
+    DELETE FROM pokereza_tournament_performance_results
+    WHERE tournament_id = $1
+  `, [tournamentId]);
+
+  if (!t.finished || t.season_id == null) {
+    return {
+      calculated: false,
+      reason: 'not_finished_or_without_season'
+    };
+  }
+
+  const summary = await db.query(`
+    WITH registered AS (
+      SELECT telegram_id
+      FROM pokereza_tournament_registrations
+      WHERE tournament_id = $1
+        AND status = 'registered'
+    ),
+
+    results AS (
+      SELECT telegram_id, place
+      FROM pokereza_results
+      WHERE tournament_id = $1
+    )
+
+    SELECT
+      (SELECT COUNT(*) FROM registered)::INTEGER
+        AS registered_count,
+
+      (SELECT COUNT(*) FROM results)::INTEGER
+        AS results_count,
+
+      (
+        SELECT COUNT(*)
+        FROM registered r
+        LEFT JOIN results x
+          ON x.telegram_id = r.telegram_id
+        WHERE x.telegram_id IS NULL
+      )::INTEGER AS missing_results,
+
+      (
+        SELECT COUNT(*)
+        FROM results x
+        LEFT JOIN registered r
+          ON r.telegram_id = x.telegram_id
+        WHERE r.telegram_id IS NULL
+      )::INTEGER AS unregistered_results,
+
+      COUNT(DISTINCT results.place)::INTEGER
+        AS unique_places,
+
+      COUNT(*) FILTER (
+        WHERE results.place = 1
+      )::INTEGER AS winners,
+
+      MIN(results.place)::INTEGER AS min_place,
+      MAX(results.place)::INTEGER AS max_place
+
+    FROM results
+  `, [tournamentId]);
+
+  const s = summary.rows[0];
+
+  const participants = Number(s.results_count);
+  const registeredCount = Number(s.registered_count);
+
+  if (
+    participants < 2 ||
+    registeredCount !== participants ||
+    Number(s.missing_results) > 0 ||
+    Number(s.unregistered_results) > 0 ||
+    Number(s.unique_places) !== participants ||
+    Number(s.winners) !== 1 ||
+    Number(s.min_place) !== 1 ||
+    Number(s.max_place) !== participants
+  ) {
+    return {
+      calculated: false,
+      reason: 'incomplete_or_invalid_results',
+      participants
+    };
+  }
+
+  // Учитываем только аккаунты, созданные до начала турнира.
+  // Игроки, пришедшие позже, не получают штраф за пропуск.
+  const players = await db.query(`
+    SELECT
+      u.telegram_id,
+      r.place
+    FROM pokereza_users u
+
+    LEFT JOIN pokereza_results r
+      ON r.telegram_id = u.telegram_id
+      AND r.tournament_id = $1
+
+    WHERE u.created_at <= $2
+
+    ORDER BY u.created_at, u.telegram_id
+  `, [tournamentId, t.start_time]);
+
+  const maxForWinner = calculatePerformancePoints(1, participants);
+
+  // Пропуск — отдельная расчётная величина,
+  // а не баллы последнего места.
+  const absenceBase = participants <= 4 ? 1 : 1.5;
+
+  for (const player of players.rows) {
+    const participated = player.place != null;
+
+    const earnedPoints = participated
+      ? calculatePerformancePoints(player.place, participants)
+      : 0;
+
+    const basePoints = participated
+      ? maxForWinner
+      : absenceBase;
+
+    await db.query(`
+      INSERT INTO pokereza_tournament_performance_results (
+        season_id,
+        tournament_id,
+        telegram_id,
+        field_size,
+        place,
+        participated,
+        earned_points,
+        base_points,
+        calculated_at
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+      ON CONFLICT (season_id, tournament_id, telegram_id)
+      DO UPDATE SET
+        field_size = EXCLUDED.field_size,
+        place = EXCLUDED.place,
+        participated = EXCLUDED.participated,
+        earned_points = EXCLUDED.earned_points,
+        base_points = EXCLUDED.base_points,
+        calculated_at = NOW()
+    `, [
+      t.season_id,
+      tournamentId,
+      player.telegram_id,
+      participants,
+      participated ? Number(player.place) : null,
+      participated,
+      earnedPoints,
+      basePoints
+    ]);
+  }
+
+  return {
+    calculated: true,
+    season_id: Number(t.season_id),
+    participants,
+    players: players.rowCount
+  };
+}
+
+
+async function getPlayerPerformanceStats(telegramId) {
+  const result = await pgPool.query(`
+    SELECT
+      COALESCE(
+        ROUND(
+          SUM(p.earned_points)
+          / NULLIF(SUM(p.base_points), 0)
+          * 10,
+          1
+        ),
+        0
+      )::NUMERIC(4,1) AS score
+
+    FROM pokereza_tournament_performance_results p
+
+    JOIN pokereza_seasons s
+      ON s.id = p.season_id
+
+    WHERE p.telegram_id = $1
+      AND s.status = 'active'
+  `, [String(telegramId)]);
+
+  return {
+    score: Number(result.rows[0]?.score || 0)
+  };
+}
 async function applySeasonPointsDelta(db, seasonId, telegramId, delta) {
   if (seasonId == null || Number(delta) === 0) return;
 
