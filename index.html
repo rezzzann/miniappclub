@@ -1763,6 +1763,174 @@ body.organizer-keyboard-open .bottom {
   cursor:pointer;
 }
 
+/* Модальное окно сезонной оценки */
+.performance-info-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100002;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(0,0,0,.84);
+  backdrop-filter: blur(9px);
+}
+
+.performance-info-overlay[hidden] {
+  display: none;
+}
+
+.performance-info-card {
+  width: 100%;
+  max-width: 390px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 22px 19px;
+  border: 1px solid #d9ad5870;
+  border-radius: 20px;
+  background: linear-gradient(155deg,#211d15,#111415 75%);
+  box-shadow: 0 20px 70px #000b;
+}
+
+.performance-info-title {
+  color: #f1d18a;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: .7px;
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.performance-info-current {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 15px;
+}
+
+.performance-info-circle {
+  margin-bottom: 0;
+  flex: none;
+}
+
+.performance-info-intro-title {
+  color: #f3e8d2;
+  font-size: 14px;
+  font-weight: 850;
+  text-align: center;
+  margin-bottom: 7px;
+}
+
+.performance-info-description {
+  color: #bdb19b;
+  font-size: 11px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.performance-info-section-title {
+  color: #f1d18a;
+  font-size: 12px;
+  font-weight: 900;
+  margin: 20px 0 14px;
+}
+
+.performance-info-steps {
+  display: grid;
+  gap: 17px;
+}
+
+.performance-info-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.performance-info-step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.performance-info-step-text strong {
+  color: #f3e8d2;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.performance-info-step-text span {
+  color: #bdb19b;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.performance-info-badge {
+  flex: none;
+  min-width: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 9px;
+  border: 1px solid #b99c68;
+  border-radius: 9px;
+  background: #171815;
+}
+
+.performance-info-badge strong {
+  color: #e8d4a9;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.performance-info-down {
+  color: #e47b70;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.performance-info-up {
+  color: #69c78d;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.performance-info-example-circle {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid hsl(109, 65%, 55%);
+  border-radius: 50%;
+  color: hsl(109, 65%, 55%);
+  background: #111313;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.performance-info-note {
+  margin-top: 19px;
+  padding-top: 14px;
+  border-top: 1px solid #d9ad5835;
+  color: #a99f8c;
+  font-size: 10px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.performance-circle {
+  cursor: pointer;
+}
+
+.performance-circle:focus-visible {
+  outline: 2px solid #f1d18a;
+  outline-offset: 4px;
+}
+
 .home-series-card{
   cursor:pointer;
   transition:border-color .2s,transform .2s,box-shadow .2s;
@@ -3148,6 +3316,83 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
   </div>
 </div>
+ 
+<div class="performance-info-overlay" id="performanceInfoModal" hidden>
+  <div class="performance-info-card">
+
+    <div class="performance-info-title">
+      СЕЗОННАЯ ОЦЕНКА ИГРОКА
+    </div>
+
+    <div class="performance-info-current">
+      <div class="performance-circle performance-info-circle" id="performanceInfoCircle">
+        <strong id="performanceInfoValue">0,0</strong>
+      </div>
+    </div>
+
+    <div class="performance-info-intro-title">
+      Что показывает эта оценка?
+    </div>
+
+    <div class="performance-info-description">
+      Это показатель твоей результативности в текущем сезоне.
+      Он учитывает регулярность участия и занятые места в турнирах.
+    </div>
+
+    <div class="performance-info-section-title">
+      Как формируется оценка
+    </div>
+
+    <div class="performance-info-steps">
+
+      <div class="performance-info-step">
+        <div class="performance-info-step-text">
+          <strong>01. Участие</strong>
+          <span>Каждый пропущенный после регистрации турнир снижает итоговую оценку.</span>
+        </div>
+        <div class="performance-info-badge">
+          <strong>6,4</strong>
+          <span class="performance-info-down">↓</span>
+        </div>
+      </div>
+
+      <div class="performance-info-step">
+        <div class="performance-info-step-text">
+          <strong>02. Результат</strong>
+          <span>Чем выше занятое место, тем больше баллов получаешь.</span>
+        </div>
+        <div class="performance-info-badge">
+          <strong>8,2</strong>
+          <span class="performance-info-up">↑</span>
+        </div>
+      </div>
+
+      <div class="performance-info-step">
+        <div class="performance-info-step-text">
+          <strong>03. Сила поля</strong>
+          <span>Победа в турнире с большим количеством участников приносит больше баллов.</span>
+        </div>
+        <div class="performance-info-example-circle">
+          9,1
+        </div>
+      </div>
+
+    </div>
+
+    <div class="performance-info-note">
+      Реэнтри и аддоны не повышают оценку. Учитывается только итоговое место.
+      Оценка рассчитывается отдельно для каждого сезона.
+    </div>
+
+    <button
+      class="home-series-info-ok"
+      id="performanceInfoOk"
+      type="button"
+    >ПОНЯТНО</button>
+
+  </div>
+</div>
+
 <div class="app">
 <header>   <div class="brand">     <div class="brandmark">♠</div>     <div class="brandname">POKEREZA<span>TOURNAMENT</span></div>   </div>    <div class="server-notice" id="serverNotice" hidden></div>    <div class="status">● ТУРНИРНЫЙ КЛУБ</div> </header>
 <main>
@@ -3300,7 +3545,13 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   </div>
 
   <div class="chip-stat-item chip-stat-performance">
-  <div class="performance-circle" id="profileChipPerformance">
+  <div
+  class="performance-circle"
+  id="profileChipPerformance"
+  role="button"
+  tabindex="0"
+  aria-label="Подробнее о сезонной оценке"
+>
     <strong id="profileChipPerformanceValue">0,0</strong>
   </div>
   <span>Оценка</span>
@@ -4199,7 +4450,13 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   </div>
 
   <div class="chip-stat-item chip-stat-performance">
-  <div class="performance-circle" id="publicProfileChipPerformance">
+  <div
+  class="performance-circle"
+  id="publicProfileChipPerformance"
+  role="button"
+  tabindex="0"
+  aria-label="Подробнее о сезонной оценке"
+>
     <strong id="publicProfileChipPerformanceValue">0,0</strong>
   </div>
   <span>Оценка</span>
@@ -8960,6 +9217,75 @@ document.addEventListener('keydown', event => {
     closeHomeSeriesInfo();
   }
 });
+ 
+function openPerformanceInfo(sourceId) {
+  const sourceCircle = document.getElementById(sourceId);
+  const sourceValue = sourceCircle?.querySelector('strong');
+
+  const modal = document.getElementById('performanceInfoModal');
+  const modalCircle = document.getElementById('performanceInfoCircle');
+  const modalValue = document.getElementById('performanceInfoValue');
+
+  if (!sourceCircle || !sourceValue || !modal || !modalCircle || !modalValue) {
+    return;
+  }
+
+  const score = sourceValue.textContent;
+  const color = getComputedStyle(sourceValue).color;
+  const borderColor = getComputedStyle(sourceCircle).borderColor;
+  const shadow = getComputedStyle(sourceCircle).boxShadow;
+
+  modalValue.textContent = score;
+  modalValue.style.color = color;
+  modalCircle.style.borderColor = borderColor;
+  modalCircle.style.boxShadow = shadow;
+
+  modal.hidden = false;
+}
+
+function closePerformanceInfo() {
+  const modal = document.getElementById('performanceInfoModal');
+  if (modal) modal.hidden = true;
+}
+
+function bindPerformanceInfoTrigger(id) {
+  const circle = document.getElementById(id);
+  if (!circle) return;
+
+  circle.addEventListener('click', () => {
+    openPerformanceInfo(id);
+  });
+
+  circle.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openPerformanceInfo(id);
+    }
+  });
+}
+
+bindPerformanceInfoTrigger('profileChipPerformance');
+bindPerformanceInfoTrigger('publicProfileChipPerformance');
+
+document.getElementById('performanceInfoOk')
+  ?.addEventListener('click', closePerformanceInfo);
+
+document.getElementById('performanceInfoModal')
+  ?.addEventListener('click', event => {
+    if (event.target.id === 'performanceInfoModal') {
+      closePerformanceInfo();
+    }
+  });
+
+document.addEventListener('keydown', event => {
+  if (
+    event.key === 'Escape' &&
+    !document.getElementById('performanceInfoModal')?.hidden
+  ) {
+    closePerformanceInfo();
+  }
+});
+
 async function loadSharedData() {
 
 const [
