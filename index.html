@@ -200,6 +200,44 @@ async function apiRequest(path,options={}){
   throw error;
  }finally{if(timeoutId)clearTimeout(timeoutId);}
 }
+ function showPerformanceNotice(stats) {
+  if (!stats || stats.calculated || stats.reason === 'tournament_not_finished') {
+    return;
+  }
+
+  let message = 'Сезонная оценка не пересчитана.';
+
+  if (stats.reason === 'season_not_found') {
+    message = 'Турнир не привязан к действующему сезону.';
+  } else if (stats.reason === 'incomplete_or_invalid_results') {
+    const reasons = [];
+
+    if (Number(stats.missing_results) > 0) {
+      reasons.push('Не хватает результатов участников.');
+    }
+
+    if (Number(stats.unregistered_results) > 0) {
+      reasons.push('Есть результаты игроков, не зарегистрированных на турнир.');
+    }
+
+    if (
+      Number(stats.unique_places) < Number(stats.participants) ||
+      Number(stats.max_place) > Number(stats.unique_places)
+    ) {
+      reasons.push('Обнаружены повторяющиеся или некорректные места.');
+    }
+
+    if (Number(stats.winners) !== 1) {
+      reasons.push('Проверь результат первого места.');
+    }
+
+    message = reasons.length
+      ? 'Сезонная оценка не пересчитана:\n\n' + reasons.join('\n')
+      : 'Сезонная оценка не пересчитана: проверь результаты и места участников.';
+  }
+
+  alert(message + '\n\nИсправь результаты турнира и повтори сохранение.');
+}
 let nicknameModalUser = null;
 
 function showNicknameModal(user) {
@@ -6476,7 +6514,12 @@ document.querySelectorAll('.section-live-elapsed').forEach(el => {
 }
 
 setInterval(updateTournamentClocks, 1000);
-function finishTournament(){   if(     !selectedTournament ||     !selectedTournament.published ||     Date.now() < selectedTournament.startTime   ) return;    document.getElementById('finishTournamentModalName').textContent =     '«' + selectedTournament.name + '»';    document.getElementById('finishTournamentModal').hidden = false; }  function closeFinishTournamentModal(){   document.getElementById('finishTournamentModal').hidden = true; }  document.getElementById('cancelFinishTournament')   .addEventListener('click', closeFinishTournamentModal);  document.getElementById('confirmFinishTournament')   .addEventListener('click', async function(){      if(       !selectedTournament ||       !selectedTournament.published ||       Date.now() < selectedTournament.startTime     ) return;      const btn = this;     btn.disabled = true;     btn.textContent = 'ЗАВЕРШЕНИЕ…';      try{       await apiRequest(         '/api/tournaments/' + selectedTournament.id + '/finish',         {method:'POST'}       );        closeFinishTournamentModal();        await loadSharedData();        selectedTournament =         tournaments.find(t => t.id === selectedTournament.id) ||         selectedTournament;        refreshTournamentStatus();      }catch(e){       alert('Не удалось завершить турнир: ' + e.message);     }finally{       btn.disabled = false;       btn.textContent = 'ПОДТВЕРДИТЬ ЗАВЕРШЕНИЕ';     }   });
+function finishTournament(){   if(     !selectedTournament ||     !selectedTournament.published ||     Date.now() < selectedTournament.startTime   ) return;    document.getElementById('finishTournamentModalName').textContent =     '«' + selectedTournament.name + '»';    document.getElementById('finishTournamentModal').hidden = false; }  function closeFinishTournamentModal(){   document.getElementById('finishTournamentModal').hidden = true; }  document.getElementById('cancelFinishTournament')   .addEventListener('click', closeFinishTournamentModal);  document.getElementById('confirmFinishTournament')   .addEventListener('click', async function(){      if(       !selectedTournament ||       !selectedTournament.published ||       Date.now() < selectedTournament.startTime     ) return;      const btn = this;     btn.disabled = true;     btn.textContent = 'ЗАВЕРШЕНИЕ…';      try{             const data = await apiRequest(
+        '/api/tournaments/' + selectedTournament.id + '/finish',
+        {method:'POST'}
+      );
+
+      showPerformanceNotice(data.performanceStats);       closeFinishTournamentModal();        await loadSharedData();        selectedTournament =         tournaments.find(t => t.id === selectedTournament.id) ||         selectedTournament;        refreshTournamentStatus();      }catch(e){       alert('Не удалось завершить турнир: ' + e.message);     }finally{       btn.disabled = false;       btn.textContent = 'ПОДТВЕРДИТЬ ЗАВЕРШЕНИЕ';     }   });
 const baseByPlace={1:280,2:240,3:205,4:175,5:150,6:130,7:115,8:100,9:90,10:80};
 function populateResultTournamentOptions(){
  const select=document.getElementById('resultTournament');if(!select)return;
@@ -6804,7 +6847,7 @@ async function saveResultToProfile(){
  if(!Number.isInteger(place)||place<1||place>fieldSize){msg.textContent='Укажи корректное занятое место.';return;}
  const playerLabel=player.selectedOptions[0]?.textContent||player.value;
  if(!window.confirm('Записать результат игрока '+playerLabel+' в турнир «'+tournament.name+'»? Будет начислено '+pts+'. Если результат уже существует, он будет заменён с перерасчётом рейтинга.'))return;
- try{const data = await apiRequest('/api/results',{   method:'POST',   body:JSON.stringify({     tournamentId:tournament.id,     telegramId:player.value,     place,     fieldSize,     tourK,     penaltyId:selectedResultPenalty?.id || null,     penaltyDeductionPts:selectedResultPenalty?.deduction || 0   }) });msg.textContent='Результат сохранён на сервере. Начислено '+data.points_awarded+' PTS.';selectedResultPenalty = null;
+ try{const data = await apiRequest('/api/results',{   method:'POST',   body:JSON.stringify({     tournamentId:tournament.id,     telegramId:player.value,     place,     fieldSize,     tourK,     penaltyId:selectedResultPenalty?.id || null,     penaltyDeductionPts:selectedResultPenalty?.deduction || 0   }) });   showPerformanceNotice(data.performanceStats);   msg.textContent='Результат сохранён на сервере. Начислено '+data.points_awarded+' PTS.';  selectedResultPenalty = null;
 calculatedGrossPts = 0;await loadSharedData();await loadAdminConsole();}
  catch(e){msg.textContent='Ошибка: '+e.message;alert('Не удалось сохранить результат: '+e.message);}
 }
@@ -8561,13 +8604,37 @@ async function saveAdminResultEdit(){
  if(!Number.isInteger(place)||place<1||!Number.isInteger(fieldSize)||fieldSize<place||fieldSize>10||!Number.isFinite(tourK)||tourK<=0){msg.textContent='Проверь место, количество игроков и коэффициент.';return;}
  if(!window.confirm('Подтвердить изменение результата? PTS за турнир будут пересчитаны на сервере.'))return;
  const btn=document.getElementById('adminResultSave');btn.disabled=true;btn.textContent='СОХРАНЕНИЕ…';
- try{await apiRequest('/api/results/'+adminEditingResult.id,{method:'PUT',body:JSON.stringify({place})});msg.textContent='Результат сохранён на сервере. PTS пересчитаны.';await loadSharedData();await loadAdminConsole();}
+ try{   const data = await apiRequest(     '/api/results/'+adminEditingResult.id,     {method:'PUT',body:JSON.stringify({place})}   );    showPerformanceNotice(data.performanceStats);    msg.textContent='Результат сохранён на сервере. PTS пересчитаны.';   await loadSharedData();   await loadAdminConsole();  }
  catch(e){msg.textContent='Ошибка сохранения: '+e.message;}
  finally{btn.disabled=false;btn.textContent='СОХРАНИТЬ РЕЗУЛЬТАТ';}
 }
 document.getElementById('adminResultSave')?.addEventListener('click',saveAdminResultEdit);
 document.getElementById('adminResultCancel')?.addEventListener('click',()=>{document.getElementById('adminResultEditor').hidden=true;adminEditingResult=null;});
-async function deleteAdminResult(r){if(!confirm('Удалить результат игрока '+(r.nickname||'Игрок')+' в турнире «'+r.tournament_name+'»? Начисленные PTS будут списаны. Действие попадёт в журнал.'))return;try{await apiRequest('/api/results/'+r.id,{method:'DELETE'});await loadSharedData();await loadAdminConsole();alert('Результат удалён с сервера.');}catch(e){alert('Ошибка удаления: '+e.message);}}
+async function deleteAdminResult(r) {
+  if (!confirm(
+    'Удалить результат игрока ' +
+    (r.nickname || 'Игрок') +
+    ' в турнире «' +
+    r.tournament_name +
+    '»? Начисленные PTS будут списаны. Действие попадёт в журнал.'
+  )) return;
+
+  try {
+    const data = await apiRequest(
+      '/api/results/' + r.id,
+      {method:'DELETE'}
+    );
+
+    showPerformanceNotice(data.performanceStats);
+
+    await loadSharedData();
+    await loadAdminConsole();
+
+    alert('Результат удалён с сервера.');
+  } catch(e) {
+    alert('Ошибка удаления: ' + e.message);
+  }
+}
 
 async function renderPenaltyNotifications(notifications) {
   const unread = (notifications || []).filter(
