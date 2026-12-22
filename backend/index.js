@@ -1552,11 +1552,6 @@ async function recalculateTournamentPerformance(db, tournamentId) {
 
   const t = tournament.rows[0];
 
-  await db.query(`
-    DELETE FROM pokereza_tournament_performance_results
-    WHERE tournament_id = $1
-  `, [tournamentId]);
-
    if (!t.finished) {
     return {
       calculated: false,
