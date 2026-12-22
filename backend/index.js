@@ -5312,10 +5312,11 @@ app.post(
 
       await c.query('COMMIT');
 
-      res.json({
+            res.json({
         ok: true,
         tournament: q.rows[0],
-        chipStats
+        chipStats,
+        performanceStats
       });
 
     } catch (e) {
@@ -5351,9 +5352,10 @@ app.post(
       );
       await c.query('COMMIT');
 
-      res.json({
+           res.json({
         ok: true,
-        chipStats
+        chipStats,
+        performanceStats
       });
 
     } catch (e) {
@@ -5864,11 +5866,11 @@ await c.query(
   c,
   before.tournament_id
 );
-        await recalculateTournamentPerformance(
+            const performanceStats = await recalculateTournamentPerformance(
       c,
       before.tournament_id
     );
-    await c.query('COMMIT'); res.json({ok:true,result:updated.rows[0]});
+    await c.query('COMMIT');     res.json({       ok: true,       result: updated.rows[0],       performanceStats     });
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
 });
@@ -5970,11 +5972,17 @@ await c.query(
   c,
   r.tournament_id
 );
-        await recalculateTournamentPerformance(
+           const performanceStats = await recalculateTournamentPerformance(
       c,
       r.tournament_id
     );
-    await c.query('COMMIT'); res.json({ok:true});
+
+    await c.query('COMMIT');
+
+    res.json({
+      ok: true,
+      performanceStats
+    });
   } catch(e) { await c.query('ROLLBACK'); res.status(400).json({ok:false,error:e.message}); }
   finally { c.release(); }
 });
@@ -6383,7 +6391,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       c,
       tournamentId
     );
-        await recalculateTournamentPerformance(
+            const performanceStats = await recalculateTournamentPerformance(
       c,
       tournamentId
     );
@@ -6394,7 +6402,8 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       points_awarded:Number(result.rows[0].points_awarded),
       gross_points_awarded:grossPoints,
       penalty_deducted_pts:deduction,
-      result:result.rows[0]
+      result:result.rows[0],
+      performanceStats
     });
 
   } catch(e) {
