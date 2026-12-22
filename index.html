@@ -929,7 +929,35 @@ header {
 .chip-stat-balance strong {
   color: var(--gold2);
 }
+.chip-stat-performance {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
 
+.performance-circle {
+  width: 58px;
+  height: 58px;
+  border: 2px solid;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+  background: #111313;
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+
+.performance-circle strong {
+  display: block;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 850;
+  line-height: 1;
+  transition: color .25s ease;
+}
 .chip-stat-winrate strong {
   color: #e8c77e;
 }
