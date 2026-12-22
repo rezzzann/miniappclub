@@ -334,7 +334,11 @@ function showTelegramProfile(user){
  document.getElementById('profilePTS').textContent=String(pts);
  document.getElementById('profileTJ').textContent=String(tj);
  document.getElementById('profileCreated').textContent=formatProfileDate(user.created_at);
- renderChipStats('profile', user.chip_stats);
+ renderChipStats(
+  'profile',
+  user.chip_stats,
+  user.performance_stats
+);
  const organizer=user.role==='admin';
  document.getElementById('adminAccessPanel').style.display=organizer?'block':'none';
  setAuthStatus('Профиль загружен из PostgreSQL.','ok');
