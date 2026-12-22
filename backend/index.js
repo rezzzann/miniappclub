@@ -1738,6 +1738,61 @@ async function getPlayerPerformanceStats(telegramId) {
     score: Number(result.rows[0]?.score || 0)
   };
 }
+async function backfillTournamentPerformance() {
+  const tournaments = await pgPool.query(`
+    SELECT t.id
+    FROM pokereza_tournaments t
+
+    WHERE t.finished = TRUE
+
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pokereza_tournament_performance_results p
+        WHERE p.tournament_id = t.id
+      )
+
+      AND EXISTS (
+        SELECT 1
+        FROM pokereza_seasons s
+        WHERE
+          (
+            t.season_id IS NULL
+            OR t.season_id = s.id
+          )
+          AND
+          (t.start_time AT TIME ZONE 'Asia/Yekaterinburg')::date
+            BETWEEN s.start_date AND s.end_date
+      )
+
+    ORDER BY t.start_time, t.id
+  `);
+
+  for (const tournament of tournaments.rows) {
+    const c = await pgPool.connect();
+
+    try {
+      await c.query('BEGIN');
+
+      await recalculateTournamentPerformance(
+        c,
+        tournament.id
+      );
+
+      await c.query('COMMIT');
+
+    } catch (e) {
+      await c.query('ROLLBACK');
+
+      console.error(
+        `Performance backfill failed for tournament ${tournament.id}:`,
+        e
+      );
+
+    } finally {
+      c.release();
+    }
+  }
+}
 async function applySeasonPointsDelta(db, seasonId, telegramId, delta) {
   if (seasonId == null || Number(delta) === 0) return;
 
