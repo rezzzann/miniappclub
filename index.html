@@ -5666,9 +5666,9 @@ function goView(id){
   document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===id));
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===id));
 
-  // При открытии вкладки «Рейтинг» показываем ранговую систему.
-  if(id === 'rating' && typeof window.openPokerezaRankSystem === 'function'){
-    window.openPokerezaRankSystem();
+   // Ранговая система показывается пользователю только один раз.
+  if (id === 'rating') {
+    maybeOpenPokerezaRankSystem();
   }
 }
 document.querySelectorAll('.nav').forEach(btn=>btn.addEventListener('click',()=>goView(btn.dataset.view)));
