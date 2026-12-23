@@ -1663,7 +1663,121 @@ body.organizer-keyboard-open .bottom {
   background:linear-gradient(145deg,#49351a,#241b10);
   box-shadow:0 0 12px #d9ad5825;
 }
+/* Золотое неоновое выделение вкладки «Общий рейтинг» */
 
+#generalRatingTab {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: #d9ad5880;
+  animation: ratingTabGoldFlicker 2.4s ease-in-out infinite;
+}
+
+#generalRatingTab span {
+  position: relative;
+  z-index: 2;
+  text-shadow:
+    0 0 4px #f5d58b70,
+    0 0 9px #d9ad5850;
+}
+
+#generalRatingTab::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #d9ad581f 25%,
+    #f5d58bba 50%,
+    #d9ad5840 75%,
+    transparent 100%
+  );
+  filter: blur(5px);
+  opacity: 0;
+  transform: translateX(-150%);
+  pointer-events: none;
+  animation: ratingTabGoldSweep 5s ease-in-out infinite;
+}
+
+/* Световой проход: 3 секунды, затем пауза 2 секунды */
+
+@keyframes ratingTabGoldSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-150%);
+  }
+
+  12% {
+    opacity: .65;
+  }
+
+  36% {
+    opacity: .9;
+  }
+
+  55% {
+    opacity: .5;
+  }
+
+  60% {
+    opacity: 0;
+    transform: translateX(370%);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(370%);
+  }
+}
+
+/* Неоновое золотое мерцание */
+
+@keyframes ratingTabGoldFlicker {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 8px #d9ad5820,
+      inset 0 0 2px #d9ad58,
+      0 0 4px #d9ad5838,
+      0 4px 14px #0008;
+  }
+
+  45% {
+    box-shadow:
+      inset 0 0 10px #d9ad5830,
+      inset 0 0 3px #f5d58b,
+      0 0 8px #d9ad5852,
+      0 4px 14px #0008;
+  }
+
+  52% {
+    box-shadow:
+      inset 0 0 8px #d9ad5824,
+      inset 0 0 2px #d9ad58,
+      0 0 5px #d9ad5840,
+      0 4px 14px #0008;
+  }
+
+  60% {
+    box-shadow:
+      inset 0 0 11px #d9ad5838,
+      inset 0 0 3px #f5d58b,
+      0 0 10px #d9ad585c,
+      0 4px 14px #0008;
+  }
+
+  70% {
+    box-shadow:
+      inset 0 0 8px #d9ad5820,
+      inset 0 0 2px #d9ad58,
+      0 0 4px #d9ad5838,
+      0 4px 14px #0008;
+  }
+}
 .tournament-group{
   margin-top:22px;
 }
