@@ -5518,8 +5518,14 @@ function goView(id){
     setAuthStatus('Панель организатора доступна только организатору.','error');
     return;
   }
+
   document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===id));
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===id));
+
+  // При открытии вкладки «Рейтинг» показываем ранговую систему.
+  if(id === 'rating' && typeof window.openPokerezaRankSystem === 'function'){
+    window.openPokerezaRankSystem();
+  }
 }
 document.querySelectorAll('.nav').forEach(btn=>btn.addEventListener('click',()=>goView(btn.dataset.view)));
 function openAdmin(){if(!isOrganizer())return;goView('admin');backToTournamentList();const first=document.querySelector('#organizerMainTabs .admin-tab');if(first)showOrganizerMainTab('adminMainPanel',first);}
