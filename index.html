@@ -8497,7 +8497,9 @@ function createPlayerRankBadge(player, element) {
       const name = document.createElement('div');
       name.className = 'podium-name';
       name.textContent = p.nickname || 'Игрок';
-name.append(createPlayerRankBadge(p, card));
+if (hostId !== 'seasonLeaderboardList' && hostId !== 'homeLeaderboardList') {
+  name.append(createPlayerRankBadge(p, card));
+}
       const score = document.createElement('div');
       score.className = 'podium-score';
 
@@ -8565,7 +8567,9 @@ name.append(createPlayerRankBadge(p, card));
       `${formatCount(p.wins, 'победа', 'победы', 'побед')}`;
 
     name.append(small);
-name.append(createPlayerRankBadge(p, row));
+if (hostId !== 'seasonLeaderboardList' && hostId !== 'homeLeaderboardList') {
+  name.append(createPlayerRankBadge(p, row));
+}
     const score = document.createElement('div');
     score.className = 'leader-score';
 
