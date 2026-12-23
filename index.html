@@ -5627,6 +5627,34 @@ document.addEventListener('pointerdown', (e) => {
   }
 });
 function isOrganizer(){return currentPokerezaUser?.role === 'admin';}
+ let rankSystemOpening = false;
+
+async function maybeOpenPokerezaRankSystem() {
+  if (rankSystemOpening || !currentPokerezaUser) return;
+
+  rankSystemOpening = true;
+
+  try {
+    const data = await apiRequest(
+      '/api/profile/rank-system-seen',
+      { method: 'POST' }
+    );
+
+    if (
+      data.show &&
+      typeof window.openPokerezaRankSystem === 'function'
+    ) {
+      window.openPokerezaRankSystem();
+    }
+  } catch (error) {
+    console.error(
+      'Не удалось проверить первый показ ранговой системы:',
+      error
+    );
+  } finally {
+    rankSystemOpening = false;
+  }
+}
 function goView(id){
   // Панель организатора недоступна до успешной серверной авторизации с ролью admin.
   if(id === 'admin' && !isOrganizer()){
