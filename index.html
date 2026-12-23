@@ -8341,7 +8341,19 @@ function renderLeaderboard(
       }
     });
   }
+function createPlayerRankBadge(player, element) {
+  const playerRank = getPokerezaRank(player.rating_pts);
 
+  element.dataset.playerRank = playerRank.key;
+  element.style.setProperty('--player-rank-color', playerRank.color);
+  element.style.setProperty('--player-rank-glow', playerRank.glow);
+
+  const badge = document.createElement('span');
+  badge.className = 'leader-rank-badge';
+  badge.textContent = playerRank.name;
+
+  return badge;
+}
   function renderPerformance(player, container) {
     const score = Number(player.performance_score ?? 0);
     const safeScore = Number.isFinite(score)
