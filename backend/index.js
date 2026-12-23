@@ -477,7 +477,12 @@ CREATE INDEX IF NOT EXISTS pokereza_tournament_chip_results_player_idx
     CREATE INDEX IF NOT EXISTS pokereza_results_user_idx ON pokereza_results(telegram_id);
     CREATE INDEX IF NOT EXISTS pokereza_reg_tournament_status_idx ON pokereza_tournament_registrations(tournament_id,status,queue_position,registered_at);
   `);
-  
+    // Однократный показ окна ранговой системы для каждого пользователя.
+  await pgPool.query(`
+    ALTER TABLE pokereza_users
+      ADD COLUMN IF NOT EXISTS rank_system_seen
+      BOOLEAN NOT NULL DEFAULT FALSE;
+  `);
   // ============================================================
   // SEASONS AND SERIES — STAGE 1: DATABASE STRUCTURE
   // ============================================================
