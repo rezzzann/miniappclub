@@ -1266,7 +1266,60 @@ header {
   font-weight: 800;
   white-space: nowrap;
 }
+/* Ранги игроков в рейтинге */
+.podium-player{
+  background:
+    linear-gradient(
+      180deg,
+      var(--player-rank-glow) 0%,
+      rgba(10,12,14,.18) 48%,
+      rgba(10,12,14,0) 100%
+    );
+  border:1px solid color-mix(in srgb,var(--player-rank-color) 25%,transparent);
+}
 
+.podium-name .leader-rank-badge{
+  display:block;
+  width:max-content;
+  max-width:100%;
+  margin:5px auto 0;
+}
+
+.leader-rank-badge{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:max-content;
+  padding:3px 7px;
+  border-radius:6px;
+  color:var(--player-rank-color);
+  background:rgba(8,10,12,.62);
+  border:1px solid color-mix(in srgb,var(--player-rank-color) 55%,transparent);
+  font-size:9px;
+  line-height:1.2;
+  font-weight:900;
+  letter-spacing:.3px;
+  white-space:nowrap;
+}
+
+.leader{
+  background:
+    linear-gradient(
+      90deg,
+      var(--player-rank-glow) 0%,
+      rgba(10,12,14,.12) 48%,
+      rgba(10,12,14,0) 100%
+    );
+  border-bottom-color:color-mix(in srgb,var(--player-rank-color) 18%,transparent);
+}
+
+.leader .leader-rank-badge{
+  margin-top:5px;
+}
+
+.leader-name{
+  min-width:0;
+}
 /* Сезонная оценка в рейтинге */
 
 .season-score-layout {
