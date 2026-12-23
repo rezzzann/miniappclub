@@ -363,7 +363,17 @@ function showTelegramProfile(user){
   const username = 'Привязан';
  const pts=Number(user.rating_pts??0),tj=Number(user.balance_tj??0);
  const photoUrl=user.photo_url||tgUser.photo_url||'';
+const rank = getPokerezaRank(pts);
+const homeCard = document.querySelector('.home-account');
 
+if (homeCard) {
+  homeCard.dataset.rank = rank.key;
+  homeCard.style.setProperty('--rank-color', rank.color);
+  homeCard.style.setProperty('--rank-glow', rank.glow);
+}
+
+const homeRank = document.getElementById('homeRank');
+if (homeRank) homeRank.textContent = rank.name;
   document.getElementById('homeNickname').textContent = nickname;
  document.getElementById('homeRating').innerHTML=`${pts} <small>PTS</small>`;
  document.getElementById('homeTokens').textContent=`${tj} TJ`;
@@ -3264,6 +3274,34 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 }
 .public-achievement-row:last-child {
   border-bottom:0;
+}
+ .home-identity-line{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+.home-account{
+  background:
+    linear-gradient(105deg,var(--rank-glow) 0%,rgba(10,12,14,.12) 48%,#101214 100%),
+    #101214;
+  border:1px solid color-mix(in srgb,var(--rank-color) 25%,transparent);
+}
+
+.rank-badge{
+  display:inline-flex;
+  align-items:center;
+  padding:3px 9px;
+  border-radius:7px;
+  color:var(--rank-color);
+  background:rgba(8,10,12,.55);
+  border:1px solid color-mix(in srgb,var(--rank-color) 55%,transparent);
+  font-size:11px;
+  font-weight:900;
+  line-height:1.2;
+  letter-spacing:.35px;
+  white-space:nowrap;
 }
 </style>
 </head>
