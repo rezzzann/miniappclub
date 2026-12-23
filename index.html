@@ -5340,6 +5340,77 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   <textarea id="admDescEditor"
     placeholder="Введите описание турнира..."></textarea>
 </div>
+ <!-- ===== POKEREZA RANK SYSTEM ===== -->
+
+<div class="rank-system-overlay" id="pokerezaRankSystemModal" aria-hidden="true">
+
+  <section class="rank-system-modal" role="dialog" aria-modal="true" aria-labelledby="pokerezaRankSystemTitle">
+
+    <button class="rank-system-close" id="pokerezaRankSystemClose" type="button" aria-label="Закрыть">×</button>
+
+    <div class="rank-system-eyebrow">Pokereza ranking system</div>
+
+    <h1 id="pokerezaRankSystemTitle">РАНГОВАЯ СИСТЕМА</h1>
+
+    <p class="rank-system-subtitle">
+      Твой ранг определяется количеством очков <strong>PTS</strong>
+      в общем рейтинге.
+    </p>
+
+    <div class="rank-system-list" id="pokerezaRankSystemList">
+
+      <div class="rank-system-card legend">
+        <span class="rank-system-name">LEGEND</span>
+        <span class="rank-system-value">50 000+ <small>PTS</small></span>
+      </div>
+
+      <div class="rank-system-card ace">
+        <span class="rank-system-name">ACE</span>
+        <span class="rank-system-value">30 000–49 999 <small>PTS</small></span>
+      </div>
+
+      <div class="rank-system-card crusher">
+        <span class="rank-system-name">CRUSHER</span>
+        <span class="rank-system-value">16 000–29 999 <small>PTS</small></span>
+      </div>
+
+      <div class="rank-system-card shark">
+        <span class="rank-system-name">SHARK</span>
+        <span class="rank-system-value">8 000–15 999 <small>PTS</small></span>
+      </div>
+
+      <div class="rank-system-card grinder">
+        <span class="rank-system-name">GRINDER</span>
+        <span class="rank-system-value">4 000–7 999 <small>PTS</small></span>
+      </div>
+
+      <div class="rank-system-card regular">
+        <span class="rank-system-name">REGULAR</span>
+        <span class="rank-system-value">1 500–3 999 <small>PTS</small></span>
+      </div>
+
+      <div class="rank-system-card casual">
+        <span class="rank-system-name">CASUAL</span>
+        <span class="rank-system-value">500–1 499 <small>PTS</small></span>
+      </div>
+
+      <div class="rank-system-card fish">
+        <span class="rank-system-name">FISH</span>
+        <span class="rank-system-value">0–499 <small>PTS</small></span>
+      </div>
+
+    </div>
+
+    <div class="rank-system-done-slot">
+      <button class="rank-system-done-button" id="pokerezaRankSystemDone" type="button">
+        НУ НИХУЯ СЕБЕ
+      </button>
+    </div>
+
+  </section>
+</div>
+
+<!-- ===== END POKEREZA RANK SYSTEM ===== -->
 <nav class="bottom"><button class="nav active" data-view="home"><i>⌂</i>Главная</button><button class="nav" data-view="rating"><i>♛</i>Рейтинг</button><button class="nav" data-view="events"><i>♠</i>Турниры</button><button class="nav" data-view="achievementsView"><i>✦</i>Достижения</button><button class="nav" data-view="profile"><i>◉</i>Профиль</button></nav>
 </div>
 <script>
@@ -10632,6 +10703,170 @@ if (document.readyState === 'loading') {
 } else {
   initPokerezaFaq();
 }
+</script>
+ <script>
+(() => {
+
+  const overlay = document.getElementById('pokerezaRankSystemModal');
+  const list = document.getElementById('pokerezaRankSystemList');
+  const ranks = [...list.querySelectorAll('.rank-system-card')];
+  const doneButton = document.getElementById('pokerezaRankSystemDone');
+  const closeButton = document.getElementById('pokerezaRankSystemClose');
+
+  let timers = [];
+  let runToken = 0;
+  let previousBodyOverflow = '';
+
+  function clearRankSystemTimers() {
+    timers.forEach(timer => {
+      clearTimeout(timer);
+      clearInterval(timer);
+    });
+
+    timers = [];
+  }
+
+  function animateRankSystem() {
+
+    clearRankSystemTimers();
+
+    const token = ++runToken;
+
+    const dropInterval = 320;
+    const dropDuration = 820;
+    const firstDelay = 150;
+
+    list.classList.remove('settled');
+    doneButton.classList.remove('visible');
+
+    ranks.forEach(rank => {
+
+      rank.classList.remove('show', 'sweep');
+
+      rank.style.animation = 'none';
+      rank.style.opacity = '0';
+
+      rank.style.transform =
+        'translate3d(0,-100vh,0) rotateX(18deg) scale(.92)';
+
+    });
+
+    void list.offsetHeight;
+
+    const fallingOrder = [...ranks].reverse();
+
+    fallingOrder.forEach((rank,index) => {
+
+      timers.push(setTimeout(() => {
+
+        if (token !== runToken) return;
+
+        rank.style.animation = '';
+        rank.classList.add('show');
+
+      },firstDelay + index * dropInterval));
+
+    });
+
+    const lastDropEnd =
+      firstDelay +
+      (fallingOrder.length - 1) * dropInterval +
+      dropDuration;
+
+    timers.push(setTimeout(() => {
+
+      if (token !== runToken) return;
+
+      list.classList.add('settled');
+
+      timers.push(setTimeout(() => {
+
+        if (token !== runToken) return;
+
+        doneButton.classList.add('visible');
+
+      },2000));
+
+      const sweepStartDelay = 1350;
+      const sweepInterval = 3400;
+
+      function scheduleSweep(index) {
+
+        timers.push(setTimeout(() => {
+
+          if (token !== runToken) return;
+
+          const rank = ranks[index];
+
+          rank.classList.remove('sweep');
+          void rank.offsetWidth;
+          rank.classList.add('sweep');
+
+          const nextIndex = (index + 1) % ranks.length;
+
+          scheduleSweep(nextIndex);
+
+        },index === 0 ? sweepStartDelay : sweepInterval));
+
+      }
+
+      scheduleSweep(0);
+
+    },lastDropEnd + 250));
+
+  }
+
+  function openPokerezaRankSystem() {
+
+    if (overlay.classList.contains('open')) {
+      animateRankSystem();
+      return;
+    }
+
+    previousBodyOverflow = document.body.style.overflow;
+
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden','false');
+
+    document.body.style.overflow = 'hidden';
+
+    animateRankSystem();
+
+  }
+
+  function closePokerezaRankSystem() {
+
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden','true');
+
+    document.body.style.overflow = previousBodyOverflow;
+
+    clearRankSystemTimers();
+    runToken++;
+
+  }
+
+  window.openPokerezaRankSystem = openPokerezaRankSystem;
+
+  closeButton.addEventListener('click',closePokerezaRankSystem);
+  doneButton.addEventListener('click',closePokerezaRankSystem);
+
+  overlay.addEventListener('click',event => {
+    if (event.target === overlay) {
+      closePokerezaRankSystem();
+    }
+  });
+
+  document.addEventListener('keydown',event => {
+    if (
+      event.key === 'Escape' &&
+      overlay.classList.contains('open')
+    ) {
+      closePokerezaRankSystem();
+    }
+  });
+
+})();
 </script>
 </body>
 </html>
