@@ -8445,7 +8445,7 @@ function createPlayerRankBadge(player, element) {
       const name = document.createElement('div');
       name.className = 'podium-name';
       name.textContent = p.nickname || 'Игрок';
-
+name.append(createPlayerRankBadge(p, card));
       const score = document.createElement('div');
       score.className = 'podium-score';
 
@@ -8494,7 +8494,7 @@ function createPlayerRankBadge(player, element) {
     const name = document.createElement('div');
     name.className = 'leader-name';
     name.textContent = p.nickname || 'Игрок';
-
+name.append(createPlayerRankBadge(p, card));
     const small = document.createElement('small');
 
     const formatCount = (value, one, few, many) => {
@@ -8514,7 +8514,7 @@ function createPlayerRankBadge(player, element) {
       `${formatCount(p.wins, 'победа', 'победы', 'побед')}`;
 
     name.append(small);
-
+name.append(createPlayerRankBadge(p, row));
     const score = document.createElement('div');
     score.className = 'leader-score';
 
