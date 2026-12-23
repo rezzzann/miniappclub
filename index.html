@@ -3376,7 +3376,9 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 }
 
 .home-account{
-  background:#101214;
+  background:
+    linear-gradient(105deg,var(--rank-glow) 0%,rgba(10,12,14,.12) 48%,#101214 100%),
+    #101214;
   border:1px solid color-mix(in srgb,var(--rank-color) 25%,transparent);
 }
 
@@ -3395,10 +3397,15 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   white-space:nowrap;
 }
  .public-profile-card{
-  background:#101214;
+  background:
+    linear-gradient(105deg,var(--rank-glow) 0%,rgba(10,12,14,.45) 58%,#101214 100%),
+    #101214;
   border:1px solid color-mix(in srgb,var(--rank-color) 28%,transparent);
 }
-
+.home-account:after,
+.public-profile-card:after{
+  background:transparent;
+}
 .public-profile-rank{
   width:max-content;
   margin-top:7px;
