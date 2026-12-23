@@ -3303,6 +3303,17 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   letter-spacing:.35px;
   white-space:nowrap;
 }
+ .public-profile-card{
+  background:
+    linear-gradient(105deg,var(--rank-glow) 0%,rgba(10,12,14,.45) 58%,#101214 100%),
+    #101214;
+  border:1px solid color-mix(in srgb,var(--rank-color) 28%,transparent);
+}
+
+.public-profile-rank{
+  width:max-content;
+  margin-top:7px;
+}
 </style>
 </head>
 <body>
@@ -8549,7 +8560,20 @@ async function openPublicPlayerProfile(publicId) {
 
     document.getElementById('publicProfileRating').textContent =
       Number(p.rating_pts).toLocaleString('ru-RU') + ' PTS';
+const rank = getPokerezaRank(p.rating_pts);
+const publicRank = document.getElementById('publicProfileRank');
+const publicCard = document.querySelector('.public-profile-card');
 
+if (publicRank) {
+  publicRank.textContent = rank.name;
+  publicRank.style.setProperty('--rank-color', rank.color);
+}
+
+if (publicCard) {
+  publicCard.dataset.rank = rank.key;
+  publicCard.style.setProperty('--rank-color', rank.color);
+  publicCard.style.setProperty('--rank-glow', rank.glow);
+}
     document.getElementById('publicProfileTournaments').textContent =
       Number(p.tournaments).toLocaleString('ru-RU');
 
