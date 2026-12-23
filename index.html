@@ -336,6 +336,26 @@ async function saveNickname() {
       : 'УСТАНОВИТЬ НИКНЕЙМ';
   }
 }
+ const POKEREZA_RANKS = [
+  {key:'fish',name:'Fish',min:0,color:'#C3C8D1',glow:'rgba(195,200,209,.38)'},
+  {key:'casual',name:'Casual',min:500,color:'#9EDAF8',glow:'rgba(158,218,248,.38)'},
+  {key:'regular',name:'Regular',min:1500,color:'#8DE5C5',glow:'rgba(141,229,197,.38)'},
+  {key:'grinder',name:'Grinder',min:4000,color:'#BFA3F0',glow:'rgba(191,163,240,.38)'},
+  {key:'shark',name:'Shark',min:8000,color:'#648AD8',glow:'rgba(100,138,216,.42)'},
+  {key:'crusher',name:'Crusher',min:16000,color:'#FFAA98',glow:'rgba(255,170,152,.38)'},
+  {key:'ace',name:'Ace',min:30000,color:'#A9C88E',glow:'rgba(169,200,142,.38)'},
+  {key:'legend',name:'Legend',min:50000,color:'#E7C36F',glow:'rgba(231,195,111,.42)'}
+];
+
+function getPokerezaRank(value){
+  const pts = Math.max(0,Number(value)||0);
+
+  return POKEREZA_RANKS.find((rank,index)=>
+    pts>=rank.min &&
+    (index===POKEREZA_RANKS.length-1 ||
+     pts<POKEREZA_RANKS[index+1].min)
+  ) || POKEREZA_RANKS[0];
+}
 function showTelegramProfile(user){
  currentPokerezaUser=user;
  const tgUser=window.Telegram?.WebApp?.initDataUnsafe?.user||{};
