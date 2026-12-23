@@ -3405,6 +3405,48 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   width:max-content;
   margin-top:7px;
 }
+ .rank-progress {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.rank-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #aaa08e;
+  font-size: 9px;
+  line-height: 1.2;
+}
+
+.rank-progress-meta span:last-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-progress-track {
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #303234;
+}
+
+.rank-progress-fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  transition: width .35s ease;
+}
+
+.home-profile-info .rank-progress {
+  margin-top: -3px;
+}
 </style>
 </head>
 <body>
