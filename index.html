@@ -356,6 +356,34 @@ function getPokerezaRank(value){
      pts<POKEREZA_RANKS[index+1].min)
   ) || POKEREZA_RANKS[0];
 }
+ function renderRankProgress(prefix, value, rank) {
+  const pts = Math.max(0, Number(value) || 0);
+  const rankIndex = POKEREZA_RANKS.indexOf(rank);
+  const nextRank = POKEREZA_RANKS[rankIndex + 1];
+
+  const label = document.getElementById(prefix + 'RankProgressLabel');
+  const remaining = document.getElementById(prefix + 'RankProgressRemaining');
+  const fill = document.getElementById(prefix + 'RankProgressFill');
+
+  if (!label || !remaining || !fill) return;
+
+  if (!nextRank) {
+    label.textContent = 'Максимальный ранг';
+    remaining.textContent = 'Достигнут';
+    fill.style.width = '100%';
+  } else {
+    const rankRange = nextRank.min - rank.min;
+    const earnedInRank = pts - rank.min;
+    const progress = Math.max(0, Math.min(100, earnedInRank / rankRange * 100));
+    const pointsLeft = Math.max(0, nextRank.min - pts);
+
+    label.textContent = 'До ' + nextRank.name;
+    remaining.textContent = pointsLeft.toLocaleString('ru-RU') + ' PTS';
+    fill.style.width = progress + '%';
+  }
+
+  fill.style.backgroundColor = rank.color;
+}
 function showTelegramProfile(user){
  currentPokerezaUser=user;
  const tgUser=window.Telegram?.WebApp?.initDataUnsafe?.user||{};
