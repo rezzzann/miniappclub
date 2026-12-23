@@ -402,6 +402,8 @@ if (homeCard) {
 
 const homeRank = document.getElementById('homeRank');
 if (homeRank) homeRank.textContent = rank.name;
+
+renderRankProgress('home', pts, rank);
   document.getElementById('homeNickname').textContent = nickname;
  document.getElementById('homeRating').innerHTML=`${pts} <small>PTS</small>`;
  document.getElementById('homeTokens').textContent=`${tj} TJ`;
