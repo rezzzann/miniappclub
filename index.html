@@ -398,6 +398,27 @@ if (homeCard) {
   homeCard.dataset.rank = rank.key;
   homeCard.style.setProperty('--rank-color', rank.color);
   homeCard.style.setProperty('--rank-glow', rank.glow);
+
+  homeCard.classList.add('leader-clickable');
+  homeCard.setAttribute('role', 'button');
+  homeCard.setAttribute('tabindex', '0');
+  homeCard.setAttribute(
+    'aria-label',
+    'Открыть свой публичный профиль'
+  );
+
+  homeCard.onclick = () => {
+    if (currentPokerezaUser?.public_id) {
+      openPublicPlayerProfile(currentPokerezaUser.public_id);
+    }
+  };
+
+  homeCard.onkeydown = e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      homeCard.click();
+    }
+  };
 }
 
 const homeRank = document.getElementById('homeRank');
