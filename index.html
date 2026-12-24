@@ -4988,11 +4988,12 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       Дата и время проведения
     </label>
 
-    <input
-      class="adm-input"
-      id="tripleDuelDate"
-      type="datetime-local"
-    >
+   <input
+  class="adm-input"
+  id="tripleDuelDate"
+  type="datetime-local"
+  onchange="updateTripleDuelForm()"
+>
 
     <div class="sub" style="margin:16px 0 10px">
       УЧАСТНИКИ · 3 ИГРОКА
@@ -5002,40 +5003,52 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       Победитель
     </label>
 
-    <select class="adm-input" id="tripleDuelWinner">
-      <option value="">Выбери победителя</option>
-    </select>
+   <select
+  class="adm-input"
+  id="tripleDuelWinner"
+  onchange="updateTripleDuelForm()"
+>
+  <option value="">Выбери победителя</option>
+</select>
 
     <label class="sub" for="tripleDuelLoserOne" style="margin-top:12px">
       Второй участник
     </label>
 
-    <select class="adm-input" id="tripleDuelLoserOne">
-      <option value="">Выбери игрока</option>
-    </select>
+    <select
+  class="adm-input"
+  id="tripleDuelLoserOne"
+  onchange="updateTripleDuelForm()"
+>
+  <option value="">Выбери игрока</option>
+</select>
 
     <label class="sub" for="tripleDuelLoserTwo" style="margin-top:12px">
       Третий участник
     </label>
 
-    <select class="adm-input" id="tripleDuelLoserTwo">
-      <option value="">Выбери игрока</option>
-    </select>
+    <select
+  class="adm-input"
+  id="tripleDuelLoserTwo"
+  onchange="updateTripleDuelForm()"
+>
+  <option value="">Выбери игрока</option>
+</select>
 
     <div class="sub" style="margin:16px 0 8px">
       СТАВКА TJ · НЕОБЯЗАТЕЛЬНО
     </div>
 
     <input
-      class="adm-input"
-      id="tripleDuelStake"
-      type="number"
-      min="0"
-      step="1"
-      inputmode="numeric"
-      placeholder="Например, 200"
-    >
-
+  class="adm-input"
+  id="tripleDuelStake"
+  type="number"
+  min="0"
+  step="1"
+  inputmode="numeric"
+  placeholder="Например, 200"
+  oninput="updateTripleDuelForm()"
+>
     <div class="sub" style="margin-top:8px">
       Ставка списывается с каждого из двух проигравших.
       Победитель получает сумму обеих ставок.
@@ -6230,6 +6243,109 @@ function showOrganizerMainTab(id,button){
 }
 let tripleDuelPlayers = [];
 let tripleDuelSubmitting = false;
+let tripleDuelPendingRequest = null;
+
+function getTripleDuelPlayerName(player) {
+  return (
+    player.nickname ||
+    [player.first_name, player.last_name].filter(Boolean).join(' ') ||
+    (player.username ? '@' + player.username : '') ||
+    String(player.telegram_id)
+  );
+}
+
+function getTripleDuelRequestFingerprint(data) {
+  return JSON.stringify({
+    playedAt: data.playedAt,
+    winnerTelegramId: data.winnerTelegramId,
+    loserTelegramIds: data.loserTelegramIds,
+    stakeTj: data.stakeTj
+  });
+}
+
+function createTripleDuelRequestKey() {
+  if (typeof crypto !== 'undefined' &&
+      typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  return 'duel-' + Date.now() + '-' +
+    Math.random().toString(36).slice(2, 14);
+}
+
+async function loadTripleDuelPlayers() {
+  const selects = [
+    document.getElementById('tripleDuelWinner'),
+    document.getElementById('tripleDuelLoserOne'),
+    document.getElementById('tripleDuelLoserTwo')
+  ];
+
+  const message = document.getElementById('tripleDuelMessage');
+  const button = document.getElementById('tripleDuelAwardButton');
+  const date = document.getElementById('tripleDuelDate');
+
+  if (selects.some(select => !select)) return;
+
+  if (button) button.disabled = true;
+  if (message) message.textContent = 'Загружаем список игроков…';
+
+  try {
+    const data = await apiRequest('/api/admin/players');
+
+    if (!Array.isArray(data.players)) {
+      throw new Error('Сервер вернул некорректный список игроков.');
+    }
+
+    tripleDuelPlayers = data.players;
+
+    for (const select of selects) {
+      const placeholder = select.id === 'tripleDuelWinner'
+        ? 'Выбери победителя'
+        : 'Выбери игрока';
+
+      select.replaceChildren();
+
+      const firstOption = document.createElement('option');
+      firstOption.value = '';
+      firstOption.textContent = placeholder;
+      select.appendChild(firstOption);
+
+      for (const player of tripleDuelPlayers) {
+        const option = document.createElement('option');
+        option.value = String(player.telegram_id);
+        option.textContent =
+          getTripleDuelPlayerName(player) +
+          ' · ' +
+          Number(player.balance_tj || 0).toLocaleString('ru-RU') +
+          ' TJ';
+
+        select.appendChild(option);
+      }
+    }
+
+    if (date && !date.value) {
+      const now = new Date();
+      now.setMinutes(
+        now.getMinutes() - now.getTimezoneOffset()
+      );
+      date.value = now.toISOString().slice(0, 16);
+    }
+
+    updateTripleDuelForm();
+
+  } catch (error) {
+    tripleDuelPlayers = [];
+
+    if (message) {
+      message.textContent =
+        'Не удалось загрузить игроков: ' + error.message;
+    }
+
+    if (button) button.disabled = true;
+
+    console.error('Загрузка игроков для Тройной дуэли:', error);
+  }
+}
 
 function updateTripleDuelForm() {
   const winner = document.getElementById('tripleDuelWinner');
@@ -6241,7 +6357,8 @@ function updateTripleDuelForm() {
   const prize = document.getElementById('tripleDuelPrizeTj');
   const message = document.getElementById('tripleDuelMessage');
 
-  if (!winner || !loserOne || !loserTwo || !date || !stake || !button) {
+  if (!winner || !loserOne || !loserTwo ||
+      !date || !stake || !button) {
     return;
   }
 
@@ -6268,10 +6385,9 @@ function updateTripleDuelForm() {
     !Number.isNaN(new Date(date.value).getTime());
 
   if (prize) {
-    prize.textContent =
-      validStake
-        ? (stakeValue * 2).toLocaleString('ru-RU') + ' TJ'
-        : '—';
+    prize.textContent = validStake
+      ? (stakeValue * 2).toLocaleString('ru-RU') + ' TJ'
+      : '—';
   }
 
   let balanceEnough = true;
@@ -6299,18 +6415,14 @@ function updateTripleDuelForm() {
         firstLoser &&
         Number(firstLoser.balance_tj || 0) < stakeValue
       ) {
-        insufficient.push(
-          firstLoser.nickname || firstLoser.telegram_id
-        );
+        insufficient.push(getTripleDuelPlayerName(firstLoser));
       }
 
       if (
         secondLoser &&
         Number(secondLoser.balance_tj || 0) < stakeValue
       ) {
-        insufficient.push(
-          secondLoser.nickname || secondLoser.telegram_id
-        );
+        insufficient.push(getTripleDuelPlayerName(secondLoser));
       }
 
       message.textContent =
@@ -6333,10 +6445,110 @@ function updateTripleDuelForm() {
 
   button.disabled =
     tripleDuelSubmitting ||
+    tripleDuelPlayers.length === 0 ||
     !validPlayers ||
     !validStake ||
     !validDate ||
     !balanceEnough;
+}
+
+async function submitTripleDuel() {
+  if (tripleDuelSubmitting) return;
+
+  const winner = document.getElementById('tripleDuelWinner');
+  const loserOne = document.getElementById('tripleDuelLoserOne');
+  const loserTwo = document.getElementById('tripleDuelLoserTwo');
+  const date = document.getElementById('tripleDuelDate');
+  const stake = document.getElementById('tripleDuelStake');
+  const button = document.getElementById('tripleDuelAwardButton');
+  const message = document.getElementById('tripleDuelMessage');
+
+  if (!winner || !loserOne || !loserTwo ||
+      !date || !stake || !button || !message) {
+    return;
+  }
+
+  updateTripleDuelForm();
+
+  if (button.disabled) {
+    return;
+  }
+
+  const requestData = {
+    playedAt: new Date(date.value).toISOString(),
+    winnerTelegramId: winner.value,
+    loserTelegramIds: [
+      loserOne.value,
+      loserTwo.value
+    ],
+    stakeTj: stake.value.trim() === ''
+      ? 0
+      : Number(stake.value)
+  };
+
+  const fingerprint = getTripleDuelRequestFingerprint(requestData);
+
+  if (
+    !tripleDuelPendingRequest ||
+    tripleDuelPendingRequest.fingerprint !== fingerprint
+  ) {
+    tripleDuelPendingRequest = {
+      fingerprint,
+      requestKey: createTripleDuelRequestKey()
+    };
+  }
+
+  const payload = {
+    ...requestData,
+    requestKey: tripleDuelPendingRequest.requestKey
+  };
+
+  tripleDuelSubmitting = true;
+  updateTripleDuelForm();
+
+  button.textContent = 'НАЧИСЛЕНИЕ…';
+  message.textContent = 'Проверяем данные и выполняем начисление…';
+
+  try {
+    const result = await apiRequest(
+      '/api/admin/duels/triple/award',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    );
+
+    tripleDuelPendingRequest = null;
+
+    message.textContent =
+      'Тройная дуэль №' + result.duel_id +
+      ' успешно сохранена. Победителю начислено 60 PTS' +
+      (requestData.stakeTj > 0
+        ? ' и ' +
+          Number(result.winner_tj_awarded).toLocaleString('ru-RU') +
+          ' TJ.'
+        : '.');
+
+    winner.value = '';
+    loserOne.value = '';
+    loserTwo.value = '';
+    stake.value = '';
+
+    await loadTripleDuelPlayers();
+
+  } catch (error) {
+    message.textContent =
+      'Начисление не подтверждено: ' + error.message +
+      ' Если ответ сервера прервался, не меняй данные формы ' +
+      'и не создавай новую дуэль до проверки журнала.';
+
+    console.error('Начисление Тройной дуэли:', error);
+
+  } finally {
+    tripleDuelSubmitting = false;
+    button.textContent = 'НАЧИСЛИТЬ PTS';
+    updateTripleDuelForm();
+  }
 }
 let adminSeasons = [];
 let adminSeries = [];
