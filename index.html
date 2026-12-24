@@ -10006,8 +10006,9 @@ if (playersHost) {
   'result.updated',
   'result.deleted',
   'player.stats.updated',
-  'tj.awarded',
-  'penalty.created'
+    'tj.awarded',
+  'penalty.created',
+  'triple_duel.awarded'
 ]);
    lData.entries.forEach(e=>{
     const row=document.createElement('div');row.className='audit-entry';
@@ -10027,6 +10028,7 @@ const target=e.target_nickname||e.target_telegram_id||'Игрок';
      'tournament.created':'Создан турнир','tournament.updated':'Изменены настройки турнира',
      'tournament.published':'Опубликован турнир','tournament.deleted':'Удалён турнир',
      'tournament.finished':'Завершён турнир','player.stats.updated':'Изменена статистика игрока',
+          'triple_duel.awarded':'Начислена победа в Тройной дуэли',
      'audit.rollback':'Операция отменена'
     };
     const title=document.createElement('strong');title.textContent=actionNames[e.action]||'Изменение данных';
