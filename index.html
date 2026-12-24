@@ -7518,6 +7518,20 @@ function selectTournamentImage(imageKey) {
     selected
       ? 'Выбрано: ' + selected.name
       : 'Изображение не выбрано';
+   const previewImage = document.getElementById(
+    'previewTournamentImage'
+  );
+
+  if (previewImage) {
+    if (selectedTournament.imageKey) {
+      previewImage.src =
+        'images/tournaments/' + selectedTournament.imageKey;
+      previewImage.hidden = false;
+    } else {
+      previewImage.removeAttribute('src');
+      previewImage.hidden = true;
+    }
+  }
 }
  function createTournamentCardHeader(label, title, seriesLine, date, imageKey) {
   const header = document.createElement('div');
