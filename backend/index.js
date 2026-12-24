@@ -371,7 +371,8 @@ async function initPostgres() {
       players INTEGER NOT NULL DEFAULT 6,
 starting_stack INTEGER DEFAULT 10000
   CHECK (starting_stack IS NULL OR starting_stack > 0),
-description TEXT NOT NULL DEFAULT '',
+description TEXT NOT NULL DEFAULT '', 
+highlight_description TEXT NOT NULL DEFAULT '',
       published BOOLEAN NOT NULL DEFAULT FALSE, finished BOOLEAN NOT NULL DEFAULT FALSE,
       created_by TEXT REFERENCES pokereza_users(telegram_id), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ
     );
@@ -785,6 +786,9 @@ ALTER TABLE pokereza_tournaments
 -- Изображение карточки турнира.
 ALTER TABLE pokereza_tournaments
   ADD COLUMN IF NOT EXISTS image_key TEXT NOT NULL DEFAULT '';
+  // Выделенный золотым цветом текст описания турнира.
+ALTER TABLE pokereza_tournaments
+  ADD COLUMN IF NOT EXISTS highlight_description TEXT NOT NULL DEFAULT '';
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -5170,13 +5174,13 @@ const q = await c.query(`
 re_cost, re_max,
 addon_enabled, addon_cost,
 addon_level, addon_window,
-tour_k, players, description, created_by,
+tour_k, players, description, highlight_description, created_by,
 season_id, series_id, series_order,
 image_key
   )
   VALUES (
     $1,$2,$3,$4,$5,$6,$7,$8,
-$9,$10,$11,$12,$13,$14,$15,$16,$17
+$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
   )
   RETURNING *
 `, [
@@ -5192,6 +5196,7 @@ $9,$10,$11,$12,$13,$14,$15,$16,$17
   t.tourK || 1,
   t.players || 6,
   t.description || '',
+  String(t.highlightDescription || ''),
   req.tgUser.id,
   binding.seasonId,
   binding.seriesId,
@@ -5344,7 +5349,8 @@ const q = await c.query(`
     series_id=$14,
         series_order=$15,
     starting_stack=$16,
-    image_key=$17
+    image_key=$17,
+    highlight_description=COALESCE($19, highlight_description)
   WHERE id=$18
   RETURNING *
 `, [
@@ -5365,7 +5371,10 @@ const q = await c.query(`
   binding.seriesOrder,
     startingStack,
   String(t.imageKey || ''),
-  req.params.id
+  req.params.id,
+  Object.prototype.hasOwnProperty.call(t, 'highlightDescription')
+  ? String(t.highlightDescription || '')
+  : null
 ]);
 
 
