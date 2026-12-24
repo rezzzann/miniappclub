@@ -851,7 +851,78 @@ async function checkMaintenanceStatus() {
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#090a0b">
 <title>POKEREZA TOURNAMENT</title>
-<style>.keyboard-done {
+<style>
+ .tournament-image-picker {
+  margin-top: 16px;
+  padding: 13px;
+  border: 1px solid #d9ad5838;
+  border-radius: 14px;
+  background: #0c0e0f;
+}
+
+.tournament-image-picker-title {
+  color: var(--gold2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+}
+
+.tournament-image-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.tournament-image-option {
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid #ffffff20;
+  border-radius: 10px;
+  background: #17191b;
+  color: #c5b99f;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color .2s, background .2s;
+}
+
+.tournament-image-option img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.tournament-image-option span {
+  display: block;
+  margin-top: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tournament-image-option.selected {
+  border: 2px solid var(--gold2);
+  background: #d9ad5818;
+  box-shadow: 0 0 12px #d9ad5830;
+}
+
+.tournament-image-clear {
+  margin-top: 12px;
+}
+
+#tournamentImageSelection {
+  margin-top: 8px;
+  color: var(--gold2);
+}
+
+@media (max-width: 380px) {
+  .tournament-image-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+ .keyboard-done {
   display: none;
   position: fixed;
   top: calc(env(safe-area-inset-top) + 50px);
@@ -5184,6 +5255,31 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <button type="button" class="action" onclick="openDescriptionEditor()">
   РЕДАКТИРОВАТЬ ОПИСАНИЕ
 </button>
+
+<div class="tournament-image-picker">
+  <div class="tournament-image-picker-title">
+    ИЗОБРАЖЕНИЕ ТУРНИРА
+  </div>
+
+  <p class="muted-note">
+    Выбери изображение для карточки турнира.
+  </p>
+
+  <div id="tournamentImageCatalog" class="tournament-image-grid"></div>
+
+  <button
+    type="button"
+    class="action tournament-image-clear"
+    onclick="selectTournamentImage('')"
+  >
+    БЕЗ ИЗОБРАЖЕНИЯ
+  </button>
+
+  <div id="tournamentImageSelection" class="muted-note">
+    Изображение не выбрано
+  </div>
+</div>
+
 <button class="action" onclick="saveTournament()">СОХРАНИТЬ ИЗМЕНЕНИЯ</button>
 <p class="muted-note" id="admSaveMsg">Изменения отобразятся в предпросмотре.</p>
 <div class="event-card preview-card" id="previewCard"
@@ -7282,6 +7378,86 @@ function renderAdminList(){
   const del=document.createElement('button');del.className='action';del.textContent='УДАЛИТЬ ТУРНИР';del.style.background='#351b1b';del.onclick=()=>deleteTournament(t.id);card.append(status, title);  if (seriesLine) card.appendChild(seriesLine);  card.append(date, meta, open, pub, del);host.append(card);
  });
 }
+ const TOURNAMENT_IMAGE_CATALOG = [
+  { key: '72.PNG', name: '7-2' },
+  { key: 'bombpot.PNG', name: 'Bomb Pot' },
+  { key: 'bounty.PNG', name: 'Bounty' },
+  { key: 'classic.PNG', name: 'Classic 1' },
+  { key: 'classic2.PNG', name: 'Classic 2' },
+  { key: 'classic3.PNG', name: 'Classic 3' },
+  { key: 'classic4.PNG', name: 'Classic 4' },
+  { key: 'classic5.PNG', name: 'Classic 5' },
+  { key: 'crazy.PNG', name: 'Crazy 1' },
+  { key: 'crazy2.PNG', name: 'Crazy 2' },
+  { key: 'final.PNG', name: 'Final 1' },
+  { key: 'final2.PNG', name: 'Final 2' },
+  { key: 'jackpot.PNG', name: 'Jackpot' },
+  { key: 'joker.PNG', name: 'Joker' },
+  { key: 'safe.PNG', name: 'Safe' }
+];
+
+function renderTournamentImageCatalog() {
+  const host = document.getElementById('tournamentImageCatalog');
+  if (!host) return;
+
+  host.replaceChildren();
+
+  TOURNAMENT_IMAGE_CATALOG.forEach(item => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tournament-image-option';
+    button.dataset.imageKey = item.key;
+
+    const img = document.createElement('img');
+    img.src = 'images/tournaments/' + item.key;
+    img.alt = item.name;
+    img.loading = 'lazy';
+
+    img.onerror = () => {
+      button.classList.add('image-unavailable');
+      img.alt = 'Изображение недоступно';
+    };
+
+    const name = document.createElement('span');
+    name.textContent = item.name;
+
+    button.append(img, name);
+
+    button.addEventListener('click', () => {
+      selectTournamentImage(item.key);
+    });
+
+    host.appendChild(button);
+  });
+}
+
+function selectTournamentImage(imageKey) {
+  if (!selectedTournament) return;
+
+  const exists = TOURNAMENT_IMAGE_CATALOG.some(
+    item => item.key === imageKey
+  );
+
+  selectedTournament.imageKey = exists ? imageKey : '';
+
+  document
+    .querySelectorAll('.tournament-image-option')
+    .forEach(button => {
+      button.classList.toggle(
+        'selected',
+        button.dataset.imageKey === selectedTournament.imageKey
+      );
+    });
+
+  const selected = TOURNAMENT_IMAGE_CATALOG.find(
+    item => item.key === selectedTournament.imageKey
+  );
+
+  document.getElementById('tournamentImageSelection').textContent =
+    selected
+      ? 'Выбрано: ' + selected.name
+      : 'Изображение не выбрано';
+}
 function openTournament(id){
  selectedTournament=tournaments.find(t=>t.id===id);if(!selectedTournament)return;
  document.getElementById('adminTournamentList').style.display='none';document.getElementById('adminEditor').style.display='block';
@@ -7298,6 +7474,8 @@ document.getElementById('admStartingStack').disabled =
  document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admAddonEnabled').value=selectedTournament.addonEnabled?'yes':'no';document.getElementById('admAddonCost').value=selectedTournament.addonCost||0;document.getElementById('admAddonLevel').value=selectedTournament.addonLevel||4;document.getElementById('admAddonWindow').value=selectedTournament.addonWindow||5;
  document.getElementById('admTourK').value=String(Number(selectedTournament.tourK)||1);document.getElementById('admPlayers').value=selectedTournament.players;
 document.getElementById('admDesc').value=selectedTournament.description;
+ renderTournamentImageCatalog();
+selectTournamentImage(selectedTournament.imageKey || '');
  syncFieldCoefficient();  document.getElementById('admSeason').dataset.bindingReady = 'false';  loadTournamentBindingOptions(selectedTournament).then(() => {   applyTournament(); });  applyTournament();  document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
  document.getElementById('editorState').textContent=selectedTournament.published?'ОПУБЛИКОВАН':'ЧЕРНОВИК';
  showAdminTab(   'cardTab',   document.querySelector('#adminEditor .admin-tabs .admin-tab') ); refreshTournamentStatus(); loadTournamentPurchases();
@@ -7556,7 +7734,8 @@ async function tournamentPayload(t) {
 
     tourK: t.tourK,
     players: t.players,
-    description: t.description || ''
+    description: t.description || '',
+imageKey: t.imageKey || ''
   };
 }
 async function saveTournament() {
@@ -11070,7 +11249,8 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
       ? t.waitlist_nicknames
       : [],
     description: t.description || '',
-    published: t.published,
+imageKey: t.image_key || '',
+published: t.published,
     finished: t.finished,
     finishedAt: t.finished_at ? new Date(t.finished_at).getTime() : null
   }));
