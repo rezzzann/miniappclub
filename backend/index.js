@@ -786,7 +786,7 @@ ALTER TABLE pokereza_tournaments
 -- Изображение карточки турнира.
 ALTER TABLE pokereza_tournaments
   ADD COLUMN IF NOT EXISTS image_key TEXT NOT NULL DEFAULT '';
-  // Выделенный золотым цветом текст описания турнира.
+  -- Выделенный золотым цветом текст описания турнира.
 ALTER TABLE pokereza_tournaments
   ADD COLUMN IF NOT EXISTS highlight_description TEXT NOT NULL DEFAULT '';
 DO $$
