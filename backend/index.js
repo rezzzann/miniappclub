@@ -5601,7 +5601,7 @@ app.post(
       }
 
       const locked = await c.query(`
-        SELECT telegram_id,nickname,balance_tj,rating_pts
+        SELECT telegram_id,nickname,balance_tj,rating_pts,season_pts
         FROM pokereza_users
         WHERE telegram_id = ANY($1::text[])
         ORDER BY telegram_id
@@ -5628,7 +5628,27 @@ app.post(
       if (!winner || !loserOne || !loserTwo) {
         throw new Error('Не удалось проверить состав дуэли.');
       }
+      const beforePlayers = new Map(
+        locked.rows.map(player => [
+          String(player.telegram_id),
+          {
+            rating_pts: Number(player.rating_pts),
+            balance_tj: Number(player.balance_tj),
+            season_pts: Number(player.season_pts)
+          }
+        ])
+      );
 
+      const seasonTotalBeforeQuery = await c.query(`
+        SELECT points_awarded
+        FROM pokereza_season_player_totals
+        WHERE season_id=$1 AND telegram_id=$2
+        FOR UPDATE
+      `, [Number(season.rows[0].id), winnerId]);
+
+      const seasonTotalBefore = Number(
+        seasonTotalBeforeQuery.rows[0]?.points_awarded || 0
+      );
       const stake = BigInt(stakeTj);
 
       if (
@@ -5770,7 +5790,39 @@ app.post(
           );
         }
       }
+      const afterPlayersQuery = await c.query(`
+        SELECT telegram_id,balance_tj,rating_pts,season_pts
+        FROM pokereza_users
+        WHERE telegram_id = ANY($1::text[])
+        ORDER BY telegram_id
+      `, [allIds]);
 
+      if (afterPlayersQuery.rowCount !== 3) {
+        throw new Error(
+          'Не удалось сохранить контрольные балансы участников.'
+        );
+      }
+
+      const afterPlayers = Object.fromEntries(
+        afterPlayersQuery.rows.map(player => [
+          String(player.telegram_id),
+          {
+            rating_pts: Number(player.rating_pts),
+            balance_tj: Number(player.balance_tj),
+            season_pts: Number(player.season_pts)
+          }
+        ])
+      );
+
+      const seasonTotalAfterQuery = await c.query(`
+        SELECT points_awarded
+        FROM pokereza_season_player_totals
+        WHERE season_id=$1 AND telegram_id=$2
+      `, [Number(season.rows[0].id), winnerId]);
+
+      const seasonTotalAfter = Number(
+        seasonTotalAfterQuery.rows[0]?.points_awarded || 0
+      );
       await writeAudit(
         c,
         req.tgUser.id,
@@ -5786,7 +5838,11 @@ app.post(
           pts_awarded: 60,
           season_pts_awarded: 60,
           stake_tj: stakeTj,
-          winner_tj_awarded: winnerPrizeTj
+          winner_tj_awarded: winnerPrizeTj,
+                    before_players: Object.fromEntries(beforePlayers),
+          after_players: afterPlayers,
+          season_total_before: seasonTotalBefore,
+          season_total_after: seasonTotalAfter
         }
       );
 
@@ -8730,6 +8786,278 @@ await setBalanceHistoryContext(c, {
 
   description =
     'Завершение серии отменено. Бонусные PTS и TJ возвращены, базовые начисления сохранены.';
+} else if (a.action === 'triple_duel.awarded') {
+  const duelId = Number(a.entity_id);
+  const winnerId = String(d.winner_telegram_id || '');
+  const loserIds = Array.isArray(d.loser_telegram_ids)
+    ? d.loser_telegram_ids.map(String)
+    : [];
+  const stakeTj = Number(d.stake_tj);
+  const ptsAwarded = Number(d.pts_awarded);
+  const winnerTjAwarded = Number(d.winner_tj_awarded);
+  const seasonId = Number(d.season_id);
+
+  if (
+    !Number.isSafeInteger(duelId) || duelId <= 0 ||
+    !winnerId ||
+    loserIds.length !== 2 ||
+    loserIds.some(id => !id) ||
+    new Set([winnerId, ...loserIds]).size !== 3 ||
+    !Number.isSafeInteger(stakeTj) || stakeTj < 0 ||
+    !Number.isSafeInteger(ptsAwarded) || ptsAwarded !== 60 ||
+    !Number.isSafeInteger(winnerTjAwarded) ||
+    winnerTjAwarded !== stakeTj * 2 ||
+    !Number.isSafeInteger(seasonId) || seasonId <= 0
+  ) {
+    throw new Error(
+      'В журнале отсутствуют корректные данные для отката Тройной дуэли.'
+    );
+  }
+
+  const beforePlayers = d.before_players;
+  const afterPlayers = d.after_players;
+  const allPlayerIds = [winnerId, ...loserIds];
+
+  if (
+    !beforePlayers ||
+    !afterPlayers ||
+    allPlayerIds.some(id =>
+      !beforePlayers[id] || !afterPlayers[id]
+    )
+  ) {
+    throw new Error(
+      'Нет контрольных балансов участников. Безопасный откат невозможен.'
+    );
+  }
+
+  // Блокируем сезон до проверки его состояния.
+  const seasonQuery = await c.query(`
+    SELECT id,status,points_reset_at
+    FROM pokereza_seasons
+    WHERE id=$1
+    FOR UPDATE
+  `, [seasonId]);
+
+  if (!seasonQuery.rowCount) {
+    throw new Error('Сезон дуэли не найден. Откат запрещён.');
+  }
+
+  const season = seasonQuery.rows[0];
+
+  if (
+    season.status !== 'active' &&
+    season.points_reset_at == null
+  ) {
+    throw new Error(
+      'Сезон завершён, но ещё не обнулён. Откат дуэли временно запрещён.'
+    );
+  }
+
+  // Проверяем, что запись дуэли всё ещё существует.
+  const duelQuery = await c.query(`
+    SELECT *
+    FROM pokereza_triple_duels
+    WHERE id=$1
+    FOR UPDATE
+  `, [duelId]);
+
+  if (!duelQuery.rowCount) {
+    throw new Error('Запись Тройной дуэли уже отсутствует.');
+  }
+
+  const duel = duelQuery.rows[0];
+
+  if (
+    String(duel.winner_telegram_id) !== winnerId ||
+    String(duel.loser_one_telegram_id) !== loserIds[0] ||
+    String(duel.loser_two_telegram_id) !== loserIds[1] ||
+    Number(duel.stake_tj) !== stakeTj ||
+    Number(duel.pts_awarded) !== ptsAwarded ||
+    String(duel.season_id) !== String(seasonId)
+  ) {
+    throw new Error(
+      'Данные дуэли изменились после начисления. Откат запрещён.'
+    );
+  }
+
+  // Проверяем, что сезонные накопленные PTS не менялись.
+  const seasonTotalQuery = await c.query(`
+    SELECT points_awarded
+    FROM pokereza_season_player_totals
+    WHERE season_id=$1 AND telegram_id=$2
+    FOR UPDATE
+  `, [seasonId, winnerId]);
+
+  const currentSeasonTotal = Number(
+    seasonTotalQuery.rows[0]?.points_awarded || 0
+  );
+
+  if (
+    !Number.isSafeInteger(Number(d.season_total_after)) ||
+    currentSeasonTotal !== Number(d.season_total_after)
+  ) {
+    throw new Error(
+      'Сезонные накопленные PTS победителя изменились после дуэли. Откат запрещён.'
+    );
+  }
+
+  // Блокируем всех участников в одном порядке.
+  const lockedPlayersQuery = await c.query(`
+    SELECT telegram_id,balance_tj,rating_pts,season_pts
+    FROM pokereza_users
+    WHERE telegram_id=ANY($1::text[])
+    ORDER BY telegram_id
+    FOR UPDATE
+  `, [allPlayerIds]);
+
+  if (lockedPlayersQuery.rowCount !== 3) {
+    throw new Error('Не удалось заблокировать всех участников дуэли.');
+  }
+
+  const currentPlayers = new Map(
+    lockedPlayersQuery.rows.map(player => [
+      String(player.telegram_id),
+      player
+    ])
+  );
+
+  // Сравниваем текущие значения с контрольным снимком после начисления.
+  for (const telegramId of allPlayerIds) {
+    const current = currentPlayers.get(telegramId);
+    const expected = afterPlayers[telegramId];
+
+    if (
+      !current ||
+      Number(current.rating_pts) !== Number(expected.rating_pts) ||
+      Number(current.balance_tj) !== Number(expected.balance_tj)
+    ) {
+      throw new Error(
+        `Баланс или PTS игрока ${telegramId} изменились после дуэли. Откат запрещён.`
+      );
+    }
+
+    // До сезонного обнуления проверяем и текущий сезонный баланс.
+    if (
+      season.status === 'active' &&
+      season.points_reset_at == null &&
+      Number(current.season_pts) !== Number(expected.season_pts)
+    ) {
+      throw new Error(
+        `Сезонные PTS игрока ${telegramId} изменились после дуэли. Откат запрещён.`
+      );
+    }
+  }
+
+  // Возвращаем сезонные накопленные PTS.
+  await setBalanceHistoryContext(c, {
+    description: 'Отмена победы в Тройной дуэли',
+    details: {
+      operation: 'rollback_triple_duel',
+      duel_id: duelId,
+      original_audit_id: Number(a.id),
+      removed_season_pts: ptsAwarded
+    }
+  });
+
+  await applySeasonPointsDelta(
+    c,
+    seasonId,
+    winnerId,
+    -ptsAwarded
+  );
+
+  // Снимаем с победителя общие PTS и выигранные TJ.
+  await setBalanceHistoryContext(c, {
+    description: 'Отмена победы в Тройной дуэли',
+    details: {
+      operation: 'rollback_triple_duel_winner',
+      duel_id: duelId,
+      original_audit_id: Number(a.id),
+      removed_pts: ptsAwarded,
+      removed_tj: winnerTjAwarded
+    }
+  });
+
+  const winnerRollback = await c.query(`
+    UPDATE pokereza_users
+    SET rating_pts=rating_pts-$1,
+        balance_tj=balance_tj-$2,
+        updated_at=NOW()
+    WHERE telegram_id=$3
+      AND rating_pts >= $1
+      AND balance_tj >= $2
+    RETURNING telegram_id
+  `, [ptsAwarded,winnerTjAwarded,winnerId]);
+
+  if (!winnerRollback.rowCount) {
+    throw new Error(
+      'Не удалось безопасно снять награду с победителя.'
+    );
+  }
+
+  // Возвращаем ставку первому проигравшему.
+  if (stakeTj > 0) {
+    await setBalanceHistoryContext(c, {
+      description: 'Возврат ставки после отмены Тройной дуэли',
+      details: {
+        operation: 'rollback_triple_duel_bet',
+        duel_id: duelId,
+        original_audit_id: Number(a.id),
+        restored_tj: stakeTj,
+        winner_telegram_id: winnerId
+      }
+    });
+
+    const loserOneRollback = await c.query(`
+      UPDATE pokereza_users
+      SET balance_tj=balance_tj+$1,
+          updated_at=NOW()
+      WHERE telegram_id=$2
+      RETURNING telegram_id
+    `, [stakeTj,loserIds[0]]);
+
+    if (!loserOneRollback.rowCount) {
+      throw new Error('Не удалось вернуть ставку первому проигравшему.');
+    }
+
+    // Возвращаем ставку второму проигравшему.
+    await setBalanceHistoryContext(c, {
+      description: 'Возврат ставки после отмены Тройной дуэли',
+      details: {
+        operation: 'rollback_triple_duel_bet',
+        duel_id: duelId,
+        original_audit_id: Number(a.id),
+        restored_tj: stakeTj,
+        winner_telegram_id: winnerId
+      }
+    });
+
+    const loserTwoRollback = await c.query(`
+      UPDATE pokereza_users
+      SET balance_tj=balance_tj+$1,
+          updated_at=NOW()
+      WHERE telegram_id=$2
+      RETURNING telegram_id
+    `, [stakeTj,loserIds[1]]);
+
+    if (!loserTwoRollback.rowCount) {
+      throw new Error('Не удалось вернуть ставку второму проигравшему.');
+    }
+  }
+
+  // Удаляем запись дуэли только после успешного возврата всех балансов.
+  const deletedDuel = await c.query(`
+    DELETE FROM pokereza_triple_duels
+    WHERE id=$1
+    RETURNING id
+  `, [duelId]);
+
+  if (!deletedDuel.rowCount) {
+    throw new Error('Не удалось удалить запись отменённой дуэли.');
+  }
+
+  description =
+    'Тройная дуэль отменена. Победителю сняты PTS и выигрыш TJ, обоим проигравшим возвращены ставки.';
 } else {
   throw new Error('Для этой операции пока нет безопасного обработчика отката. Запись сохранена без изменений.');
 }
