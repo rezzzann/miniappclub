@@ -2435,14 +2435,14 @@ body.organizer-keyboard-open .bottom {
 
 .tournament-card-image {
   display: block;
-  width: 34%;
-  max-width: 140px;
-  min-width: 90px;
+  width: 51%;
+  max-width: 210px;
+  min-width: 135px;
   aspect-ratio: 1 / 1;
   flex-shrink: 0;
   object-fit: contain;
   border-radius: 9px;
-  background: #111315;
+  background: transparent;
 }
 
 .tournament-card-header .eyebrow,
@@ -2451,13 +2451,23 @@ body.organizer-keyboard-open .bottom {
 }
 
 .preview-card .tournament-card-image {
-  width: 120px;
+  width: 180px;
 }
 
 @media (max-width: 380px) {
   .tournament-card-header {
     gap: 9px;
   }
+
+  .tournament-card-image {
+    width: 48%;
+    min-width: 123px;
+  }
+
+  .preview-card .tournament-card-image {
+    width: 150px;
+  }
+}
 
   .tournament-card-image {
     width: 32%;
