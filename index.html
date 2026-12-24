@@ -1053,6 +1053,30 @@ async function checkMaintenanceStatus() {
     grid-template-rows: 1fr 1fr;
   }
 }
+ .tournament-description-highlight {
+  color: var(--gold2);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+  text-shadow: 0 0 12px #d9ad5820;
+}
+
+.tournament-description-main {
+  color: #d0c8b8;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tournament-description-highlight:empty,
+.tournament-description-main:empty {
+  display: none;
+}
 :root{--bg:#090a0b;--panel:#111315;--panel2:#17191b;--gold:#d9ad58;--gold2:#f5d58b;--muted:#8d9094;--line:rgba(217,173,88,.19);--green:#1d6b4c}
 :root{
   --rank-fish:#C3C8D1;
@@ -5972,28 +5996,70 @@ keyboardDone.type = 'button';
 keyboardDone.className = 'keyboard-done';
 keyboardDone.textContent = 'ГОТОВО';
 document.body.appendChild(keyboardDone);
+function renderTournamentDescription(host, highlight, description, fallback = '') {
+  if (!host) return;
 
+  host.replaceChildren();
+
+  const highlightText = String(highlight || '').trim();
+  const descriptionText = String(description || '').trim();
+
+  if (highlightText) {
+    const highlightBlock = document.createElement('div');
+    highlightBlock.className = 'tournament-description-highlight';
+    highlightBlock.textContent = highlightText;
+    host.appendChild(highlightBlock);
+  }
+
+  if (descriptionText) {
+    const descriptionBlock = document.createElement('div');
+    descriptionBlock.className = 'tournament-description-main';
+    descriptionBlock.textContent = descriptionText;
+    host.appendChild(descriptionBlock);
+  }
+
+  if (!highlightText && !descriptionText && fallback) {
+    const emptyBlock = document.createElement('div');
+    emptyBlock.className = 'tournament-description-main';
+    emptyBlock.textContent = fallback;
+    host.appendChild(emptyBlock);
+  }
+}
  function openDescriptionEditor() {
   const source = document.getElementById('admDesc');
   const editor = document.getElementById('admDescEditor');
+  const highlightEditor = document.getElementById('admHighlightDescEditor');
   const modal = document.getElementById('descriptionModal');
 
   editor.value = source.value;
+  highlightEditor.value = selectedTournament?.highlightDescription || '';
+
   modal.classList.add('visible');
   keyboardDone.classList.remove('visible');
 
   requestAnimationFrame(() => {
-    editor.focus();
-    editor.setSelectionRange(editor.value.length, editor.value.length);
+    highlightEditor.focus();
+    highlightEditor.setSelectionRange(
+      highlightEditor.value.length,
+      highlightEditor.value.length
+    );
   });
 }
 
 function closeDescriptionEditor() {
   const source = document.getElementById('admDesc');
   const editor = document.getElementById('admDescEditor');
+  const highlightEditor = document.getElementById('admHighlightDescEditor');
 
   source.value = editor.value;
+
+  if (selectedTournament) {
+    selectedTournament.highlightDescription = highlightEditor.value;
+  }
+
   editor.blur();
+  highlightEditor.blur();
+
   document.getElementById('descriptionModal').classList.remove('visible');
   keyboardDone.classList.remove('visible');
 
@@ -7661,6 +7727,8 @@ document.getElementById('admStartingStack').disabled =
  document.getElementById('admReCost').value=selectedTournament.reCost;document.getElementById('admReMax').value=selectedTournament.reMax;document.getElementById('admAddonEnabled').value=selectedTournament.addonEnabled?'yes':'no';document.getElementById('admAddonCost').value=selectedTournament.addonCost||0;document.getElementById('admAddonLevel').value=selectedTournament.addonLevel||4;document.getElementById('admAddonWindow').value=selectedTournament.addonWindow||5;
  document.getElementById('admTourK').value=String(Number(selectedTournament.tourK)||1);document.getElementById('admPlayers').value=selectedTournament.players;
 document.getElementById('admDesc').value=selectedTournament.description;
+ document.getElementById('admHighlightDescEditor').value =
+  selectedTournament.highlightDescription || '';
  renderTournamentImageCatalog();
 selectTournamentImage(selectedTournament.imageKey || '');
  syncFieldCoefficient();  document.getElementById('admSeason').dataset.bindingReady = 'false';  loadTournamentBindingOptions(selectedTournament).then(() => {   applyTournament(); });  applyTournament();  document.getElementById('basePts').textContent='—';document.getElementById('finalPts').textContent='—';
@@ -7670,7 +7738,7 @@ selectTournamentImage(selectedTournament.imageKey || '');
 function selectTournament(id){openTournament(id);}
 function backToTournamentList(){document.getElementById('adminEditor').style.display='none';document.getElementById('adminTournamentList').style.display='block';renderAdminList();}
 async function createTournament(){
- const payload={name:'НОВЫЙ ТУРНИР',startTime:new Date(Date.now()+86400000).toISOString(),reCost:0,reMax:0,addonEnabled:false,addonCost:0,addonLevel:4,addonWindow:5,tourK:1,players:6,description:''};
+ const payload={name:'НОВЫЙ ТУРНИР',startTime:new Date(Date.now()+86400000).toISOString(),reCost:0,reMax:0,addonEnabled:false,addonCost:0,addonLevel:4,addonWindow:5,tourK:1,players:6,description:'',highlightDescription:''};
  try{const data=await apiRequest('/api/tournaments',{method:'POST',body:JSON.stringify(payload)});await loadSharedData();openTournament(String(data.tournament.id));document.getElementById('admName').value='';document.getElementById('admDesc').value='';}
  catch(e){alert('Не удалось создать турнир: '+e.message);}
 }
@@ -7917,7 +7985,7 @@ previewMeta.insertBefore(
  document.getElementById('addonSettingsFields').style.display=selectedTournament.addonEnabled?'block':'none';
  document.getElementById('previewK').textContent='Коэффициент турнира: ×'+k.toFixed(2).replace('.',',');
  document.getElementById('previewFieldK').textContent='Коэффициент поля: ×'+Number(document.getElementById('admFieldK').value).toFixed(2).replace('.',',');
- document.getElementById('previewDesc').textContent=selectedTournament.description;
+ renderTournamentDescription(   document.getElementById('previewDesc'),   selectedTournament.highlightDescription,   selectedTournament.description );
  document.getElementById('admSaveMsg').textContent='Изменения подготовлены. Нажми «СОХРАНИТЬ», чтобы записать их на сервер.';
  document.getElementById('editorHeading').textContent=name+' · настройки';renderAdminList();refreshTournamentStatus();
 }
@@ -7944,6 +8012,7 @@ async function tournamentPayload(t) {
     tourK: t.tourK,
     players: t.players,
     description: t.description || '',
+highlightDescription: t.highlightDescription || '',
 imageKey: t.imageKey || ''
   };
 }
@@ -8210,8 +8279,12 @@ meta.append(dateRow,participantsRow,secondaryRow);
   status.textContent='Регистрация открыта до начала турнира.';
  }
 
-  document.getElementById('tournamentDetailsDescription').textContent =
-  t.description || 'Описание турнира не добавлено.';
+  renderTournamentDescription(
+  document.getElementById('tournamentDetailsDescription'),
+  t.highlightDescription,
+  t.description,
+  'Описание турнира не добавлено.'
+);
 
  const registered = Array.isArray(t.registeredNicknames)
   ? t.registeredNicknames
@@ -8604,8 +8677,12 @@ if (seriesLine) {
 
     '<span>Участников: ' + t.players + '</span>';
 
-  card.querySelector('.live-description').textContent =
-    t.description || 'Турнир проходит прямо сейчас.';
+  renderTournamentDescription(
+  card.querySelector('.live-description'),
+  t.highlightDescription,
+  t.description,
+  'Турнир проходит прямо сейчас.'
+);
 
   card.addEventListener('click', () => {
     openTournamentDetails(t.id);
@@ -8761,7 +8838,7 @@ function refreshTournamentStatus(){
       ? 'Стек не задан'
       : 'Стек: ' + Number(live.startingStack).toLocaleString('ru-RU')
   ) +
-'</span>' +(Number(live.reMax)!==0?'<span>Реэнтри: '+live.reCost+' TJ · '+reentryLabel(live.reMax)+'</span>':'')+(live.addonEnabled?'<span>Аддон: '+live.addonCost+' TJ</span>':'')+'<span>Участников: '+live.players+'</span>';document.getElementById('homeLiveDesc').textContent=live.description;}
+'</span>' +(Number(live.reMax)!==0?'<span>Реэнтри: '+live.reCost+' TJ · '+reentryLabel(live.reMax)+'</span>':'')+(live.addonEnabled?'<span>Аддон: '+live.addonCost+' TJ</span>':'')+'<span>Участников: '+live.players+'</span>';renderTournamentDescription(   document.getElementById('homeLiveDesc'),   live.highlightDescription,   live.description,   'Турнир проходит прямо сейчас.' );}
  upcoming.forEach(t=>upHost.append(makePublicEventCard(t)));
  const stackInput = document.getElementById('admStartingStack');
 
@@ -11468,7 +11545,8 @@ myQueuePosition: t.my_queue_position == null ? null : Number(t.my_queue_position
     waitlistNicknames: Array.isArray(t.waitlist_nicknames)
       ? t.waitlist_nicknames
       : [],
-    description: t.description || '',
+   description: t.description || '',
+highlightDescription: t.highlight_description || '',
 imageKey: t.image_key || '',
 published: t.published,
     finished: t.finished,
