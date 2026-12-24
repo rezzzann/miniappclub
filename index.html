@@ -2570,6 +2570,19 @@ body.organizer-keyboard-open .bottom {
  padding:10px 12px;
  background:linear-gradient(145deg,#2a2419,#191918);
 }
+ .tournament-details-meta .details-meta-compact{
+  gap:7px;
+}
+
+.tournament-details-meta .details-meta-compact span{
+  font-size:9px;
+  line-height:normal;
+  color:#c5b99f;
+  border:1px solid #ffffff16;
+  border-radius:20px;
+  padding:5px 8px;
+  background:transparent;
+}
 .tournament-details-meta .details-meta-date{
   font-weight:800;
   color:#ffe0a0;
@@ -8090,7 +8103,7 @@ if(Number(t.waitlistCount||0)>0){
 
 // Третья строка и далее — дополнительные параметры
 const secondaryRow=document.createElement('div');
-secondaryRow.className='tournament-details-row';
+secondaryRow.className='tournament-details-row details-meta-compact';
 
 const secondaryItems=[];
 secondaryItems.push(
