@@ -2418,31 +2418,37 @@ body.organizer-keyboard-open .bottom {
 }
  .event-card{border:1px solid #d9ad5830;background:linear-gradient(145deg,#1c1a15,#111415);border-radius:15px;padding:14px;margin-bottom:10px;position:relative;overflow:hidden}
 .event-card:before{content:"";position:absolute;right:-28px;top:-35px;width:100px;height:100px;border-radius:50%;background:#d9ad5810;filter:blur(14px);pointer-events:none}
-/* Изображение формата турнира справа в карточке */
+/* Изображение формата турнира — фоновый слой карточки */
 .tournament-card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
   position: relative;
   min-width: 0;
 }
 
 .tournament-card-info {
-  flex: 1;
+  position: relative;
+  z-index: 1;
+  width: 100%;
   min-width: 0;
 }
 
 .tournament-card-image {
   display: block;
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
   width: 51%;
   max-width: 210px;
   min-width: 135px;
   aspect-ratio: 1 / 1;
-  flex-shrink: 0;
   object-fit: contain;
   border-radius: 9px;
-  background: transparent !important;
+  background: transparent;
+  pointer-events: none;
+}
+
+.tournament-card-image[hidden] {
+  display: none;
 }
 
 .tournament-card-header .eyebrow,
@@ -2455,10 +2461,6 @@ body.organizer-keyboard-open .bottom {
 }
 
 @media (max-width: 380px) {
-  .tournament-card-header {
-    gap: 9px;
-  }
-
   .tournament-card-image {
     width: 48%;
     min-width: 123px;
@@ -2468,6 +2470,7 @@ body.organizer-keyboard-open .bottom {
     width: 150px;
   }
 }
+ .event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
 .event-meta{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 12px}
 .event-meta span{font-size:9px;color:#c5b99f;border:1px solid #ffffff16;border-radius:20px;padding:5px 8px}
  .event-meta-primary,
