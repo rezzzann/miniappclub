@@ -2418,7 +2418,57 @@ body.organizer-keyboard-open .bottom {
 }
  .event-card{border:1px solid #d9ad5830;background:linear-gradient(145deg,#1c1a15,#111415);border-radius:15px;padding:14px;margin-bottom:10px;position:relative;overflow:hidden}
 .event-card:before{content:"";position:absolute;right:-28px;top:-35px;width:100px;height:100px;border-radius:50%;background:#d9ad5810;filter:blur(14px);pointer-events:none}
-.event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
+/* Изображение формата турнира справа в карточке */
+.tournament-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+  min-width: 0;
+}
+
+.tournament-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.tournament-card-image {
+  display: block;
+  width: 34%;
+  max-width: 140px;
+  min-width: 90px;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  object-fit: contain;
+  border-radius: 9px;
+  background: #111315;
+}
+
+.tournament-card-header .eyebrow,
+.tournament-card-header .event-title {
+  overflow-wrap: anywhere;
+}
+
+.preview-card .tournament-card-image {
+  width: 120px;
+}
+
+@media (max-width: 380px) {
+  .tournament-card-header {
+    gap: 9px;
+  }
+
+  .tournament-card-image {
+    width: 32%;
+    min-width: 82px;
+  }
+
+  .preview-card .tournament-card-image {
+    width: 100px;
+  }
+}
+ .event-title{font-size:14px;font-weight:800;margin:6px 0 5px;position:relative}
 .event-meta{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 12px}
 .event-meta span{font-size:9px;color:#c5b99f;border:1px solid #ffffff16;border-radius:20px;padding:5px 8px}
  .event-meta-primary,
@@ -5286,11 +5336,22 @@ textarea.adm-input{resize:vertical;line-height:1.45}
      style="margin-top:12px"
      onclick="togglePreviewCard()">
 
-  <div class="eyebrow">Предпросмотр карточки турнира · НАЖМИТЕ ДЛЯ ПОДРОБНОСТЕЙ</div>
+  <div class="tournament-card-header">
+    <div class="tournament-card-info">
+      <div class="eyebrow">Предпросмотр</div>
 
-  <div class="event-title" id="previewName">POKEREZA FRIDAY #01</div>
+      <div class="event-title" id="previewName">POKEREZA FRIDAY #01</div>
 
-  <div class="sub" id="previewDate">Укажите дату и время</div>
+      <div class="sub" id="previewDate">Укажите дату и время</div>
+    </div>
+
+    <img
+      id="previewTournamentImage"
+      class="tournament-card-image"
+      alt="Изображение турнира"
+      hidden
+    >
+  </div>
 
   <div class="event-meta" id="previewMeta">
     <span id="previewK">Коэффициент турнира: ×1,00</span>
@@ -7458,6 +7519,41 @@ function selectTournamentImage(imageKey) {
       ? 'Выбрано: ' + selected.name
       : 'Изображение не выбрано';
 }
+ function createTournamentCardHeader(label, title, seriesLine, date, imageKey) {
+  const header = document.createElement('div');
+  header.className = 'tournament-card-header';
+
+  const info = document.createElement('div');
+  info.className = 'tournament-card-info';
+
+  info.append(label, title);
+
+  if (seriesLine) {
+    info.appendChild(seriesLine);
+  }
+
+  info.appendChild(date);
+  header.appendChild(info);
+
+  const imageExists = TOURNAMENT_IMAGE_CATALOG.some(
+    item => item.key === imageKey
+  );
+
+  if (imageExists) {
+    const image = document.createElement('img');
+
+    image.className = 'tournament-card-image';
+    image.src = 'images/tournaments/' + imageKey;
+    image.alt = title.textContent;
+    image.loading = 'lazy';
+
+    image.onerror = () => image.remove();
+
+    header.appendChild(image);
+  }
+
+  return header;
+}
 function openTournament(id){
  selectedTournament=tournaments.find(t=>t.id===id);if(!selectedTournament)return;
  document.getElementById('adminTournamentList').style.display='none';document.getElementById('adminEditor').style.display='block';
@@ -7660,7 +7756,29 @@ selectedTournament.startingStack = startingStack;
 }selectedTournament.name=name;selectedTournament.date='';selectedTournament.reCost=re;selectedTournament.reMax=max;selectedTournament.tourK=k;
  selectedTournament.players=Number(document.getElementById('admPlayers').value)||4;selectedTournament.description=document.getElementById('admDesc').value;selectedTournament.addonEnabled=document.getElementById('admAddonEnabled').value==='yes';selectedTournament.addonCost=Math.max(0,Number(document.getElementById('admAddonCost').value)||0);selectedTournament.addonLevel=Math.max(1,Number(document.getElementById('admAddonLevel').value)||4);selectedTournament.addonWindow=Math.max(1,Number(document.getElementById('admAddonWindow').value)||5);
  const st=document.getElementById('admStartTime').value;if(st)selectedTournament.startTime=new Date(st).getTime();
- document.getElementById('previewName').textContent=name;const previewName = document.getElementById('previewName');
+ document.getElementById('previewName').textContent=name;
+  const previewTournamentImage = document.getElementById(
+  'previewTournamentImage'
+);
+
+const previewImageExists = TOURNAMENT_IMAGE_CATALOG.some(
+  item => item.key === selectedTournament.imageKey
+);
+
+if (previewImageExists) {
+  previewTournamentImage.src =
+    'images/tournaments/' + selectedTournament.imageKey;
+
+  previewTournamentImage.hidden = false;
+
+  previewTournamentImage.onerror = () => {
+    previewTournamentImage.hidden = true;
+  };
+} else {
+  previewTournamentImage.removeAttribute('src');
+  previewTournamentImage.hidden = true;
+}
+  const previewName = document.getElementById('previewName');
 let previewSeriesLine = document.getElementById('previewSeriesLine');
 
 if (
@@ -8181,7 +8299,7 @@ meta.append(primaryRow,secondaryRow);
  const message=document.createElement('div');
  message.className='registration-message';
 
- const seriesLine = createTournamentSeriesLine(t);  card.append(label, title);  if (seriesLine) card.appendChild(seriesLine);  card.append(date, meta, status, btn, message);
+ const seriesLine = createTournamentSeriesLine(t);  const header = createTournamentCardHeader(   label,   title,   seriesLine,   date,   t.imageKey );  card.append(header, meta, status, btn, message);
 
  card.addEventListener('click',e=>{
   if(e.target.closest('button'))return;
@@ -8307,7 +8425,18 @@ items.push(
   });
 
   meta.append(secondary);
-  const seriesLine = createTournamentSeriesLine(t);  card.append(label, title);  if (seriesLine) card.appendChild(seriesLine);  card.append(date, meta);
+
+const seriesLine = createTournamentSeriesLine(t);
+
+const header = createTournamentCardHeader(
+  label,
+  title,
+  seriesLine,
+  date,
+  t.imageKey
+);
+
+card.append(header, meta);
 
   if(place !== null && place !== undefined){
     card.classList.add('has-place');
