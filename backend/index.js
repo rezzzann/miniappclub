@@ -1036,7 +1036,37 @@ END IF;
       FOR EACH ROW
       EXECUTE FUNCTION pokereza_capture_balance_history();
   `);
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS pokereza_triple_duels (
+      id BIGSERIAL PRIMARY KEY,
+      request_key TEXT NOT NULL UNIQUE,
+      played_at TIMESTAMPTZ NOT NULL,
+      season_id BIGINT NOT NULL
+        REFERENCES pokereza_seasons(id) ON DELETE RESTRICT,
+      winner_telegram_id TEXT NOT NULL
+        REFERENCES pokereza_users(telegram_id),
+      loser_one_telegram_id TEXT NOT NULL
+        REFERENCES pokereza_users(telegram_id),
+      loser_two_telegram_id TEXT NOT NULL
+        REFERENCES pokereza_users(telegram_id),
+      stake_tj BIGINT NOT NULL DEFAULT 0
+        CHECK (stake_tj >= 0),
+      pts_awarded INTEGER NOT NULL DEFAULT 60
+        CHECK (pts_awarded = 60),
+      created_by TEXT NOT NULL
+        REFERENCES pokereza_users(telegram_id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
+      CHECK (
+        winner_telegram_id <> loser_one_telegram_id
+        AND winner_telegram_id <> loser_two_telegram_id
+        AND loser_one_telegram_id <> loser_two_telegram_id
+      )
+    );
+
+    CREATE INDEX IF NOT EXISTS pokereza_triple_duels_winner_idx
+      ON pokereza_triple_duels(winner_telegram_id, played_at DESC);
+  `);
   await pgPool.query(`
     CREATE TABLE IF NOT EXISTS pokereza_penalties (
       id BIGSERIAL PRIMARY KEY,
@@ -3743,7 +3773,7 @@ app.post('/api/auth/telegram/check', async (req,res) => {
   }
 });
 app.post('/api/auth/telegram', telegramAuth, (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
- app.get('/api/me', telegramAuth, async (req, res) => {   try {     const chipStats = await getPlayerChipStats(req.tgUser.id);  const performanceStats = await getPlayerPerformanceStats(req.tgUser.id);    res.json({       ok: true,       user: {         ...profileJson(req.profile),         chip_stats: chipStats,   performance_stats: performanceStats   }     });   } catch (e) {     console.error('Profile chip statistics:', e);      res.status(500).json({       ok: false,       error: 'Не удалось загрузить статистику фишек.'     });   } });
+ app.get('/api/me', telegramAuth, async (req, res) => {   try {     const chipStats = await getPlayerChipStats(req.tgUser.id);     const performanceStats = await getPlayerPerformanceStats(req.tgUser.id);      const duelWins = await pgPool.query(`       SELECT COUNT(*)::INTEGER AS wins       FROM pokereza_triple_duels       WHERE winner_telegram_id=$1     `, [String(req.tgUser.id)]);      res.json({       ok: true,       user: {         ...profileJson(req.profile),         chip_stats: chipStats,         performance_stats: performanceStats,         triple_duel_wins: Number(duelWins.rows[0]?.wins || 0)       }     });    } catch (e) {     console.error('Profile statistics:', e);      res.status(500).json({       ok: false,       error: 'Не удалось загрузить статистику профиля.'     });   } });
 // Однократное разрешение показа окна ранговой системы.
 app.post('/api/profile/rank-system-seen', telegramAuth, async (req, res) => {
   try {
@@ -4184,6 +4214,11 @@ app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
         u.rating_pts,
         u.balance_tj,
         u.created_at,
+                (
+          SELECT COUNT(*)::INTEGER
+          FROM pokereza_triple_duels td
+          WHERE td.winner_telegram_id=u.telegram_id
+        ) AS triple_duel_wins,
         COUNT(r.id)::int AS tournaments,
         COALESCE(
           u.wins_override,
@@ -4219,7 +4254,8 @@ const chipStats = await getPlayerChipStats(p.telegram_id);
         balance_tj:Number(p.balance_tj),
         tournaments:Number(p.tournaments),
         wins:Number(p.wins),
-        top3:Number(p.top3),
+                top3:Number(p.top3),
+        triple_duel_wins:Number(p.triple_duel_wins || 0),
         chip_stats: chipStats,
         performance_stats: performanceStats,
         created_at:p.created_at
@@ -5464,6 +5500,313 @@ app.post(
       res.status(400).json({
         ok: false,
         error: e.message
+      });
+
+    } finally {
+      c.release();
+    }
+  }
+);
+// Начисление награды за Тройную дуэль.
+app.post(
+  '/api/admin/duels/triple/award',
+  telegramAuth,
+  requireAppAdmin,
+  async (req, res) => {
+    const requestKey = String(req.body?.requestKey || '').trim();
+    const playedAtRaw = String(req.body?.playedAt || '').trim();
+    const winnerId = String(req.body?.winnerTelegramId || '').trim();
+    const losersRaw = req.body?.loserTelegramIds;
+    const stakeTj = Number(req.body?.stakeTj ?? 0);
+
+    if (!/^[A-Za-z0-9-]{8,80}$/.test(requestKey)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Некорректный ключ операции. Повтори начисление.'
+      });
+    }
+
+    const playedAt = new Date(playedAtRaw);
+
+    if (!playedAtRaw || Number.isNaN(playedAt.getTime())) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Укажи корректные дату и время дуэли.'
+      });
+    }
+
+    if (
+      !Array.isArray(losersRaw) ||
+      losersRaw.length !== 2
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Для дуэли необходимо выбрать двух проигравших.'
+      });
+    }
+
+    const loserIds = losersRaw.map(value => String(value || '').trim());
+    const allIds = [winnerId, ...loserIds];
+
+    if (
+      allIds.some(id => !id) ||
+      new Set(allIds).size !== 3
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Выбери трёх разных зарегистрированных игроков.'
+      });
+    }
+
+    if (
+      !Number.isSafeInteger(stakeTj) ||
+      stakeTj < 0 ||
+      !Number.isSafeInteger(stakeTj * 2)
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Ставка должна быть целым неотрицательным числом TJ.'
+      });
+    }
+
+    const c = await pgPool.connect();
+
+    try {
+      await c.query('BEGIN');
+
+      const duplicate = await c.query(
+        `SELECT id
+         FROM pokereza_triple_duels
+         WHERE request_key=$1`,
+        [requestKey]
+      );
+
+      if (duplicate.rowCount) {
+        throw new Error('Эта дуэль уже была обработана.');
+      }
+
+      const season = await c.query(`
+        SELECT id,name
+        FROM pokereza_seasons
+        WHERE status='active'
+        ORDER BY id DESC
+        LIMIT 1
+        FOR UPDATE
+      `);
+
+      if (!season.rowCount) {
+        throw new Error(
+          'Нет активного сезона. Начисление PTS невозможно.'
+        );
+      }
+
+      const locked = await c.query(`
+        SELECT telegram_id,nickname,balance_tj,rating_pts
+        FROM pokereza_users
+        WHERE telegram_id = ANY($1::text[])
+        ORDER BY telegram_id
+        FOR UPDATE
+      `, [allIds]);
+
+      if (locked.rowCount !== 3) {
+        throw new Error(
+          'Один или несколько выбранных игроков не найдены.'
+        );
+      }
+
+      const players = new Map(
+        locked.rows.map(player => [
+          String(player.telegram_id),
+          player
+        ])
+      );
+
+      const winner = players.get(winnerId);
+      const loserOne = players.get(loserIds[0]);
+      const loserTwo = players.get(loserIds[1]);
+
+      if (!winner || !loserOne || !loserTwo) {
+        throw new Error('Не удалось проверить состав дуэли.');
+      }
+
+      const stake = BigInt(stakeTj);
+
+      if (
+        BigInt(loserOne.balance_tj) < stake ||
+        BigInt(loserTwo.balance_tj) < stake
+      ) {
+        const insufficient = [];
+
+        if (BigInt(loserOne.balance_tj) < stake) {
+          insufficient.push(
+            loserOne.nickname || loserOne.telegram_id
+          );
+        }
+
+        if (BigInt(loserTwo.balance_tj) < stake) {
+          insufficient.push(
+            loserTwo.nickname || loserTwo.telegram_id
+          );
+        }
+
+        throw new Error(
+          'Недостаточно TJ у проигравшего: ' +
+          insufficient.join(', ') +
+          '. Начисление отменено.'
+        );
+      }
+
+      const duel = await c.query(`
+        INSERT INTO pokereza_triple_duels (
+          request_key,
+          played_at,
+          season_id,
+          winner_telegram_id,
+          loser_one_telegram_id,
+          loser_two_telegram_id,
+          stake_tj,
+          pts_awarded,
+          created_by
+        )
+        VALUES($1,$2,$3,$4,$5,$6,$7,60,$8)
+        RETURNING id,played_at
+      `, [
+        requestKey,
+        playedAt.toISOString(),
+        Number(season.rows[0].id),
+        winnerId,
+        loserIds[0],
+        loserIds[1],
+        stakeTj,
+        String(req.tgUser.id)
+      ]);
+
+      const duelId = Number(duel.rows[0].id);
+      const winnerPrizeTj = stakeTj * 2;
+
+      // История победителя: сезонные PTS, общие PTS и выигрыш TJ.
+      await setBalanceHistoryContext(c, {
+        description: 'Победа в Тройной дуэли',
+        details: {
+          operation: 'triple_duel_win',
+          duel_id: duelId,
+          pts: 60,
+          season_pts: 60,
+          stake_tj: stakeTj,
+          won_tj: winnerPrizeTj
+        }
+      });
+
+      await applySeasonPointsDelta(
+        c,
+        Number(season.rows[0].id),
+        winnerId,
+        60
+      );
+
+      const winnerUpdate = await c.query(`
+        UPDATE pokereza_users
+        SET rating_pts=rating_pts+60,
+            balance_tj=balance_tj+$1,
+            updated_at=NOW()
+        WHERE telegram_id=$2
+        RETURNING rating_pts,balance_tj
+      `, [winnerPrizeTj,winnerId]);
+
+      if (!winnerUpdate.rowCount) {
+        throw new Error('Не удалось начислить награду победителю.');
+      }
+
+      // Списание ставки с первого проигравшего.
+      if (stakeTj > 0) {
+        await setBalanceHistoryContext(c, {
+          description: 'Ставка в Тройной дуэли',
+          details: {
+            operation: 'triple_duel_bet_lost',
+            duel_id: duelId,
+            stake_tj: stakeTj,
+            winner_telegram_id: winnerId
+          }
+        });
+
+        const debitOne = await c.query(`
+          UPDATE pokereza_users
+          SET balance_tj=balance_tj-$1,
+              updated_at=NOW()
+          WHERE telegram_id=$2
+            AND balance_tj >= $1
+          RETURNING balance_tj
+        `, [stakeTj,loserIds[0]]);
+
+        if (!debitOne.rowCount) {
+          throw new Error(
+            'Недостаточно TJ у первого проигравшего.'
+          );
+        }
+
+        // Списание ставки со второго проигравшего.
+        await setBalanceHistoryContext(c, {
+          description: 'Ставка в Тройной дуэли',
+          details: {
+            operation: 'triple_duel_bet_lost',
+            duel_id: duelId,
+            stake_tj: stakeTj,
+            winner_telegram_id: winnerId
+          }
+        });
+
+        const debitTwo = await c.query(`
+          UPDATE pokereza_users
+          SET balance_tj=balance_tj-$1,
+              updated_at=NOW()
+          WHERE telegram_id=$2
+            AND balance_tj >= $1
+          RETURNING balance_tj
+        `, [stakeTj,loserIds[1]]);
+
+        if (!debitTwo.rowCount) {
+          throw new Error(
+            'Недостаточно TJ у второго проигравшего.'
+          );
+        }
+      }
+
+      await writeAudit(
+        c,
+        req.tgUser.id,
+        'triple_duel.awarded',
+        'triple_duel',
+        duelId,
+        winnerId,
+        {
+          season_id: Number(season.rows[0].id),
+          played_at: duel.rows[0].played_at,
+          winner_telegram_id: winnerId,
+          loser_telegram_ids: loserIds,
+          pts_awarded: 60,
+          season_pts_awarded: 60,
+          stake_tj: stakeTj,
+          winner_tj_awarded: winnerPrizeTj
+        }
+      );
+
+      await c.query('COMMIT');
+
+      return res.status(201).json({
+        ok: true,
+        duel_id: duelId,
+        pts_awarded: 60,
+        season_pts_awarded: 60,
+        stake_tj: stakeTj,
+        winner_tj_awarded: winnerPrizeTj
+      });
+
+    } catch (e) {
+      await c.query('ROLLBACK');
+
+      return res.status(400).json({
+        ok: false,
+        error: e.message || 'Не удалось начислить награду за дуэль.'
       });
 
     } finally {
