@@ -782,7 +782,9 @@ ALTER TABLE pokereza_tournaments
 
 ALTER TABLE pokereza_tournaments
   ALTER COLUMN starting_stack SET DEFAULT 10000;
-
+-- Изображение карточки турнира.
+ALTER TABLE pokereza_tournaments
+  ADD COLUMN IF NOT EXISTS image_key TEXT NOT NULL DEFAULT '';
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -5165,15 +5167,16 @@ const binding = await resolveTournamentSeriesBinding(c, {
 const q = await c.query(`
   INSERT INTO pokereza_tournaments (
     name, date_label, start_time,
-    re_cost, re_max,
-    addon_enabled, addon_cost,
-    addon_level, addon_window,
-    tour_k, players, description, created_by,
-    season_id, series_id, series_order
+re_cost, re_max,
+addon_enabled, addon_cost,
+addon_level, addon_window,
+tour_k, players, description, created_by,
+season_id, series_id, series_order,
+image_key
   )
   VALUES (
     $1,$2,$3,$4,$5,$6,$7,$8,
-    $9,$10,$11,$12,$13,$14,$15,$16
+$9,$10,$11,$12,$13,$14,$15,$16,$17
   )
   RETURNING *
 `, [
@@ -5192,7 +5195,8 @@ const q = await c.query(`
   req.tgUser.id,
   binding.seasonId,
   binding.seriesId,
-  binding.seriesOrder
+  binding.seriesOrder,
+  String(t.imageKey || '')
 ]);
 
 
@@ -5338,9 +5342,10 @@ const q = await c.query(`
     description=$12,
     season_id=$13,
     series_id=$14,
-    series_order=$15,
-    starting_stack=$16
-  WHERE id=$17
+        series_order=$15,
+    starting_stack=$16,
+    image_key=$17
+  WHERE id=$18
   RETURNING *
 `, [
   t.name,
@@ -5358,7 +5363,8 @@ const q = await c.query(`
   binding.seasonId,
   binding.seriesId,
   binding.seriesOrder,
-  startingStack,
+    startingStack,
+  String(t.imageKey || ''),
   req.params.id
 ]);
 
