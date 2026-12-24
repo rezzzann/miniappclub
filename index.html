@@ -1002,6 +1002,57 @@ async function checkMaintenanceStatus() {
   line-height: 1.5;
   outline: none;
 }
+ .description-editor-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.description-editor-field {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.description-editor-field label {
+  color: var(--gold2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .5px;
+}
+
+#admHighlightDescEditor,
+#admDescEditor {
+  flex: 1;
+  width: 100%;
+  min-height: 100px;
+  resize: none;
+  border: 1px solid #d9ad5855;
+  border-radius: 12px;
+  background: #111315;
+  color: #f5f1e8;
+  padding: 15px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  outline: none;
+  box-sizing: border-box;
+}
+
+#admHighlightDescEditor {
+  color: var(--gold2);
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .description-editor-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+}
 :root{--bg:#090a0b;--panel:#111315;--panel2:#17191b;--gold:#d9ad58;--gold2:#f5d58b;--muted:#8d9094;--line:rgba(217,173,88,.19);--green:#1d6b4c}
 :root{
   --rank-fish:#C3C8D1;
@@ -5821,15 +5872,26 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 
   </div>
 </div>
- <div id="descriptionModal" class="description-modal">
+<div id="descriptionModal" class="description-modal">
   <div class="description-modal-header">
     <div class="description-modal-title">Описание и условия турнира</div>
     <button type="button" class="description-modal-done"
       onclick="closeDescriptionEditor()">ГОТОВО</button>
   </div>
 
-  <textarea id="admDescEditor"
-    placeholder="Введите описание турнира..."></textarea>
+  <div class="description-editor-grid">
+    <div class="description-editor-field">
+      <label for="admHighlightDescEditor">ВЫДЕЛЕННЫЙ ТЕКСТ · ЗОЛОТОЙ</label>
+      <textarea id="admHighlightDescEditor"
+        placeholder="Важная информация, вступление или особые условия..."></textarea>
+    </div>
+
+    <div class="description-editor-field">
+      <label for="admDescEditor">ОСНОВНОЕ ОПИСАНИЕ</label>
+      <textarea id="admDescEditor"
+        placeholder="Введите основное описание турнира..."></textarea>
+    </div>
+  </div>
 </div>
  <!-- ===== POKEREZA RANK SYSTEM ===== -->
 
