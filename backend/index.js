@@ -3811,8 +3811,9 @@ app.get('/api/profile/balance-history', telegramAuth, async (req,res) => {
         id,currency,amount,description,
         tournament_id,tournament_name,place,
         details,created_at
-      FROM pokereza_balance_history
+           FROM pokereza_balance_history
       WHERE telegram_id=$1
+        AND currency <> 'SEASON_PTS'
       ORDER BY created_at DESC,id DESC
       LIMIT $2
     `, [String(req.tgUser.id),limit]);
