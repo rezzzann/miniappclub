@@ -6467,7 +6467,7 @@ async function submitTripleDuel() {
       !date || !stake || !button || !message) {
     return;
   }
-
+let finalMessage = '';
   updateTripleDuelForm();
 
   if (button.disabled) {
@@ -6520,14 +6520,14 @@ async function submitTripleDuel() {
 
     tripleDuelPendingRequest = null;
 
-    message.textContent =
-      'Тройная дуэль №' + result.duel_id +
-      ' успешно сохранена. Победителю начислено 60 PTS' +
-      (requestData.stakeTj > 0
-        ? ' и ' +
-          Number(result.winner_tj_awarded).toLocaleString('ru-RU') +
-          ' TJ.'
-        : '.');
+   finalMessage =
+  'Тройная дуэль №' + result.duel_id +
+  ' успешно сохранена. Победителю начислено 60 PTS' +
+  (requestData.stakeTj > 0
+    ? ' и ' +
+      Number(result.winner_tj_awarded).toLocaleString('ru-RU') +
+      ' TJ.'
+    : '.');
 
     winner.value = '';
     loserOne.value = '';
@@ -6537,19 +6537,21 @@ async function submitTripleDuel() {
     await loadTripleDuelPlayers();
 
   } catch (error) {
-    message.textContent =
-      'Начисление не подтверждено: ' + error.message +
-      ' Если ответ сервера прервался, не меняй данные формы ' +
-      'и не создавай новую дуэль до проверки журнала.';
-
+    finalMessage =
+  'Начисление не подтверждено: ' + error.message +
+  ' Если ответ сервера прервался, не меняй данные формы ' +
+  'и не создавай новую дуэль до проверки журнала.';
     console.error('Начисление Тройной дуэли:', error);
 
   } finally {
     tripleDuelSubmitting = false;
     button.textContent = 'НАЧИСЛИТЬ PTS';
     updateTripleDuelForm();
+
+    if (finalMessage) {
+      message.textContent = finalMessage;
+    }
   }
-}
 let adminSeasons = [];
 let adminSeries = [];
 
