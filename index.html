@@ -458,6 +458,14 @@ renderRankProgress('home', pts, rank);
   user.chip_stats,
   user.performance_stats
 );
+ const seriesWins = document.getElementById(
+  'profileSeriesWins'
+);
+
+if (seriesWins) {
+  seriesWins.textContent =
+    Number(user.series_wins || 0).toLocaleString('ru-RU');
+}
   const tripleDuelWins = document.getElementById(
   'profileTripleDuelWins'
  );
@@ -10547,6 +10555,8 @@ if (publicCard) {
 
     document.getElementById('publicProfileTop3').textContent =
       Number(p.top3).toLocaleString('ru-RU');
+   document.getElementById('publicProfileSeriesWins').textContent =
+  Number(p.series_wins || 0).toLocaleString('ru-RU');
     document.getElementById('publicProfileTripleDuelWins').textContent =
       Number(p.triple_duel_wins || 0).toLocaleString('ru-RU');
     document.getElementById('publicProfileTJ').textContent =
