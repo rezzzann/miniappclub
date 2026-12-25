@@ -8115,7 +8115,7 @@ previewMeta.insertBefore(
   document.getElementById('previewK')
 );
  if(max!==0){const reTag=document.createElement('span');reTag.className='conditional-meta';reTag.textContent='Реэнтри: '+re+' TJ · '+reentryLabel(max);previewMeta.insertBefore(reTag,document.getElementById('previewK'));}
- if(selectedTournament.addonEnabled){const addonTag=document.createElement('span');addonTag.className='conditional-meta';addonTag.textContent='Аддон: '+selectedTournament.addonCost+' TJ · после уровня '+selectedTournament.addonLevel;previewMeta.insertBefore(addonTag,document.getElementById('previewK'));}
+ if(selectedTournament.addonEnabled){const addonTag=document.createElement('span');addonTag.className='conditional-meta';addonTag.textContent='Аддон: '+selectedTournament.addonCost+' TJ';previewMeta.insertBefore(addonTag,document.getElementById('previewK'));}
  document.getElementById('addonSettingsFields').style.display=selectedTournament.addonEnabled?'block':'none';
  document.getElementById('previewK').textContent='Коэффициент турнира: ×'+k.toFixed(2).replace('.',',');
  document.getElementById('previewFieldK').textContent='Коэффициент поля: ×'+Number(document.getElementById('admFieldK').value).toFixed(2).replace('.',',');
