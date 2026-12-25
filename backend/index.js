@@ -3780,7 +3780,7 @@ app.post('/api/auth/telegram/check', async (req,res) => {
   }
 });
 app.post('/api/auth/telegram', telegramAuth, (req,res) => res.json({ok:true,user:profileJson(req.profile)}));
- app.get('/api/me', telegramAuth, async (req, res) => {   try {     const chipStats = await getPlayerChipStats(req.tgUser.id);     const performanceStats = await getPlayerPerformanceStats(req.tgUser.id);      const duelWins = await pgPool.query(`       SELECT COUNT(*)::INTEGER AS wins       FROM pokereza_triple_duels       WHERE winner_telegram_id=$1     `, [String(req.tgUser.id)]);      res.json({       ok: true,       user: {         ...profileJson(req.profile),         chip_stats: chipStats,         performance_stats: performanceStats,         triple_duel_wins: Number(duelWins.rows[0]?.wins || 0)       }     });    } catch (e) {     console.error('Profile statistics:', e);      res.status(500).json({       ok: false,       error: 'Не удалось загрузить статистику профиля.'     });   } });
+ app.get('/api/me', telegramAuth, async (req, res) => {   try {     const chipStats = await getPlayerChipStats(req.tgUser.id);     const performanceStats = await getPlayerPerformanceStats(req.tgUser.id);      const duelWins = await pgPool.query(`       SELECT COUNT(*)::INTEGER AS wins       FROM pokereza_triple_duels       WHERE winner_telegram_id=$1     `, [String(req.tgUser.id)]);      const seriesWins = await pgPool.query(`       SELECT COUNT(*)::INTEGER AS wins       FROM pokereza_series_rewards       WHERE telegram_id=$1         AND final_place=1     `, [String(req.tgUser.id)]);      res.json({       ok: true,       user: {         ...profileJson(req.profile),         chip_stats: chipStats,         performance_stats: performanceStats,         triple_duel_wins: Number(duelWins.rows[0]?.wins || 0),         series_wins: Number(seriesWins.rows[0]?.wins || 0)       }     });    } catch (e) {     console.error('Profile statistics:', e);      res.status(500).json({       ok: false,       error: 'Не удалось загрузить статистику профиля.'     });   } });
 // Однократное разрешение показа окна ранговой системы.
 app.post('/api/profile/rank-system-seen', telegramAuth, async (req, res) => {
   try {
@@ -4223,10 +4223,17 @@ app.get('/api/players/:publicId', telegramAuth, async (req,res) => {
         u.balance_tj,
         u.created_at,
                 (
-          SELECT COUNT(*)::INTEGER
-          FROM pokereza_triple_duels td
-          WHERE td.winner_telegram_id=u.telegram_id
-        ) AS triple_duel_wins,
+  SELECT COUNT(*)::INTEGER
+  FROM pokereza_series_rewards sr
+  WHERE sr.telegram_id=u.telegram_id
+    AND sr.final_place=1
+) AS series_wins,
+
+(
+  SELECT COUNT(*)::INTEGER
+  FROM pokereza_triple_duels td
+  WHERE td.winner_telegram_id=u.telegram_id
+) AS triple_duel_wins,
         COUNT(r.id)::int AS tournaments,
         COALESCE(
           u.wins_override,
@@ -4263,6 +4270,7 @@ const chipStats = await getPlayerChipStats(p.telegram_id);
         tournaments:Number(p.tournaments),
         wins:Number(p.wins),
                 top3:Number(p.top3),
+        series_wins:Number(p.series_wins || 0),
         triple_duel_wins:Number(p.triple_duel_wins || 0),
         chip_stats: chipStats,
         performance_stats: performanceStats,
