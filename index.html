@@ -1661,11 +1661,13 @@ header {
 .public-profile-card{
   position:relative;
   max-width:390px;
-  max-height:75vh;
+  height:82.5vh;
+  max-height:82.5vh;
   overflow-y:auto;
   overscroll-behavior:contain;
   text-align:left;
   padding:25px 20px;
+  margin-top:7.5vh;
 }
 
 .public-profile-close{
@@ -1812,7 +1814,9 @@ header {
 }
 @media(max-height:600px){
   .public-profile-card{
-    max-height:85vh;
+    height:93.5vh;
+    max-height:93.5vh;
+    margin-top:6.5vh;
   }
 }
 .bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b0d0ef2;backdrop-filter:blur(18px);border-top:1px solid #d9ad5825;display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#777b7e;display:grid;justify-items:center;gap:5px;font-size:9px;padding:5px;cursor:pointer}.nav i{   font-style:normal;   font-size:32px;   line-height:1; }.nav.active{color:var(--gold2);text-shadow:0 0 14px #d9ad5866}
