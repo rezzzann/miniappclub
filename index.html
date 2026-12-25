@@ -4237,8 +4237,64 @@ textarea.adm-input{resize:vertical;line-height:1.45}
     transition-duration: .01ms !important;
   }
 }
+/* Сворачиваемый золотой редактор описания */
+.description-highlight-section {
+  margin-bottom: 16px;
+  border: 1px solid #d9ad5860;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #211b11, #141414);
+}
 
-/* ===== КОНЕЦ POKEREZA RANK SYSTEM ===== */
+.description-highlight-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  color: #f5d58b;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: .5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.description-highlight-toggle span:last-child {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+#descriptionHighlightContent {
+  padding: 0 10px 10px;
+}
+
+#descriptionHighlightContent[hidden] {
+  display: none !important;
+}
+
+#admHighlightDescEditor {
+  display: block;
+  width: 100%;
+  min-height: 110px;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #d9ad5850;
+  border-radius: 9px;
+  background: #0b0d0e;
+  color: #f5d58b;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.description-main-field {
+  margin-top: 12px;
+}
 </style>
 </head>
 <body>
@@ -5903,19 +5959,35 @@ textarea.adm-input{resize:vertical;line-height:1.45}
       onclick="closeDescriptionEditor()">ГОТОВО</button>
   </div>
 
-  <div class="description-editor-grid">
-    <div class="description-editor-field">
-      <label for="admHighlightDescEditor">ВЫДЕЛЕННЫЙ ТЕКСТ · ЗОЛОТОЙ</label>
-      <textarea id="admHighlightDescEditor"
-        placeholder="Важная информация, вступление или особые условия..."></textarea>
-    </div>
+  <div class="description-highlight-section">
+    <button
+      type="button"
+      class="description-highlight-toggle"
+      id="descriptionHighlightToggle"
+      aria-expanded="false"
+      aria-controls="descriptionHighlightContent"
+      onclick="toggleDescriptionHighlight()"
+    >
+      <span>✦ ВЫДЕЛЕННЫЙ ТЕКСТ · ЗОЛОТОЙ</span>
+      <span id="descriptionHighlightArrow">＋</span>
+    </button>
 
-    <div class="description-editor-field">
-      <label for="admDescEditor">ОСНОВНОЕ ОПИСАНИЕ</label>
-      <textarea id="admDescEditor"
-        placeholder="Введите основное описание турнира..."></textarea>
+    <div id="descriptionHighlightContent" hidden>
+      <textarea
+        id="admHighlightDescEditor"
+        placeholder="Важная информация, вступление или особые условия..."
+      ></textarea>
     </div>
   </div>
+
+  <div class="description-editor-field description-main-field">
+    <label for="admDescEditor">ОСНОВНОЕ ОПИСАНИЕ</label>
+    <textarea
+      id="admDescEditor"
+      placeholder="Введите основное описание турнира..."
+    ></textarea>
+  </div>
+</div>
 </div>
  <!-- ===== POKEREZA RANK SYSTEM ===== -->
 
@@ -6025,6 +6097,23 @@ function renderTournamentDescription(host, highlight, description, fallback = ''
     host.appendChild(emptyBlock);
   }
 }
+ function toggleDescriptionHighlight() {
+  const content = document.getElementById(
+    'descriptionHighlightContent'
+  );
+  const button = document.getElementById(
+    'descriptionHighlightToggle'
+  );
+  const arrow = document.getElementById(
+    'descriptionHighlightArrow'
+  );
+
+  const isOpening = content.hidden;
+
+  content.hidden = !isOpening;
+  button.setAttribute('aria-expanded', String(isOpening));
+  arrow.textContent = isOpening ? '−' : '＋';
+}
  function openDescriptionEditor() {
   const source = document.getElementById('admDesc');
   const editor = document.getElementById('admDescEditor');
@@ -6034,14 +6123,29 @@ function renderTournamentDescription(host, highlight, description, fallback = ''
   editor.value = source.value;
   highlightEditor.value = selectedTournament?.highlightDescription || '';
 
+    // При каждом открытии золотой редактор свёрнут.
+  const highlightContent = document.getElementById(
+    'descriptionHighlightContent'
+  );
+  const highlightToggle = document.getElementById(
+    'descriptionHighlightToggle'
+  );
+  const highlightArrow = document.getElementById(
+    'descriptionHighlightArrow'
+  );
+
+  highlightContent.hidden = true;
+  highlightToggle.setAttribute('aria-expanded', 'false');
+  highlightArrow.textContent = '＋';
+
   modal.classList.add('visible');
   keyboardDone.classList.remove('visible');
 
   requestAnimationFrame(() => {
-    highlightEditor.focus();
-    highlightEditor.setSelectionRange(
-      highlightEditor.value.length,
-      highlightEditor.value.length
+    editor.focus();
+    editor.setSelectionRange(
+      editor.value.length,
+      editor.value.length
     );
   });
 }
