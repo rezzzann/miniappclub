@@ -5480,7 +5480,7 @@ textarea.adm-input{resize:vertical;line-height:1.45}
 <p class="muted-note" id="admSaveMsg">Изменения отобразятся в предпросмотре.</p>
 <div class="event-card preview-card" id="previewCard"
      style="margin-top:12px"
-     onclick="togglePreviewCard()">
+     onclick="openPreviewTournamentDetails()">
 
   <div class="tournament-card-header">
     <div class="tournament-card-info">
@@ -5500,9 +5500,20 @@ textarea.adm-input{resize:vertical;line-height:1.45}
   </div>
 
   <div class="event-meta" id="previewMeta">
+
+  <div class="event-meta-primary">
+    <span
+      class="event-meta-highlight"
+      id="previewParticipants"
+    >0/0</span>
+  </div>
+
+  <div class="event-meta-secondary" id="previewMetaSecondary">
     <span id="previewK">Коэффициент турнира: ×1,00</span>
     <span id="previewFieldK">Коэффициент поля: ×1,20</span>
   </div>
+
+</div>
 
   <div class="sub preview-details" id="previewDesc">
     Турнирный формат. Вход бесплатный. Реэнтри оплачивается жетонами TJ.
@@ -8090,7 +8101,7 @@ if (
 } else if (previewSeriesLine) {
   previewSeriesLine.remove();
 }document.getElementById('previewDate').textContent=formatLocalDate(new Date(selectedTournament.startTime));
- const previewMeta=document.getElementById('previewMeta');previewMeta.querySelectorAll('.conditional-meta').forEach(x=>x.remove());
+ const previewMeta = document.getElementById('previewMetaSecondary');previewMeta.querySelectorAll('.conditional-meta').forEach(x=>x.remove());
   const stackTag = document.createElement('span');
 
 stackTag.className = 'conditional-meta';
@@ -8317,6 +8328,16 @@ function renderTournamentPlayerList(host, nicknames) {
     empty.textContent = 'Пока никто не записался';
     host.append(empty);
   }
+}
+ function openPreviewTournamentDetails() {
+  if (!selectedTournament) return;
+
+  // Сначала применяем все текущие значения формы,
+  // чтобы предпросмотр показывал ещё не сохранённые изменения.
+  applyTournament();
+
+  // Открываем такое же окно подробностей, как у опубликованного турнира.
+  openTournamentDetails(selectedTournament.id);
 }
  function openTournamentDetails(id){
  const t=tournaments.find(x=>String(x.id)===String(id));
