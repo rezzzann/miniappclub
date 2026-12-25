@@ -6158,23 +6158,42 @@ async function maybeOpenPokerezaRankSystem() {
     rankSystemOpening = false;
   }
 }
-function goView(id){
-  // Панель организатора недоступна до успешной серверной авторизации с ролью admin.
-  if(id === 'admin' && !isOrganizer()){
+function goView(id) {
+  // Панель организатора доступна только организатору.
+  if (id === 'admin' && !isOrganizer()) {
     document.getElementById('adminAccessPanel').style.display = 'none';
-    setAuthStatus('Панель организатора доступна только организатору.','error');
+    setAuthStatus(
+      'Панель организатора доступна только организатору.',
+      'error'
+    );
     return;
   }
 
-  document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===id));
-  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===id));
+  const currentView = document.querySelector('.view.active');
+  const isChangingView = !currentView || currentView.id !== id;
 
-   // Ранговая система показывается пользователю только один раз.
+  document.querySelectorAll('.nav').forEach(x => {
+    x.classList.toggle('active', x.dataset.view === id);
+  });
+
+  document.querySelectorAll('.view').forEach(x => {
+    x.classList.toggle('active', x.id === id);
+  });
+
+  // Каждая новая основная вкладка открывается сверху.
+  if (isChangingView) {
+    window.scrollTo(0, 0);
+  }
+
+  // Ранговая система показывается пользователю только один раз.
   if (id === 'rating') {
     maybeOpenPokerezaRankSystem();
   }
 }
-document.querySelectorAll('.nav').forEach(btn=>btn.addEventListener('click',()=>goView(btn.dataset.view)));
+
+document.querySelectorAll('.nav').forEach(btn => {
+  btn.addEventListener('click', () => goView(btn.dataset.view));
+});
 function openAdmin(){if(!isOrganizer())return;goView('admin');backToTournamentList();const first=document.querySelector('#organizerMainTabs .admin-tab');if(first)showOrganizerMainTab('adminMainPanel',first);}
 let tournamentPurchaseData = null;
 let purchaseHistoryVisible = false;
